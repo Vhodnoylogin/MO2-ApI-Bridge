@@ -43,13 +43,20 @@ class MutationOwner:
     def __init__(self):
         self.lock = threading.RLock()
         self._current = None
+        self._generation = 0
 
     def acquire(self, operation, boot_id):
         with self.lock:
             if self._current is not None:
                 return None
             self._current = MutationLease(self, operation, boot_id)
+            self._generation += 1
             return self._current
+
+    def observation(self):
+        """A read boundary that also detects leases completed between samples."""
+        with self.lock:
+            return {'generation': self._generation, 'active': self._current is not None}
 
     def snapshot(self):
         with self.lock:

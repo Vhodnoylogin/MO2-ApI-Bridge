@@ -1,0 +1,305 @@
+"""VFS verification with fake native state and real disposable backing files."""
+import hashlib
+import importlib
+import os
+from pathlib import Path
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import fake_mo2
+
+fake_mo2.install()
+import common
+
+service_module = importlib.import_module(common.NAME + '.services')
+config = importlib.import_module(common.NAME + '.config')
+operations = importlib.import_module(common.NAME + '.operations')
+vfsverify = importlib.import_module(common.NAME + '.vfsverify')
+
+
+class VfsVerification(unittest.TestCase):
+    def setUp(self):
+        self.fx = fake_mo2.Fixture()
+        self.addCleanup(self.fx.cleanup)
+        self.o = self.fx.organizer
+        self.qt_calls = 0
+        self.in_qt = False
+        self.path = 'meshes/shared.nif'
+        self.real = Path(self.o.resolvePath(self.path))
+        self.reset_service()
+
+    def reset_service(self, **limits):
+        self.svc = service_module.Services(self.o, self.run_main, 'README.md',
+                                           cfg=config.Config(limits))
+        self.reader = self.svc.reader
+
+    def run_main(self, fn, timeout=None):
+        self.qt_calls += 1
+        self.assertFalse(self.in_qt)
+        self.in_qt = True
+        try:
+            return fn()
+        finally:
+            self.in_qt = False
+
+    def verify(self, *paths, **expected):
+        return self.reader.vfs_verify({'paths': list(paths), **expected})
+
+    def test_batch_preserves_order_and_matches_single_reads(self):
+        single_origins = self.svc.origins({'path': [self.path]})['origins']
+        single_resolve = self.svc.resolve({'path': [self.path]})['real']
+        self.qt_calls = 0
+        native_rows = vfsverify.native_rows
+        real_hash = vfsverify._hash_file
+
+        def check_native(*args):
+            self.assertTrue(self.in_qt)
+            return native_rows(*args)
+
+        def check_hash(*args):
+            self.assertFalse(self.in_qt)
+            return real_hash(*args)
+
+        with patch.object(vfsverify, 'native_rows', side_effect=check_native), \
+                patch.object(vfsverify, '_hash_file', side_effect=check_hash) as hash_calls:
+            result = self.verify('meshes\\shared.nif', 'missing.esp', self.path)
+        self.assertEqual(self.qt_calls, 2)
+        self.assertEqual(hash_calls.call_count, 1)
+        self.assertEqual(result['profile'], 'Claude')
+        self.assertTrue(result['complete'])
+        self.assertEqual(result['count'], 3)
+        row, missing, repeated = result['files']
+        self.assertEqual(row, repeated)
+        self.assertEqual(row['path'], self.path)
+        self.assertEqual(row['status'], 'verified')
+        self.assertEqual(row['winner'], 'Beta Mod')
+        self.assertEqual(row['origins'], single_origins)
+        self.assertEqual(row['real'], single_resolve)
+        self.assertEqual(row['sha256'], hashlib.sha256(self.real.read_bytes()).hexdigest())
+        self.assertEqual(missing['status'], 'not-found')
+        self.assertIsNone(missing['sha256'])
+        evidence = result['snapshot']
+        self.assertEqual(evidence['state'], 'no-observed-divergence')
+        self.assertFalse(evidence['diskAtomic'])
+        self.assertTrue(evidence['mappingRechecked'])
+        self.assertIn('modOrderSha256', evidence['observations']['before'])
+        self.assertIn('pluginOrderSha256', evidence['observations']['before'])
+
+    def test_groups_native_archive_queries_by_requested_directory(self):
+        with patch.object(self.o, 'findFileInfos', wraps=self.o.findFileInfos) as infos:
+            result = self.verify('textures/alpha.dds', 'textures/gamma.dds', 'missing.esp')
+        self.assertTrue(result['complete'])
+        self.assertEqual([call.args[0] for call in infos.call_args_list], ['textures', 'textures'])
+
+    def test_root_and_nested_paths_follow_native_matching(self):
+        with patch.object(self.o, 'findFileInfos', wraps=self.o.findFileInfos) as infos:
+            result = self.verify('bETA.EsP', 'MeShEs\\ShArEd.NiF')
+        self.assertTrue(result['complete'])
+        self.assertEqual([call.args[0] for call in infos.call_args_list],
+                         ['.', 'MeShEs', '.', 'MeShEs'])
+        self.assertEqual([row['real'] for row in result['files']],
+                         [self.o.resolvePath('Beta.esp'), str(self.real)])
+
+    def test_invalid_batch_has_no_native_calls(self):
+        self.reset_service(vfsVerifyPathLimit=2)
+        for invalid in (None, {}, {'paths': [False]}, {'paths': []},
+                        {'paths': ['foo', 'bar', 'baz']},
+                        *({'paths': [self.path, path]} for path in
+                          ('../x', '/x', 'C:/x', 'file:stream', 'a//b', 'a/./b',
+                           'dir/NUL.txt', 'end. ', 'a\0b', '\ud800', 'x' * 1025))):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.reader.vfs_verify(invalid)
+        self.assertEqual(self.qt_calls, 0)
+
+    def test_expected_profile_checked_in_native_job(self):
+        for expected in ({'expectedProfile': 'Second'}, {'expectedInstance': 'wrong'},
+                         {'expectedServerBootId': 'retired'}):
+            with self.subTest(expected=expected), \
+                    patch.object(vfsverify, 'native_rows') as collect, self.assertRaises(ValueError):
+                self.verify(self.path, **expected)
+                collect.assert_not_called()
+        self.assertTrue(self.verify(self.path, expectedProfile='Claude')['complete'])
+
+    def test_archive_member_never_hashes_loose_lookalike(self):
+        def archived(directory, predicate):
+            info = SimpleNamespace(filePath=str(self.real), origins=self.o.getFileOrigins(self.path),
+                                   archive='fixture.bsa')
+            return [info] if directory == 'meshes' and predicate(info) else []
+
+        with patch.object(self.o, 'findFileInfos', side_effect=archived), \
+                patch.object(vfsverify, '_hash_file') as hash_calls:
+            result = self.verify(self.path)
+        hash_calls.assert_not_called()
+        self.assertFalse(result['complete'])
+        row = result['files'][0]
+        self.assertEqual(row['winner'], 'Beta Mod')
+        self.assertEqual(row['status'], 'archive-member')
+        self.assertEqual(row['archive'], 'fixture.bsa')
+        self.assertIsNone(row['real'])
+        self.assertIsNone(row['sha256'])
+
+    def test_archive_or_origin_uncertainty_rejects_digest(self):
+        for replacement in ([], [SimpleNamespace(filePath=str(self.real), archive='',
+                                                 origins=['unrelated'])]):
+            with self.subTest(replacement=replacement), \
+                    patch.object(self.o, 'findFileInfos', return_value=replacement), \
+                    patch.object(vfsverify, '_hash_file') as hash_calls:
+                result = self.verify(self.path)
+            hash_calls.assert_not_called()
+            self.assertFalse(result['complete'])
+            self.assertEqual(result['files'][0]['status'], 'native-unavailable')
+
+    def test_missing_backing_file_differs_from_missing_vfs_entry(self):
+        self.real.unlink()
+        result = self.verify(self.path, 'not-there')
+        self.assertFalse(result['complete'])
+        self.assertEqual([row['status'] for row in result['files']], ['file-missing', 'not-found'])
+
+    def test_non_regular_and_unreadable_files_have_independent_status(self):
+        with patch.object(vfsverify, '_open_shared_read', side_effect=PermissionError):
+            self.assertEqual(self.verify(self.path)['files'][0]['status'], 'file-unreadable')
+        self.real.unlink()
+        self.real.mkdir()
+        self.assertEqual(self.verify(self.path)['files'][0]['status'], 'not-regular-file')
+
+    def test_byte_budget_counts_distinct_files_without_hiding_later_small_file(self):
+        size = self.real.stat().st_size
+        self.reset_service(vfsVerifyByteLimit=size + 5)
+        small = Path(self.o.resolvePath('Beta.esp'))
+        small.write_bytes(b'12345')
+        result = self.verify(self.path, 'Alpha.esp', self.path, 'Beta.esp')
+        self.assertEqual([row['status'] for row in result['files']],
+                         ['verified', 'byte-limit', 'verified', 'verified'])
+        self.assertFalse(result['complete'])
+
+    def test_expired_time_budget_skips_payload_read(self):
+        self.reset_service(vfsVerifyTimeoutSec=0)
+        with patch.object(vfsverify, '_hash_file') as hash_calls:
+            result = self.verify(self.path)
+        hash_calls.assert_not_called()
+        self.assertEqual(result['files'][0]['status'], 'time-limit')
+
+    def test_a_final_read_crossing_the_deadline_withholds_digest(self):
+        size = self.real.stat().st_size
+        with patch.object(vfsverify.time, 'monotonic', side_effect=(1, 3)):
+            status, digest, stamp, read = vfsverify._hash_file(str(self.real), size, deadline=2)
+        self.assertEqual((status, digest, stamp, read), ('time-limit', None, None, size))
+
+    def test_file_replaced_after_hash_is_rejected_even_with_same_size_and_mtime(self):
+        hash_rows = vfsverify.hash_rows
+
+        def replace(*args):
+            data = hash_rows(*args)
+            old = self.real.stat()
+            replacement = self.real.with_suffix('.replacement')
+            replacement.write_bytes(b'x' * old.st_size)
+            os.utime(replacement, ns=(old.st_atime_ns, old.st_mtime_ns))
+            os.replace(replacement, self.real)
+            return data
+
+        with patch.object(vfsverify, 'hash_rows', side_effect=replace):
+            result = self.verify(self.path)
+        self.assertFalse(result['complete'])
+        self.assertEqual(result['files'][0]['status'], 'file-changed')
+        self.assertIsNone(result['files'][0]['sha256'])
+
+    def test_hash_open_shares_rename_and_delete(self):
+        payload = self.real.read_bytes()
+        with vfsverify._open_shared_read(self.real) as handle:
+            self.real.replace(self.real.with_suffix('.renamed'))
+            self.assertEqual(handle.read(), payload)
+
+    def test_native_profile_change_disqualifies_every_row(self):
+        hash_rows = vfsverify.hash_rows
+
+        def change_profile(*args):
+            self.o._profile = 'Second'
+            return hash_rows(*args)
+
+        with patch.object(vfsverify, 'hash_rows', side_effect=change_profile):
+            result = self.verify(self.path, 'missing.esp')
+        self.assertEqual(result['snapshot']['state'], 'diverged')
+        self.assertEqual(result['snapshot']['observations']['after']['profile'], 'Second')
+        self.assertFalse(result['complete'])
+        self.assertEqual([row['status'] for row in result['files']], ['snapshot-diverged'] * 2)
+        self.assertIsNone(result['files'][0]['sha256'])
+
+    def test_native_mapping_change_without_profile_change_disqualifies_hash(self):
+        hash_rows = vfsverify.hash_rows
+        alternate = self.fx.mod_path('Alpha Mod')
+
+        def change_mapping(*args):
+            real = str(Path(alternate) / 'meshes' / 'shared.nif')
+            path = self.o._norm(self.path)
+            self.o._vfs[path] = (['Alpha Mod', 'Beta Mod'], real)
+            return hash_rows(*args)
+
+        with patch.object(vfsverify, 'hash_rows', side_effect=change_mapping):
+            result = self.verify(self.path)
+        self.assertEqual(result['snapshot']['reason'], 'native-mapping-changed')
+        self.assertEqual(result['files'][0]['status'], 'snapshot-diverged')
+        self.assertIsNone(result['files'][0]['sha256'])
+
+    def test_completed_bridge_mutation_is_detectable_without_visible_state_change(self):
+        hash_rows = vfsverify.hash_rows
+
+        def mutation(*args):
+            lease = self.svc.ctx.mutations.acquire('test', self.svc.ctx.boot_id)
+            lease.release()
+            return hash_rows(*args)
+
+        with patch.object(vfsverify, 'hash_rows', side_effect=mutation):
+            result = self.verify(self.path)
+        self.assertEqual(result['snapshot']['state'], 'diverged')
+        self.assertEqual(result['files'][0]['status'], 'snapshot-diverged')
+        self.assertIsNone(result['files'][0]['sha256'])
+
+    def test_active_mutation_and_concurrent_verification_abort_before_sampling(self):
+        lease = self.svc.ctx.mutations.acquire('test', self.svc.ctx.boot_id)
+        try:
+            active = self.verify(self.path)
+        finally:
+            lease.release()
+        self.assertEqual(active['snapshot']['reason'], 'bridge-mutation-active')
+        self.assertEqual(active['files'][0]['status'], 'not-run')
+
+        with self.reader._vfs_verification:
+            concurrent = self.verify(self.path)
+        self.assertEqual(concurrent['snapshot']['reason'], 'verification-in-progress')
+        self.assertEqual(concurrent['files'][0]['status'], 'not-run')
+        self.assertEqual(self.qt_calls, 0)
+
+    def test_started_native_sample_timeout_reports_whole_batch_incomplete(self):
+        for timed_out_sample in (1, 2):
+            with self.subTest(sample=timed_out_sample):
+                self.qt_calls = 0
+
+                def call(fn):
+                    if self.qt_calls == timed_out_sample - 1:
+                        raise operations.JobPending(SimpleNamespace())
+                    return self.run_main(fn)
+
+                with patch.object(self.reader, 'run_main', side_effect=call):
+                    result = self.verify(self.path)
+                self.assertFalse(result['complete'])
+                self.assertEqual(result['snapshot']['reason'], 'native-sampling-timeout')
+                self.assertEqual(result['files'][0]['status'], 'not-run')
+                self.assertIsNone(result['files'][0]['sha256'])
+        self.assertTrue(self.verify(self.path)['complete'])
+
+    def test_two_native_snapshots_detect_plugin_state_without_mod_reordering(self):
+        hash_rows = vfsverify.hash_rows
+
+        def change_plugin(*args):
+            self.o.pluginList().setState('Beta.esp', fake_mo2.PluginState.ACTIVE)
+            return hash_rows(*args)
+
+        with patch.object(vfsverify, 'hash_rows', side_effect=change_plugin):
+            result = self.verify(self.path)
+        self.assertEqual(result['snapshot']['state'], 'diverged')
+        self.assertEqual(result['files'][0]['status'], 'snapshot-diverged')
+
+
+if __name__ == '__main__':
+    unittest.main()

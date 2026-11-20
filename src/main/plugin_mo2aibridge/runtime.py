@@ -223,7 +223,7 @@ class _InputReader(io.RawIOBase):
             raise _InputTimeout() from exc
 
 
-def make_handler(token, routes_get, routes_post, operation_store=None):
+def make_handler(token, routes_get, routes_post, operation_store=None, untracked_post=()):
     """Build the HTTP handler on top of ready route tables."""
 
     class Handler(BaseHTTPRequestHandler):
@@ -327,7 +327,8 @@ def make_handler(token, routes_get, routes_post, operation_store=None):
                                         'get': sorted(routes_get),
                                         'post': sorted(routes_post)})
             try:
-                if self.command == 'POST' and operation_store is not None:
+                if (self.command == 'POST' and operation_store is not None
+                        and u.path not in untracked_post):
                     code, result = operation_store.invoke(u.path, arg, fn)
                     self._send(code, result)
                 else:

@@ -1,0 +1,4 @@
+{
+ "err.vfsVerifyPaths": "Provide an array \"paths\" containing 1 to %(limit)s Data-relative file paths.",
+ "err.vfsVerifyPath": "The path at index %(index)s must be a safe Data-relative file path of at most 1024 UTF-8 bytes."
+}

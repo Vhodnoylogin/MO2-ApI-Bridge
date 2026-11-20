@@ -2,6 +2,10 @@
 
 ## Changes in candidate 2.3.7
 
+- `GET /windows/modals` inspects visible MO2 Qt dialogs and their buttons.
+- `/procs` links verified Skyrim process observations to the originating `/run` operation.
+- `POST /vfs/verify` checks winners and loose-file hashes for a batch under the active profile.
+
 - Profile selection uses the ordinary native dropdown. Clone/rename release their
   dialog-owned profile objects before MO2 refreshes its mod indices, preventing
   their pending writes from applying cached flags/order to different mod names.
@@ -164,6 +168,7 @@ The token is supplied by the wrapper and omitted below for brevity.
 | `/dirs` | `path` | subdirectories of the virtual `Data` |
 | `/procs` | — | what the bridge launched this session: `alive` per entry, `running` count; plus what MO2 considers active |
 | `/windows` | `pid` or `key` | windows of a process and their button captions |
+| `/windows/modals` | — | visible Qt modal dialogs in this MO2 process |
 | `/updates` | `mod` (one or more) or `all`, `offset`, `limit`, `timeout` | updates from live Nexus: a verdict by files and dates, versions are never compared |
 
 ### Writes (POST)
@@ -177,6 +182,7 @@ The token is supplied by the wrapper and omitted below for brevity.
 | `/toggle` | `mod`, `active` | enable or disable a mod |
 | `/plugins/state` | `set`, `apply` | enable or disable plugins in bulk |
 | `/plugins/order` | `order`, `apply` | set full priority order, persist native lists and await verified refresh |
+| `/vfs/verify` | `paths`, optional target conditions | read-only batch winners and physical file hashes |
 | `/vfsexport` | `outDir`, `timeout`, `legacyWalk` | dump the entire virtual `Data` to CSV |
 | `/run` | `binary`, `args`, `cwd`, `wait` | launch a tool **inside the VFS**; **irreversible**, see below |
 | `/window` | `hwnd`, `action`, `button` | `close`, or `click` by button caption |
@@ -190,6 +196,54 @@ The token is supplied by the wrapper and omitted below for brevity.
 
 An unknown path returns 404 together with both tables listed separately — half of all mistakes are
 a read sent as a POST, or the other way round.
+
+### MO2 dialogs
+
+`GET /windows/modals` returns `status`, `reason` and `dialogs`. Each visible
+dialog reports `id` when Qt already has a native handle, `className`,
+`objectName`, `title`, `modality`, `active`, visible `text`, and visible
+`buttons` with their enabled state. Standard Qt buttons can also report
+`role` and `standardButton`. The inspection reads Qt widgets and excludes
+editable input values. Custom widgets may expose only partial text. This route
+has no action to click a button.
+
+### Batch VFS verification
+
+Send Data-relative paths in the order you need them.
+
+```json
+{"paths":["meshes/actors/character/character assets/femalebody_0.nif","SKSE/Plugins/example.dll"],"expectedProfile":"CLAW"}
+```
+
+`POST /vfs/verify` accepts the optional targeting fields shown in `/session`.
+It returns `profile`, `count`, `complete`, `snapshot` and ordered `files`.
+For each path, `winner` and `origins` come from MO2. A `verified` row gives
+the loose file's physical `real` path and `sha256`. The row's `status`
+distinguishes a missing entry, archive member, failed read, configured limit
+or divergent observation. Archive members identify the archive when available.
+Compare verified hashes and snapshot fingerprints before and after a run.
+The profile, priorities and mappings are rechecked around hashing, and a
+divergent batch withholds hashes. Other writers can change state between
+observations. Each POST freshly observes the profile and uses no retry record.
+The default batch limits are 128 paths and 512 MiB total loose bytes. The
+hashing step uses a cooperative 8-second deadline. When another batch is
+running, the response records that verification did not start. A native
+sampling timeout returns an incomplete batch without publishing the sample job
+as the result.
+
+### Launch evidence
+
+Keep the generated `operation.id` from `POST /run`. The matching entry in
+`GET /procs` carries `operationRecordId`, optional caller `operationId`
+and `callerRunId`. `GET /operations?id=<operation.id>` adds the current
+`launch` entry when available and keeps the original result. The launch card
+reports observed SKSE loaders and verified game children with PID, executable
+path and Windows creation time. `gameExit` is null until a distinct game
+exit is observed. The existing `exit` field continues to describe the original
+process. `gameExitStatus` is `running` during a live observation, `observed`
+when one verified game's exit code was read, and `unknown` otherwise.
+Process discovery samples startup and can miss processes that disappear
+before they can be identified. Observations are scoped to the Bridge boot.
 
 ### Master membership, file MAST sequence and plugin order
 
@@ -978,6 +1032,8 @@ The defaults contain no machine-specific paths: the `7z.exe` candidates are asse
 | `base.py` | domain | the areas' context, the shared mutation recipe, the card signature |
 | `busy.py` | domain | MO2 busy state: run bookkeeping and the three lock sources |
 | `reading.py` | domain | reading state and the virtual Data |
+| `vfsverify.py` | read-only domain | VFS batch validation, physical file hashing and per-file evidence |
+| `modalui.py` | native Qt adapter | visible modal dialog and button inspection |
 | `install.py` | domain | installing a mod: fresh, merge, replace |
 | `installationaudit.py` | read-only domain | advisory selected-native preview and independent current-state verification; no install, refresh or provenance writes |
 | `archives.py` | archive boundary | pure path/listing/selection plans; `ArchiveExtractor` owns 7-Zip and scratch cleanup |
@@ -1031,7 +1087,7 @@ line. The author shown in MO2 is the Nexus name: `author()` in `plugin.py`.
 
 Read `GET /session` first. The server boot changes whenever the bridge starts; the instance
 ID identifies the canonical profiles directory. Keep a unique `callerRunId` for your test run.
-For each POST, send a unique `idempotencyKey` and/or `operationId`, together with
+For each tracked POST, send a unique `idempotencyKey` and/or `operationId`, together with
 `expectedServerBootId` from that session. Retry the exact same route and JSON body:
 
 ```json
@@ -1051,7 +1107,8 @@ do not mutate the MO2 setup and do not promise those target preconditions.
 
 HTTP 202 is a pending outcome, not a failure or permission to launch again. Poll
 `GET /operations?id=<operation.id>` until `terminal: true`, then inspect `httpStatus` and
-`result`. Every POST is tracked even without a retry key. Operation IDs include the server boot.
+`result`. POST requests are tracked even without a retry key, apart from the
+fresh read-only `/vfs/verify` route. Operation IDs include the server boot.
 The registry retains up to `operationLimit` outcomes (default 4096), including retained
 old-boot outcomes described above; completed current-boot records otherwise retire at stop;
 it refuses new work at capacity rather than forgetting a key and allowing a duplicate.

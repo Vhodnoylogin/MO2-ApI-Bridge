@@ -26,6 +26,8 @@
  "protocol.httpTerminal": "http terminal",
  "protocol.httpPollResult": "http poll result",
  "protocol.httpOnlyOnce": "http only once",
+ "protocol.httpVfsReadsFresh": "VFS reads observe fresh data",
+ "protocol.httpVfsReadsUntracked": "VFS reads use no operation records",
  "protocol.profileMismatch": "profile mismatch",
  "protocol.instanceMismatch": "instance mismatch",
  "protocol.targetNoLaunch": "target no launch",

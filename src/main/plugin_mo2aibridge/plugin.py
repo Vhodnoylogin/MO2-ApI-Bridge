@@ -299,7 +299,8 @@ class MO2ApIBridge(mobase.IPluginTool):
             # The server comes up BEFORE the token is written: if the bind fails, no file is
             # left behind, and no client gets a key to a bridge that does not exist.
             self._server, self._port = runtime.serve(
-                wanted, runtime.make_handler(token, get, post, svc.ctx.operations),
+                wanted, runtime.make_handler(token, get, post, svc.ctx.operations,
+                                             routes_mod.UNTRACKED_POST),
                 tries=int(cfg.get('portTries')), settings=cfg)
             self._token_file = token_file(self._port, wanted)
             with open(self._token_file, 'w', encoding='utf-8') as fh:

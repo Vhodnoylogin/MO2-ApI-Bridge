@@ -25,7 +25,7 @@ not by the facade or an HTTP service instance.
 import os
 
 from . import (base, busy, config, install, installationaudit, launch, loadorder, mods,
-               profiles, reading, updates)
+               modalui, profiles, reading, updates)
 from .base import DANGER_KEY, DANGER_VALUE, one as _one  # noqa: F401
 
 
@@ -105,6 +105,9 @@ class Services(object):
                     'drainingRestart': True, 'retiredOperationReadback': True,
                     'selectedInstallPreview': True, 'currentInstallVerification': True,
                     'selectedSourcesUnderFomod': True,
+                    'qtModalInspection': True,
+                    'launchOperationEvidence': True,
+                    'vfsBatchVerification': True,
                     'expectedTargets': ['expectedServerBootId', 'expectedInstance', 'expectedProfile'],
                     'snapshotAtomic': False, 'externalWritersTracked': False},
                 'mutation': self.ctx.mutations.snapshot()}
@@ -115,8 +118,14 @@ class Services(object):
             if self.ctx.runner is None:
                 raise ValueError(base.i18n.t('err.noOperation', id=_one(q, 'jobId', '')))
             return self.ctx.runner.status(_one(q, 'jobId', ''))
-        prior = self.ctx.retired.status(identifier)
-        return prior if prior is not None else self.ctx.operations.status(identifier)
+        result = self.ctx.retired.status(identifier)
+        if result is None:
+            result = self.ctx.operations.status(identifier)
+        if result['route'] == '/run':
+            evidence = self.launcher.operation_launch(result['id'])
+            if evidence is not None:
+                result['launch'] = evidence
+        return result
 
     def ping(self, q=None):
         return self.reader.ping(q)
@@ -166,6 +175,9 @@ class Services(object):
     def resolve(self, q):
         return self.reader.resolve(q)
 
+    def vfs_verify(self, body):
+        return self.reader.vfs_verify(body)
+
     def vfsexport(self, body):
         return self.reader.vfsexport(body)
 
@@ -213,6 +225,9 @@ class Services(object):
 
     def windows(self, q):
         return self.launcher.windows(q)
+
+    def windows_modals(self, q=None):
+        return self.run_main(modalui.inspect_modals)
 
     def window(self, body):
         return self.launcher.window(body)

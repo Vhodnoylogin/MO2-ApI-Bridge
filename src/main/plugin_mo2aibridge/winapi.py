@@ -28,7 +28,7 @@ except Exception:
 WM_CLOSE = 0x0010
 BM_CLICK = 0x00F5
 TH32CS_SNAPPROCESS = 0x00000002
-INVALID_HANDLE = -1
+INVALID_HANDLE = ctypes.c_void_p(-1).value
 
 
 def available():
@@ -268,6 +268,14 @@ if wintypes is not None:
 
 WAIT_TIMEOUT = 0x00000102
 INFINITE = 0xFFFFFFFF
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+SYNCHRONIZE = 0x00100000
+
+
+def valid_process_handle(handle):
+    # MO2's Python binding exposes INVALID_HANDLE_VALUE as an unsigned integer.
+    # Both forms of -1 become the current-process pseudo-handle in Win32 calls.
+    return bool(handle and int(handle) not in (-1, INVALID_HANDLE))
 
 
 def process_id(handle):
@@ -276,7 +284,7 @@ def process_id(handle):
     GetProcessId lives in kernel32, not in user32 - calling it through user32 silently came
     back as zero, and /run reported pid 0 the whole way along.
     """
-    if kernel32 is None:
+    if kernel32 is None or not valid_process_handle(handle):
         return 0
     try:
         return int(kernel32.GetProcessId(wintypes.HANDLE(int(handle))))
@@ -286,7 +294,7 @@ def process_id(handle):
 
 def duplicate_process_handle(handle):
     """Own a copy; MO2 may close the borrowed handle after startApplication returns."""
-    if kernel32 is None or not handle:
+    if kernel32 is None or not valid_process_handle(handle):
         return None
     current = kernel32.GetCurrentProcess()
     target = wintypes.HANDLE()
@@ -297,15 +305,25 @@ def duplicate_process_handle(handle):
 
 
 def close_process_handle(handle):
-    if kernel32 is not None and handle:
+    if kernel32 is not None and valid_process_handle(handle):
         kernel32.CloseHandle(wintypes.HANDLE(int(handle)))
+
+
+def process_running(handle):
+    """True/False after a zero-time wait, or None when the handle cannot be waited."""
+    if kernel32 is None or not valid_process_handle(handle):
+        return None
+    result = kernel32.WaitForSingleObject(wintypes.HANDLE(int(handle)), 0)
+    return True if result == WAIT_TIMEOUT else False if result == 0 else None
 
 
 def process_identity(handle, known_path=None):
     """Read identity from the original handle, which cannot be reused as another PID."""
-    if kernel32 is None or not handle:
+    if kernel32 is None or not valid_process_handle(handle):
         return None
     h = wintypes.HANDLE(int(handle))
+    # GetProcessTimes only defines the exit timestamp once the process has exited.
+    exited = process_running(handle) is False
     times = [wintypes.FILETIME() for _ in range(4)]
     if not kernel32.GetProcessTimes(h, *(ctypes.byref(t) for t in times)):
         return None
@@ -313,69 +331,151 @@ def process_identity(handle, known_path=None):
     size = wintypes.DWORD(32768)
     path = ctypes.create_unicode_buffer(size.value)
     queried = kernel32.QueryFullProcessImageNameW(h, 0, path, ctypes.byref(size))
-    if not queried and not known_path:
+    pid, creation = process_id(handle), stamp(times[0])
+    if not pid or not creation or (not queried and not known_path):
         return None
-    return {'pid': process_id(handle), 'creationTime': stamp(times[0]),
-            'exitTime': stamp(times[1]) or None, 'path': path.value if queried else known_path}
+    return {'pid': pid, 'creationTime': creation, 'exitTime': (stamp(times[1]) or None) if exited else None,
+            'path': path.value if queried else known_path}
+
+
+def _open_process(pid):
+    if kernel32 is None:
+        return None
+    access = PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE
+    return kernel32.OpenProcess(access, False, int(pid))
 
 
 def identity_by_pid(pid):
-    if kernel32 is None:
-        return None
-    handle = kernel32.OpenProcess(0x1000, False, int(pid))
+    handle = _open_process(pid)
     if not handle:
         return None
     try:
         return process_identity(handle)
     finally:
-        kernel32.CloseHandle(handle)
+        close_process_handle(handle)
+
+
+def same_process(first, second):
+    return bool(first and second and first['pid'] == second['pid']
+                and first['creationTime'] == second['creationTime']
+                and first['path'].casefold() == second['path'].casefold())
 
 
 def identity_alive(identity):
-    current = identity_by_pid(identity['pid'])
-    return bool(current and current['creationTime'] == identity['creationTime']
-                and current['path'].casefold() == identity['path'].casefold()
-                and not current['exitTime'])
+    handle = _open_process(identity['pid'])
+    if not handle:
+        return False
+    try:
+        return same_process(identity, process_identity(handle)) and process_running(handle) is True
+    finally:
+        close_process_handle(handle)
 
 
-def game_descendants(parent, game_exe):
-    """Only observed parent chains with creation times inside each parent's lifetime.
-
-    Absence is inconclusive (a short-lived intermediate may have already vanished).
-    Never identify a game merely because its executable name matches.
-    """
-    if not parent or not game_exe or kernel32 is None:
-        return []
+def _process_rows():
     snap = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
     if snap == INVALID_HANDLE:
-        return []
-    rows = []
+        return {}
+    rows = {}
     try:
         e = PROCESSENTRY32W()
         e.dwSize = ctypes.sizeof(e)
         more = kernel32.Process32FirstW(snap, ctypes.byref(e))
         while more:
-            rows.append((int(e.th32ProcessID), int(e.th32ParentProcessID), e.szExeFile))
+            rows[int(e.th32ProcessID)] = (int(e.th32ParentProcessID), e.szExeFile.casefold())
             more = kernel32.Process32NextW(snap, ctypes.byref(e))
     finally:
         kernel32.CloseHandle(snap)
-    ancestry, found = {parent['pid']: parent}, []
+    return rows
+
+
+def _candidate_pids(rows, anchors, names):
+    """Potential ancestor paths for the requested images only."""
+    candidates = set()
+    for pid, (_, name) in rows.items():
+        if pid in anchors or name not in names:
+            continue
+        chain = set()
+        while pid in rows and pid not in anchors and pid not in chain:
+            chain.add(pid)
+            pid = rows[pid][0]
+        if pid in anchors:
+            candidates.update(chain)
+    return candidates
+
+
+def _verified_descendants(rows, anchors, candidates):
+    """Walk only edges present in a snapshot taken while both endpoints are pinned."""
+    ancestry, found = dict(anchors), {}
     while True:
         added = False
-        for pid, ppid, name in rows:
-            if pid in ancestry or ppid not in ancestry:
+        for pid, child in candidates.items():
+            ppid, name = rows.get(pid, (None, ''))
+            if pid in ancestry or ppid not in ancestry or not child:
                 continue
-            child, prior = identity_by_pid(pid), ancestry[ppid]
-            if (not child or child['creationTime'] < prior['creationTime']
-                    or (prior['exitTime'] and child['creationTime'] > prior['exitTime'])):
+            prior = ancestry[ppid]
+            if (child['pid'] != pid or child['creationTime'] < prior['creationTime']
+                    or (prior['exitTime'] and child['creationTime'] > prior['exitTime'])
+                    or os.path.basename(child['path']).casefold() != name):
                 continue
             ancestry[pid] = child
+            found[pid] = dict(child, parentPid=ppid, evidence='parentChain')
             added = True
-            if (name.casefold() == game_exe.casefold()
-                    and os.path.basename(child['path']).casefold() == game_exe.casefold()):
-                found.append(dict(child, parentPid=ppid, role='game', evidence='parentChain'))
         if not added:
             return found
+
+
+def open_process_descendants(parents, names, limit=None, include=None):
+    """Return (owned handle, identity) pairs descended from pinned process handles.
+
+    The first snapshot discovers candidates. Recheck their edges in a second
+    snapshot after opening handles; a PID may have been recycled before OpenProcess.
+    Neither endpoint's PID can be recycled while its verified handle is held. A
+    vanished intermediate leaves the relationship unverified.
+    """
+    if kernel32 is None or not parents or not names or (limit is not None and limit <= 0):
+        return []
+    names = {name.casefold() for name in names}
+    anchors = {}
+    for handle, expected in parents:
+        current = process_identity(handle, expected['path'])
+        if same_process(expected, current):
+            anchors[current['pid']] = current
+    if not anchors:
+        return []
+    handles = {}
+    try:
+        for pid in sorted(_candidate_pids(_process_rows(), anchors, names)):
+            handle = _open_process(pid)
+            if handle:
+                handles[pid] = handle
+        if not handles:
+            return []
+        rows = _process_rows()
+        candidates = {pid: process_identity(handle) for pid, handle in handles.items()}
+        verified = _verified_descendants(rows, anchors, candidates)
+        found = [(pid, identity) for pid, identity in verified.items()
+                 if rows[pid][1] in names and (include is None or include(identity['path']))]
+        return [(handles.pop(pid), identity) for pid, identity in found[:limit]]
+    finally:
+        for handle in handles.values():
+            close_process_handle(handle)
+
+
+def game_descendants(parent, game_exe):
+    """Read-only compatibility view of causal game descendants without retaining handles."""
+    if not parent or not game_exe:
+        return []
+    root_handle = _open_process(parent['pid'])
+    if not root_handle:
+        return []
+    found = []
+    try:
+        found = open_process_descendants([(root_handle, parent)], {game_exe})
+        return [dict(identity, role='game') for _, identity in found]
+    finally:
+        close_process_handle(root_handle)
+        for handle, _ in found:
+            close_process_handle(handle)
 
 
 def wait_process(handle, timeout_sec=None):

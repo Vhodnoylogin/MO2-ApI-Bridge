@@ -4,8 +4,7 @@
 Offline suites run without MO2: source hygiene, the busy logic, the strings, the update rules,
 the contract of every route against a fake mobase, the transport on a real loopback
 socket, mutation failure/retry contracts, patch regressions, HTTP limits and native archive
-installation/accounting. Four additional optional Qt suites
-also run without MO2. The other four need a running manager and are skipped when the bridge does not
+installation/accounting. Optional Qt suites also run without MO2. The other four need a running manager and are skipped when the bridge does not
 answer: a skip is not a failure but an honest "there was nothing to check against".
 
 The offline suites come first on purpose: they see the code lying on disk, while the
@@ -30,7 +29,8 @@ SUITES = ['test_sources.py', 'test_busy_logic.py', 'test_i18n.py', 'test_policy.
           'test_rar_archives.py', 'test_archive_resources.py', 'test_plugin_state_bytes.py',
           'test_launch_validation.py', 'test_update_targets.py', 'test_busy_state.py',
           'test_mod_removal.py', 'test_modui.py',
-          'test_profileui.py', 'test_protocol.py',
+          'test_profileui.py', 'test_modalui.py', 'test_launch_observation.py',
+          'test_vfs_verify.py', 'test_protocol.py',
           'test_health_logging.py', 'test_lifecycle.py', 'test_http_limits.py',
           'test_operation_lifecycle.py', 'test_snapshot_contract.py',
           'test_routes.py', 'test_plugins_txt.py', 'test_install_modes.py',

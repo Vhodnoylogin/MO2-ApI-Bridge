@@ -113,14 +113,23 @@ check('capacityRefuses', isinstance(error(lambda: tiny.invoke('/x', {}, lambda b
 check('capacityNoWork', counts, ['once'])
 
 # Real HTTP response loss/pending and terminal polling use the same record.
-http_store = operations.Operations('http', wait=0.01)
+http_store = operations.Operations('http', wait=0.01, limit=1)
 gate, http_calls = threading.Event(), []
 def http_work(body):
     gate.wait(2)
     http_calls.append(1)
     return {'started': True, 'pid': 123, 'applied': True}
+vfs_observations = []
+
+
+def vfs_read(body):
+    vfs_observations.append(body['paths'])
+    return {'observation': len(vfs_observations)}
+
+
 handler = runtime.make_handler('test-token',
-    {'/operations': lambda q: http_store.status(q['id'][0])}, {'/run': http_work}, http_store)
+    {'/operations': lambda q: http_store.status(q['id'][0])},
+    {'/run': http_work, '/vfs/verify': vfs_read}, http_store, ('/vfs/verify',))
 srv, port = runtime.serve(0, handler)
 port = srv.server_address[1]
 def request(method, path, body=None):
@@ -140,6 +149,11 @@ try:
     check('httpTerminal', drain_until(lambda: http_store.status(http_id)['terminal']))
     check('httpPollResult', request('GET', '/operations?id=' + http_id)[1]['result']['started'])
     check('httpOnlyOnce', http_calls, [1])
+    # Repeating a read must observe fresh data even at operation capacity.
+    read_body = {'paths': ['meshes/probe.nif']}
+    reads = [request('POST', '/vfs/verify', read_body) for _ in range(2)]
+    check('httpVfsReadsFresh', reads, [(200, {'observation': 1}), (200, {'observation': 2})])
+    check('httpVfsReadsUntracked', list(http_store.records), [http_id])
 finally:
     gate.set(); srv.shutdown(); srv.server_close()
 

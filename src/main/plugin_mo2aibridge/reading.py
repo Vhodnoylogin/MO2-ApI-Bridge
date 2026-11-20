@@ -9,10 +9,11 @@ them, and a full VFS export.
 import os
 import json
 import hashlib
+from threading import Lock
 
 import mobase
 
-from . import i18n
+from . import i18n, operations, vfsverify
 from .base import Domain, one, safe
 from .provenance import decode_provenance, provenance_status
 
@@ -83,7 +84,24 @@ def read_provenance(raw, current, path, limit, unavailable=False):
     return record, status
 
 
+def _row_digest(rows):
+    return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode('utf-8')).hexdigest()
+
+
+def _mod_order_identity(ml):
+    order = []
+    for name in ml.allModsByProfilePriority():
+        state = ml.state(name)
+        order.append((name, bool(state & mobase.ModState.ACTIVE),
+                      bool(state & mobase.ModState.ESSENTIAL), ml.priority(name)))
+    return {'modCount': len(order), 'modOrderSha256': _row_digest(order)}
+
+
 class Reader(Domain):
+
+    def __init__(self, ctx, guard):
+        super().__init__(ctx, guard)
+        self._vfs_verification = Lock()
 
     def native_identity(self, name, include_order=False):
         """Observe native identity/order on Qt; this is not an external-writer revision."""
@@ -101,13 +119,7 @@ class Reader(Domain):
                     'profile': profile.name(), 'profilePath': os.path.realpath(profile.absolutePath()),
                     'modsPath': os.path.realpath(self.o.modsPath()), 'mod': name, 'target': target}
         if include_order:
-            order = []
-            for mod_name in ml.allModsByProfilePriority():
-                state = ml.state(mod_name)
-                order.append((mod_name, bool(state & mobase.ModState.ACTIVE),
-                              bool(state & mobase.ModState.ESSENTIAL), ml.priority(mod_name)))
-            identity.update(modCount=len(order), modOrderSha256=hashlib.sha256(
-                json.dumps(order, ensure_ascii=False).encode('utf-8')).hexdigest())
+            identity.update(_mod_order_identity(ml))
         return identity
 
     @staticmethod
@@ -397,6 +409,68 @@ class Reader(Domain):
         def f():
             return {'path': p, 'real': self.o.resolvePath(p)}
         return self.run_main(f)
+
+    def _vfs_profile_state(self):
+        profile, pl = self.o.profile(), self.o.pluginList()
+        plugins = [(name, bool(pl.state(name) & mobase.PluginState.ACTIVE),
+                    pl.priority(name), pl.loadOrder(name))
+                   for name in sorted(pl.pluginNames())]
+        return {'serverBootId': self.ctx.boot_id, 'instanceId': self.ctx.instance_id,
+                'profile': profile.name(), 'profilePath': os.path.normpath(profile.absolutePath()),
+                **_mod_order_identity(self.o.modList()), 'pluginCount': len(plugins),
+                'pluginOrderSha256': _row_digest(plugins)}
+
+    def vfs_verify(self, body):
+        paths = vfsverify.requested_paths(body, self.limit('vfsVerifyPathLimit'))
+        if not self._vfs_verification.acquire(blocking=False):
+            return self._vfs_unavailable(paths, 'verification-in-progress')
+        try:
+            return self._vfs_verify_owned(body, paths)
+        except operations.JobPending:
+            # A started Qt job contains only one native sample. Polling its job
+            # would never complete the full batch or run the remaining checks.
+            return self._vfs_unavailable(paths, 'native-sampling-timeout')
+        finally:
+            self._vfs_verification.release()
+
+    def _vfs_unavailable(self, paths, reason):
+        snapshot = self.snapshot_evidence({'before': None, 'after': None})
+        snapshot.update(reason=reason, mappingRechecked=False)
+        return {'profile': None, 'count': len(paths), 'complete': False, 'snapshot': snapshot,
+                'files': [vfsverify.file_row(path, 'not-run') for path in paths]}
+
+    def _vfs_verify_owned(self, body, paths):
+        distinct = dict.fromkeys(paths)
+
+        def collect():
+            # Native profile state and all paths are read in one Qt turn.
+            return self._vfs_profile_state(), vfsverify.native_rows(self.o, distinct)
+
+        def collect_initial():
+            self.ctx.expected(body)
+            return collect()
+
+        mutation_before = self.ctx.mutations.observation()
+        if mutation_before['active']:
+            return self._vfs_unavailable(paths, 'bridge-mutation-active')
+        before, native = self.run_main(collect_initial)
+        rows, stamps = vfsverify.hash_rows(native, self.limit('vfsVerifyByteLimit'),
+                                          self.limit('vfsVerifyTimeoutSec'))
+        after, final = self.run_main(collect)
+        vfsverify.recheck_files(rows, stamps)
+        mutation_after = self.ctx.mutations.observation()
+        snapshot = self.snapshot_evidence(
+            {'before': dict(before, bridgeMutation=mutation_before),
+             'after': dict(after, bridgeMutation=mutation_after)})
+        snapshot['mappingRechecked'] = True
+        if native != final:
+            snapshot.update(state='diverged', reason='native-mapping-changed')
+        if snapshot['state'] == 'diverged':
+            for row in rows.values():
+                row.update(status='snapshot-diverged', sha256=None)
+        complete = all(row['status'] in ('verified', 'not-found') for row in rows.values())
+        return {'profile': before['profile'], 'count': len(paths), 'complete': complete,
+                'snapshot': snapshot, 'files': [rows[path] for path in paths]}
 
     def vfsexport(self, body):
         """Export the whole virtual Data together with every provider of every file.

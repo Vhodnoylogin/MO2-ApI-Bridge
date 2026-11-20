@@ -26,6 +26,8 @@
  "protocol.httpTerminal": "HTTP завершение",
  "protocol.httpPollResult": "HTTP чтение результата",
  "protocol.httpOnlyOnce": "один запуск по HTTP",
+ "protocol.httpVfsReadsFresh": "Чтение VFS заново наблюдает данные",
+ "protocol.httpVfsReadsUntracked": "Чтение VFS не создаёт записи операции",
  "protocol.profileMismatch": "отказ другому профилю",
  "protocol.instanceMismatch": "отказ другому экземпляру",
  "protocol.targetNoLaunch": "нет запуска при несовпадении",

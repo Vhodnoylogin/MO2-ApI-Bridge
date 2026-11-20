@@ -23,12 +23,15 @@ to be loud, not papered over.
 | `test_archive_resources.py` | no | scratch cleanup after timeout/spawn/list allocation failure; full/selected guards and shared mapping contract |
 | `test_plugin_state_bytes.py` | no | exact BOM/codec/EOL preservation and recovery bytes while changing only activation markers |
 | `test_launch_validation.py` | no | malformed/nonfinite/oversized waits refused before process creation |
+| `test_launch_observation.py` | no | operation correlation, verified launch identities and native Win32 exit observations using disposable processes |
+| `test_modalui.py` | no, uses PyQt6 | visible modal text, disabled buttons, nested windows and editable-input exclusion |
+| `test_vfs_verify.py` | no | batch VFS observations, archive and loose-file distinction, hash limits and consistent profile evidence |
 | `test_update_targets.py` | no | pure update verdicts, game-scoped identities, absent downloads and per-sweep page reuse |
 | `test_busy_state.py` | no | deterministic concurrent callbacks, stale observations, mixed launch ownership and detached snapshots |
 | `test_i18n.py` | no | that the languages agree on keys and substitutions, that every key is used, and that `t()` keeps `key` positional |
 | `test_policy.py` | no | the update rules against a table of made-up Nexus pages: the verdict and the reason for each, and that the rules import nothing of the network, MO2 or the disk |
 | `test_transport_offline.py` | no | the transport on a real loopback socket: a taken port refuses, a bad request is 400 and a broken bridge is 500, no token means 403, and the port falls silent after a stop |
-| `test_contract_offline.py` | no | the contract of all 32 routes against a stand-in `mobase` (`fake_mo2.py`): reply keys, both locks, writing `plugins.txt`, installing into a real temporary folder |
+| `test_contract_offline.py` | no | the route contract against a stand-in `mobase` (`fake_mo2.py`): reply keys, both locks, writing `plugins.txt`, installing into a real temporary folder |
 | `test_mutation_failures.py` | no | Failed persistence, retry repair and backup preservation; partial copy, unreadable selections and uncertain inventories; dispatch-time busy checks |
 | `test_order_persistence.py` | no; some checks need PyQt6 | native-shaped disk/order persistence, primary omissions, disabled-plugin priorities, partial writes/recovery, identity/busy guards and real Qt asynchronous refresh completion |
 | `test_native_adapter.py` | no; some checks need PyQt6 | one-use native installer selection, original native tree identity, cancellation and exact Downloads source-row refresh/readback with mocked MO2 APIs |

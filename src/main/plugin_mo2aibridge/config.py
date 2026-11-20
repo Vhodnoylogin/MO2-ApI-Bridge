@@ -73,8 +73,17 @@ DEFAULTS = {
     'operationLimit': 4096,
     'operationStageLimit': 16,
     'mainThreadJobLimit': 4096,
+    # Sample Skyrim startup independently of client polls. Retain a bounded
+    # number of verified descendant handles for the current HTTP boot.
+    'launchDiscoverySec': 20,
+    'launchDiscoveryPollMs': 125,
+    'launchObservedProcessesLimit': 16,
     'analyzeLimit': 80,
     'orderReportLimit': 20,
+    # Bound one read-only VFS verification, including aggregate bytes across files.
+    'vfsVerifyPathLimit': 128,
+    'vfsVerifyByteLimit': 512 * 1024 * 1024,
+    'vfsVerifyTimeoutSec': 8,
     # The tail of 7-Zip's output that goes into the text of an unpack error.
     'unpackErrorTail': 300,
     # Paths to 7z.exe in order; an empty list means "PATH lookup only".

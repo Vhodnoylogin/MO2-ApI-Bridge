@@ -3,6 +3,8 @@
 Development candidate 2.3.7 adds operation draining/exclusion, failure-safe retries,
 update correlation/pacing, explicit reversal/snapshot evidence, selected game files
 under original `fomod/` sources and read-only installation preview/current verification.
+It also reads MO2 Qt modals, observes Skyrim process identity per launch, and
+verifies batches of VFS file winners and loose-file hashes.
 See the runtime README for the full candidate changelog. Public release 2.3.6 and
 its qualification remain historical facts.
 

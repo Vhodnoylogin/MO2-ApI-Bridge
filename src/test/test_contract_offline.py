@@ -51,10 +51,10 @@ KEY = {'iUnderstandTheRisk': 'yes-I-read-the-docs-and-accept-irreversible-change
 FOREIGN_RUN = {'C:' + chr(92) + 'x' + chr(92) + 'foo.exe': {'n': 1, 'mine': False}}
 
 GET_ROUTES = ['/ping', '/api', '/mods', '/mod', '/analyze', '/profiles', '/plugins', '/vfs',
-              '/origins', '/resolve', '/dirs', '/procs', '/windows', '/updates',
+              '/origins', '/resolve', '/dirs', '/procs', '/windows', '/windows/modals', '/updates',
               '/session', '/operations', '/profiles/capabilities']
 POST_ROUTES = ['/refresh', '/install', '/install/preview', '/install/verify', '/toggle', '/plugins/state', '/plugins/order',
-               '/vfsexport', '/run', '/window', '/mods/priority', '/mods/rename',
+               '/vfsexport', '/vfs/verify', '/run', '/window', '/mods/priority', '/mods/rename',
                '/mods/remove', '/profiles/rename', '/profiles/clone', '/profiles/select', '/profiles/local']
 # Routes that must refuse while MO2 is busy (README, "While the game is running")
 MUTATING = ['/refresh', '/install', '/toggle', '/run', '/plugins/state', '/plugins/order',
