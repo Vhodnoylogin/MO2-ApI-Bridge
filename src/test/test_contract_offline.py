@@ -1205,7 +1205,7 @@ SIGNED = {
     '/toggle': ({'mod': 'Alpha Mod', 'active': True}, 'toggle', True),
     '/plugins/state': ({'set': {'Alpha.esp': False}, 'apply': True}, 'pluginState', True),
     '/plugins/order': ({'order': FULL_ORDER, 'apply': True}, 'pluginOrder', True),
-    '/run': (dict({'binary': 'FakeTool'}, **KEY), 'run', True),
+    '/run': (dict({'binary': 'FakeTool'}, **KEY), 'run', False),
     '/mods/priority': (dict({'mod': 'Alpha Mod', 'priority': 1}, **KEY), 'priority', True),
     '/mods/rename': (dict({'mod': 'Gamma Mod', 'newName': 'Gamma Renamed'}, **KEY), 'rename', True),
     '/mods/remove': (dict({'mod': 'Delta Mod'}, **KEY), 'remove', True),

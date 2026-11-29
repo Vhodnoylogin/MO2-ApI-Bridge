@@ -249,11 +249,12 @@ class Launcher(Domain):
                 self.operation_keys[operation.identifier] = key
             if handle and identity and evidence.executable_paths and not self.closed:
                 self._start_observer()
-        # `started` says whether MO2 handed back a handle at all: given a full path instead
-        # of a registered name, startApplication silently returns nothing, and that used to
-        # look exactly like a successful launch.
+        # A usable handle confirms the native dispatch. Its absence does not prove
+        # that no process started, so keep the original receipt for reconciliation.
         res = {'key': key, 'pid': pid, 'binary': binary, 'args': args, 'started': started,
                'serverBootId': self.ctx.boot_id, 'processHandleOwned': bool(handle)}
+        if not started:
+            res.update(applied=False, reason='nativeStartUnconfirmed')
         if 'argv' in request:
             res['argv'] = request['argv']
         if request['wait'] and started:

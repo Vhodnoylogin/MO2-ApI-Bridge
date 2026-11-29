@@ -57,6 +57,28 @@ try:
         check('dequeueBusy', (code, result['reason'], len(fx.organizer.started)), (200, 'busy', 0))
         svc.guard.refusal = lambda *args: None
 
+        fx.organizer.start_result = None
+        body = dict(template, idempotencyKey='missing-handle', expectedServerBootId=svc.ctx.boot_id)
+        before = len(fx.organizer.started)
+        code, first = svc.ctx.operations.invoke('/run', body, svc.run)
+        again, second = svc.ctx.operations.invoke('/run', body, svc.run)
+        operation = svc.operation_status({'id': [first['operation']['id']]})
+        check('noHandleUnconfirmed',
+              (code, first['applied'], first['started'], first['reason'], first['gameExitStatus']),
+              (200, False, False, 'nativeStartUnconfirmed', 'unknown'))
+        check('noHandleReplay',
+              (again, first == second, len(fx.organizer.started) - before, operation['terminal'],
+               operation['state'], operation['result']['reason'], operation['launch']['gameExitStatus']),
+              (200, True, 1, True, 'refused', 'nativeStartUnconfirmed', 'unknown'))
+        wait.assert_not_called()
+        fx.organizer.start_result = 123
+        with patch.object(winapi, 'duplicate_process_handle', return_value=None):
+            code, result = svc.ctx.operations.invoke('/run', dict(template, wait=False), svc.run)
+        check('borrowedWithoutDuplicate',
+              (code, result['applied'], result['started'], result['processHandleOwned'],
+               result['gameExitStatus'], result['operation']['state']),
+              (200, True, True, False, 'unknown', 'succeeded'))
+
         for timeout, expected in ((None, 3600.0), (0, 3600.0), ('2.5', 2.5),
                                   (-1, 0.0), (-1e308, 0.0),
                                   (((1 << 32) - 2) / 1000, ((1 << 32) - 2) / 1000)):

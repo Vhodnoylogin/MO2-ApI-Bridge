@@ -7,6 +7,9 @@
  "launch.dequeueBusy": "launch rechecks busy at native execution",
  "launch.waitSemantics": "configured defaults and finite wait values retain their behavior",
  "launch.noWaitIgnored": "nonwaiting launches ignore unused timeout input",
+ "launch.noHandleUnconfirmed": "a missing native handle leaves the launch unconfirmed",
+ "launch.noHandleReplay": "an unconfirmed launch is terminal and replay never calls MO2 twice",
+ "launch.borrowedWithoutDuplicate": "failure to duplicate a valid borrowed handle preserves native acceptance",
  "launch.retrySingleStart": "retry retains the original outcome without another launch",
  "launch.argvPreserved": "argv and native argument fragments remain available",
  "launch.handleOwned": "the launcher releases its owned handle"

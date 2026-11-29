@@ -18,6 +18,7 @@ been written is journal.py's business.
 import os
 import traceback
 import weakref
+from functools import partial
 
 import mobase
 
@@ -50,19 +51,18 @@ def token_file(port, wanted):
     return os.path.join(HERE, '%s-token-%d.txt' % (PLUGIN_ID, int(port)))
 
 
-# Both places a line goes: MO2's log, and a file next to the plugin. The file is there
-# because MO2's default log level drops plugin warnings, and then the reason for a refusal
-# is lost entirely - that once cost hours of searching, with the bridge quiet and an
-# exception being swallowed. Which line reaches which sink is a matter of levels, and a sink
-# that dies is announced through the other one rather than swallowed: journal.py.
-JOURNAL = journal.Journal([journal.QtSink(journal.INFO),
-                           journal.FileSink(ERROR_LOG, journal.DEBUG)], prefix=PLUGIN_NAME)
+# Keep release warnings and errors in both the MO2 log and the local UTF-8 file.
+JOURNAL = journal.Journal([journal.QtSink(journal.WARN),
+                           journal.FileSink(ERROR_LOG, journal.WARN)], prefix=PLUGIN_NAME)
 
 
 def log(msg, level=journal.INFO):
     """Write one line. The level is optional so that every call site written before levels
     existed goes on meaning what it meant."""
     JOURNAL.log(level, msg)
+
+
+warn = partial(log, level=journal.WARN)
 
 
 _config = None
@@ -80,7 +80,7 @@ def config(reload=False):
     """
     global _config
     if _config is None or reload:
-        _config = Config.load(CONFIG_FILE, note=log)
+        _config = Config.load(CONFIG_FILE, note=warn)
     return _config
 
 
@@ -117,7 +117,7 @@ class MO2ApIBridge(mobase.IPluginTool):
         # Where to report an unreadable translation file. Set before the first t(): with the
         # strings living in lang\ and nowhere else, a missing folder shows labels instead of
         # text, and the only way to learn why is the log.
-        i18n.set_note(log)
+        i18n.set_note(warn)
         i18n.set_language(self._setting('language', 'auto'))
         log(i18n.t('init.loaded'))
         # Observe the host even before HTTP starts and throughout a manual stop.

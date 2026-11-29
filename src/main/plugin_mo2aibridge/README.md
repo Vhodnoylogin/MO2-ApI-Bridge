@@ -1,7 +1,10 @@
 # MO2 ApI Bridge
 
-## Changes in candidate 2.3.7
+## Changes in 2.3.7
 
+- `POST /run` records an unconfirmed start when MO2 supplies no usable process handle.
+  Polling or replaying the same request returns that outcome.
+- The Bridge writes warnings and errors to both the MO2 log and its own UTF-8 log.
 - `GET /windows/modals` inspects visible MO2 Qt dialogs and their buttons.
 - `/procs` links verified Skyrim process observations to the originating `/run` operation.
 - `POST /vfs/verify` checks winners and loose-file hashes for a batch under the active profile.
@@ -52,12 +55,10 @@
   writers are explicitly false; matching observations cannot exclude an intermediate A→B→A.
 - `/session` adds `protocolVersion`, capabilities and the current mutation owner.
   Operation `stages` retain bounded monotonic timing/job IDs (`operationStageLimit`, default 16).
-  Lifecycle audit logs contain generated operation IDs, routes and stages, never request
-  bodies, credentials, retry keys or signed URLs.
+  Polling the operation returns its stages. Stage logging uses generated IDs, routes
+  and fixed stage names at INFO, below the release log threshold.
 
-This is a development candidate. Isolated runtime acceptance and publication are separate
-steps; the current public release remains 2.3.6. These changes do not claim to fix the
-separately investigated native MO2 download crash.
+The native MO2 download crash is tracked separately.
 
 
 **A local HTTP bridge to a running Mod Organizer 2 for scripts and AI agents.**
@@ -244,6 +245,13 @@ process. `gameExitStatus` is `running` during a live observation, `observed`
 when one verified game's exit code was read, and `unknown` otherwise.
 Process discovery samples startup and can miss processes that disappear
 before they can be identified. Observations are scoped to the Bridge boot.
+
+If MO2 returns no usable process handle, the HTTP 200 response includes
+`started: false`, `applied: false`, `reason: "nativeStartUnconfirmed"`
+and a terminal `operation.state: "refused"`. The game outcome remains
+unknown. MO2 received the call, so check for a running process before
+submitting a new launch. Poll the operation or repeat the same keyed request
+to recover the receipt without calling MO2 again.
 
 ### Master membership, file MAST sequence and plugin order
 

@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -27,6 +28,7 @@ services = importlib.import_module(common.NAME + '.services')
 runtime = importlib.import_module(common.NAME + '.runtime')
 config = importlib.import_module(common.NAME + '.config')
 journal = importlib.import_module(common.NAME + '.journal')
+plugin = importlib.import_module(common.NAME + '.plugin')
 app = QCoreApplication.instance() or QCoreApplication([])
 
 
@@ -96,6 +98,30 @@ class HealthLoggingTests(unittest.TestCase):
                 self.assertTrue(sink.alive)
         finally:
             qInstallMessageHandler(previous)
+
+    def test_release_sinks_keep_warnings_errors_and_config_diagnostics(self):
+        log_path = Path(self.temp.name) / 'bridge.log'
+        config_path = Path(self.temp.name) / 'bridge-config.json'
+        config_path.write_text('{broken', encoding='utf-8')
+        messages = []
+        previous = qInstallMessageHandler(lambda _level, _context, text: messages.append(text))
+        file_sink = next(sink for sink in plugin.JOURNAL.sinks if isinstance(sink, journal.FileSink))
+        try:
+            with patch.object(file_sink, 'path', log_path), patch.object(plugin, 'CONFIG_FILE', config_path), \
+                    patch.object(plugin, '_config', None):
+                plugin.log('debug probe', journal.DEBUG)
+                plugin.log('info probe')
+                plugin.warn('Предупреждение')
+                plugin.log('Ошибка', journal.ERROR)
+                plugin.config()
+        finally:
+            qInstallMessageHandler(previous)
+        self.assertEqual(log_path.read_text(encoding='utf-8').splitlines(), messages)
+        self.assertEqual(len(messages), 3)
+        self.assertTrue(messages[0].endswith('warn  Предупреждение'))
+        self.assertTrue(messages[1].endswith('error Ошибка'))
+        self.assertIn('warn ', messages[2])
+        self.assertIn(config_path.name, messages[2])
 
 
 if __name__ == '__main__':

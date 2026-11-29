@@ -8,8 +8,7 @@ wrote the same line to MO2's log and to its own file, with both writes wrapped i
 and the record vanished with no trace anywhere. That is the very silence the file was added
 to end, so the fix is to keep the three apart:
 
-- **What** - the level of the record against the threshold of the sink. The thresholds
-  differ on purpose: MO2's log gets what a person needs to see, the file gets everything.
+- **What** - the level of the record against the threshold of each sink.
 - **Where** - a set of sinks, attached and dropping out independently of one another.
 - **On failure** - the sink drops out, not the journal. The survivors get the record and,
   ahead of it, word of the sink that died: keeping quiet about a lost sink would lose the
@@ -83,7 +82,7 @@ class QtSink(Sink):
 
 
 class FileSink(Sink):
-    """A file next to the plugin: everything, including what MO2's log level would drop.
+    """A file next to the plugin, filtered by the configured sink threshold.
 
     Opened and closed around every line rather than held open. The plugin writes a line
     every few minutes, so nothing is saved by keeping the handle, while holding it would
