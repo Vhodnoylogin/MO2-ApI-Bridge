@@ -95,9 +95,10 @@ class Services(object):
 
     # ================================================== reads
     def session(self, q=None):
-        from . import __version__
+        from . import BUILD_SHA256, __version__
         return {'serverBootId': self.ctx.boot_id, 'instanceId': self.ctx.instance_id,
                 'mo2Pid': os.getpid(), 'bridgeVersion': __version__,
+                'bridgeBuildSha256': BUILD_SHA256,
                 'profilesPath': self.ctx.profiles_root,
                 'protocolVersion': 1,
                 'capabilities': {

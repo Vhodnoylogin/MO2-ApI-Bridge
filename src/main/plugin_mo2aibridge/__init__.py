@@ -21,7 +21,7 @@ Layers, bottom to top; each knows only the one below it:
     i18n.py      strings and translations, across all layers
     journal.py   levels and sinks: what is written and where, across all layers
 
-This file is deliberately empty apart from the factory. `mobase` exists only inside the MO2
+The factory imports MO2 bindings lazily. `mobase` exists only inside the MO2
 process, and importing it at package level would break `from mo2aibridge import i18n`
 everywhere else - including the translation checks and the winapi work that run without a
 live manager. The import is deferred into the function, so the lower layers stay testable
@@ -31,6 +31,15 @@ Documentation: README.md and README.ru.md next to this file.
 """
 
 __version__ = '2.3.7'
+
+# Capture the packaged identity at import, once for the lifetime of this loaded package.
+# Direct source installs have no generated build declaration.
+try:
+    from ._build import BUILD_SHA256
+except ModuleNotFoundError as exc:
+    if exc.name != __name__ + '._build':
+        raise
+    BUILD_SHA256 = None
 
 # The name MO2 knows this plugin by: the folder in its plugins\ is called this, and so is
 # the package when imported from there. The repository folder name deliberately differs -

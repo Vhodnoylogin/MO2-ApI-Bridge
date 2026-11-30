@@ -155,7 +155,7 @@ The token is supplied by the wrapper and omitted below for brevity.
 |---|---|---|
 | `/ping` | — | profile, game, MO2 version, paths to `mods`, `overwrite`, `downloads`, and `busy` — whether MO2 is occupied by a running program |
 | `/api` | — | what `IOrganizer`, `IModList`, `IPluginList`, `IProfile` actually expose in this MO2 build |
-| `/session` | — | `serverBootId`, `instanceId`, `mo2Pid`, `bridgeVersion`, `profilesPath` |
+| `/session` | — | `serverBootId`, `instanceId`, `mo2Pid`, `bridgeVersion`, `bridgeBuildSha256`, `profilesPath` |
 | `/operations` | `id` or `jobId` | thread-safe operation outcome or native job status; works while Qt is occupied |
 | `/profiles/capabilities` | — | supported profile operations and explicit unavailable capabilities |
 | `/mods` | — | every mod: name, active, essential, priority |
@@ -1095,6 +1095,16 @@ line. The author shown in MO2 is the Nexus name: `author()` in `plugin.py`.
 
 Read `GET /session` first. The server boot changes whenever the bridge starts; the instance
 ID identifies the canonical profiles directory. Keep a unique `callerRunId` for your test run.
+
+`bridgeBuildSha256` identifies the package build declared when the Bridge package was imported.
+It stays fixed when the HTTP server restarts in the same loaded package. A direct source install
+without generated metadata reports `null`. To compute the expected value from a package, sort
+all `[relativePath, fileSha256]` pairs by their case-sensitive paths, using `/` separators and
+lowercase SHA-256 hex digests. Use paths relative to `mo2aibridge/` and omit the generated
+`_build.py`. Take SHA-256 of the UTF-8 JSON array with no extra whitespace and with non-ASCII
+characters written as-is. This declaration provides package provenance. Verifying installed files,
+the ZIP itself or code from mixed installations requires separate evidence.
+
 For each tracked POST, send a unique `idempotencyKey` and/or `operationId`, together with
 `expectedServerBootId` from that session. Retry the exact same route and JSON body:
 
