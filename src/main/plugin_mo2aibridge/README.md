@@ -4,6 +4,9 @@
 
 - The busy check preserves a Bridge launch record while MO2 starts the executable.
   Results of process scans that cross a startup transition cannot clear that record.
+- An incomplete Windows process scan preserves recorded launches and blocks setup
+  changes and new launches. The busy details preserve any observed PIDs and report
+  `processScanComplete: false`. `/ping` reports `busyKnown: false` in this case.
 - `/install/preview` and `/install/verify` detect Bridge operations that start and
   finish between native observations, including during the final archive hash.
 - `GET /session` exposes `bridgeBuildSha256`, the manifest digest read from the
@@ -886,6 +889,8 @@ The active-profile restriction is verified in the [MO2 2.5.2 source](https://git
 
 When the Bridge detects that MO2 is busy, it refuses setup changes and new launches.
 The reply includes `applied: false`, `busy: true` and a card describing the observed busy state.
+The same refusal applies when a Windows process scan is incomplete. In that case,
+`running.processScanComplete` is `false`, and any listed PIDs are partial observations.
 
 ```json
 {"applied": false, "busy": true,
@@ -1219,6 +1224,8 @@ native read under `timeouts.ping` (15 seconds by default). A cold cache is warme
 inside that same native read; it no longer adds a separate `timeouts.gameName`
 wait. The response adds `busyKnown`: false means the game executable cache is
 unavailable, so a null `busy` alone must not be interpreted as proof of idleness.
+Since 2.3.8, `busyKnown` is also false when a process scan is incomplete, even
+when the game name is cached or the scan has returned some PIDs.
 Setup-write guards keep their normal native game lookup and all busy protections.
 An unavailable main thread still returns `ok: false` and its diagnostic.
 This bounds the Qt queue wait; a host call holding the entire Python interpreter

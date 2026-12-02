@@ -95,7 +95,8 @@ class Harness:
         self.stack.close()
 
     def pids(self, names):
-        return {700 + i: name for i, name in enumerate(sorted(self.alive & set(names)))}
+        matches = sorted(self.alive & set(names))
+        return winapi.ProcessScan({700 + i: name for i, name in enumerate(matches)}, True)
 
     def serve(self, port, handler, tries=1, settings=None):
         if self.fail_bind:

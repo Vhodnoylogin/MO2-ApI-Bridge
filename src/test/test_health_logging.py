@@ -25,6 +25,7 @@ except ImportError:
 
 pkg = common.import_package()
 services = importlib.import_module(common.NAME + '.services')
+winapi = importlib.import_module(common.NAME + '.winapi')
 runtime = importlib.import_module(common.NAME + '.runtime')
 config = importlib.import_module(common.NAME + '.config')
 journal = importlib.import_module(common.NAME + '.journal')
@@ -70,6 +71,15 @@ class HealthLoggingTests(unittest.TestCase):
         self.assertTrue(result['busyKnown'])
         self.assertTrue(result['busy']['heldByUnknown'])
         self.assertTrue(result['busy']['viaMO2'])
+
+    def test_warm_ping_reports_incomplete_process_scan_with_healthy_main_thread(self):
+        self.svc.game_exe = 'skyrimvr.exe'
+        with patch.object(winapi, 'pids_by_exe', return_value=winapi.ProcessScan({}, False)):
+            result = self.svc.ping()
+        self.assertTrue(result['ok'])
+        self.assertFalse(result['busyKnown'])
+        self.assertFalse(result['busy']['processScanComplete'])
+        self.assertEqual(result['busy']['pids'], [])
 
     def test_cold_success_warms_once_and_reports_matching_game(self):
         with patch.object(self.o.managedGame(), 'binaryName', return_value=os.path.basename(sys.executable)) as binary:

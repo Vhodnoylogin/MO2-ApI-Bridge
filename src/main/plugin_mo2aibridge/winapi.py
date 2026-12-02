@@ -6,6 +6,7 @@ exercised on its own, with neither the manager nor the server running.
 """
 import ctypes
 import os
+from typing import NamedTuple
 
 from . import i18n
 
@@ -29,6 +30,7 @@ WM_CLOSE = 0x0010
 BM_CLICK = 0x00F5
 TH32CS_SNAPPROCESS = 0x00000002
 INVALID_HANDLE = ctypes.c_void_p(-1).value
+ERROR_NO_MORE_FILES = 18
 
 
 def available():
@@ -530,34 +532,42 @@ def recycle(path):
     return shell32.SHFileOperationW(ctypes.byref(op)) == 0 and not op.fAnyOperationsAborted
 
 
-def pids_by_exe(names):
-    """Ids of live processes with these executable names (case does not matter).
+class ProcessScan(NamedTuple):
+    pids: dict
+    complete: bool
 
-    We ask the system, not only our own launch bookkeeping: a program may have been started
-    by the user with a button in MO2 rather than by the bridge, in which case our lists do
-    not have it. A failure to enumerate is treated as "found nothing": a silent "do not know"
-    is safer here than an exception, because the caller checks its own bookkeeping anyway.
-    """
+
+def pids_by_exe(names):
+    """Matching PIDs and whether the process snapshot was traversed to its end."""
     want = {str(n).lower() for n in names if n}
-    if not want or kernel32 is None:
-        return {}
-    snap = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
-    if snap == INVALID_HANDLE:
-        return {}
+    if not want:
+        return ProcessScan({}, True)
+    if kernel32 is None:
+        return ProcessScan({}, False)
     found = {}
     try:
-        e = PROCESSENTRY32W()
-        e.dwSize = ctypes.sizeof(PROCESSENTRY32W)
-        more = kernel32.Process32FirstW(snap, ctypes.byref(e))
-        while more:
-            if e.szExeFile.lower() in want:
-                found[int(e.th32ProcessID)] = e.szExeFile
-            more = kernel32.Process32NextW(snap, ctypes.byref(e))
+        snap = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+        if not snap or snap == INVALID_HANDLE:
+            return ProcessScan(found, False)
+        try:
+            e = PROCESSENTRY32W()
+            e.dwSize = ctypes.sizeof(e)
+            entry = ctypes.byref(e)
+            # TH32CS_SNAPPROCESS includes at least the caller. A failed first
+            # read (even ERROR_NO_MORE_FILES) can mean no process information.
+            if not kernel32.Process32FirstW(snap, entry):
+                return ProcessScan(found, False)
+            next_row = kernel32.Process32NextW
+            while True:
+                if e.szExeFile.lower() in want:
+                    found[int(e.th32ProcessID)] = e.szExeFile
+                ctypes.set_last_error(0)
+                if not next_row(snap, entry):
+                    return ProcessScan(found, ctypes.get_last_error() == ERROR_NO_MORE_FILES)
+        finally:
+            kernel32.CloseHandle(snap)
     except Exception:
-        return found
-    finally:
-        kernel32.CloseHandle(snap)
-    return found
+        return ProcessScan(found, False)
 
 
 # ---------------------------------------------------------------- credential store

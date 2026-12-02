@@ -170,8 +170,8 @@ class Reader(Domain):
             # with something.
             res['ok'] = False
             res['mainThread'] = str(exc)
-        # Null busy with an unavailable executable cache is not proof of idleness.
-        res['busyKnown'] = bool(self.guard.game_exe)
+        busy = res['busy']
+        res['busyKnown'] = bool(self.guard.game_exe) and (busy is None or busy['processScanComplete'])
         return res
 
     def api(self, _=None):

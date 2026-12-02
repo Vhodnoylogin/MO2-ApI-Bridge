@@ -16,7 +16,7 @@ Busy is decided by three independent sources, and that is not redundancy:
 3. whether MO2's main window is enabled - the closest thing to what a person sees: while the
    manager waits for a program it shows a modal dialog and its window stops taking input.
 
-Busy is declared if any one of the three fires.
+Any of the three can establish busy. An incomplete process scan also blocks changes.
 """
 import os
 import threading
@@ -219,19 +219,18 @@ class BusyGuard(object):
         names = {os.path.basename(k).lower() for k in launched}
         if game:
             names.add(game)
-        alive = winapi.pids_by_exe(names) if names else {}
-        # Our own launches we retire ourselves: MO2 does not wait for them and never reports
-        # their completion, so the record would hang forever. Foreign ones are held until MO2
-        # says otherwise - they are the whole protection.
-        alive_names = {value.lower() for value in alive.values()}
-        missing = [key for key, record in launched.items()
-                   if record.get('mine') and os.path.basename(key).lower() not in alive_names]
-        gone = self.launches.remove_observed(revision, missing)
-        for k in gone:
-            self.note(i18n.t('log.ownRunEnded', path=k))
+        alive, complete = winapi.pids_by_exe(names)
+        # MO2 may never report completion for a Bridge launch. Only a complete
+        # process scan can justify retiring its record. Foreign records wait for MO2.
+        if complete:
+            alive_names = {value.lower() for value in alive.values()}
+            missing = [key for key, record in launched.items()
+                       if record.get('mine') and os.path.basename(key).lower() not in alive_names]
+            for key in self.launches.remove_observed(revision, missing):
+                self.note(i18n.t('log.ownRunEnded', path=key))
         locked = self.window_locked()
         launched = self.launches.snapshot()
-        if not alive and not launched and not locked:
+        if complete and not alive and not launched and not locked:
             return None
         exe = sorted(alive.values())[0] if alive else ''
         # viaMO2 answers "does MO2 currently consider a launch active", not "was this exact
@@ -245,10 +244,9 @@ class BusyGuard(object):
                 'viaMO2': bool(launched),
                 'mo2Run': sorted(launched),
                 'windowLocked': locked,
-                # MO2 never reported the launch finished and no familiar process is alive:
-                # the lock is held by something it never spoke about. That is how a service
-                # started by another plugin FROM INSIDE the game hangs around - MO2 did not
-                # launch it, but holds it in its job object.
+                'processScanComplete': complete,
+                # A callback or window lock remains, with no matching process observed.
+                # A helper inherited through MO2's job object can hold the lock this way.
                 'heldByUnknown': not alive and (bool(launched) or locked)}
 
     def window_locked(self):
@@ -283,7 +281,11 @@ class BusyGuard(object):
         busy = self.busy()
         if not busy:
             return None
+        if busy['app']:
+            why = i18n.t('busy.why', app=busy['app'])
+        elif not busy['processScanComplete']:
+            why = i18n.t('busy.whyProcessScan')
+        else:
+            why = i18n.t('busy.whyUnknown', run=', '.join(busy['mo2Run']) or '-')
         return {'applied': False, 'busy': True, 'running': busy,
-                'blocked': i18n.t(op_key),
-                'why': i18n.t('busy.why', app=busy['app']) if busy['app']
-                else i18n.t('busy.whyUnknown', run=', '.join(busy['mo2Run']) or '-')}
+                'blocked': i18n.t(op_key), 'why': why}
