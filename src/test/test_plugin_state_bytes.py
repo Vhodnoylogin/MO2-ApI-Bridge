@@ -66,7 +66,7 @@ class StateBytes(unittest.TestCase):
     def test_setter_exception_keeps_observed_changes_and_keyed_failure(self):
         for failing_setter_changed_state in (False, True):
             with self.subTest(failing_setter_changed_state=failing_setter_changed_state):
-                _, svc, plugins, path = self.host()
+                fx, svc, plugins, path = self.host()
                 original = path.read_bytes()
                 setter = plugins.setState
 
@@ -104,7 +104,15 @@ class StateBytes(unittest.TestCase):
                 restore = {'Alpha.esp': True}
                 if failing_setter_changed_state:
                     restore['Beta.esp'] = False
-                self.assertEqual(result['undo']['body']['set'], restore)
+                undo = result['undo']['body']
+                self.assertEqual(undo['set'], restore)
+                self.assertEqual(undo['expectedProfile'], path.parent.name)
+                self.assertEqual(undo['expectedInstance'], svc.ctx.instance_id)
+                self.assertEqual(result['profile'], path.parent.name)
+                self.assertEqual(Path(result['profilePath']), path.parent)
+                with patch.object(fx.organizer, '_profile', 'Second'):
+                    with self.assertRaises(ValueError):
+                        svc.plugins_state(undo)
                 self.assertEqual(path.read_bytes(), original)
                 self.assertFalse(Path(str(path) + '.bak').exists())
 
@@ -169,6 +177,7 @@ class StateBytes(unittest.TestCase):
         native.assert_called_once_with('Alpha.esp', fake_mo2.PluginState.INACTIVE)
         self.assertEqual(result['reason'], 'nativeStateUnconfirmed')
         self.assertFalse(result['profileStillCurrent'])
+        self.assertEqual(result['profile'], path.parent.name)
         self.assertFalse(result['applied'])
         self.assertTrue(result['reconciliationRequired'])
         self.assertEqual(result['nativeStates'], {'Alpha.esp': {'before': True, 'after': None},

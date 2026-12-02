@@ -1011,8 +1011,9 @@ marks an unobserved state. `nativeSetFailed` names the setter that raised, or is
 `null`. `profileStillCurrent` describes the sampled target. `memoryApplied` and
 `partial` are `true` for an observed change, `false` when all sampled states are
 unchanged, and `null` when an unobserved state prevents a conclusion. The failure's
-`undo` covers observed changes. Check the
-target profile and live state before applying any reversal.
+`undo` covers observed changes and carries `expectedProfile` and `expectedInstance`.
+`profile` and `profilePath` identify the original target. Check the live state
+before applying any reversal.
 
 **`/refresh` acknowledges scheduling.** `refreshRequested: true` and the legacy
 `refreshed: true` mean that Bridge called the native refresh method. With

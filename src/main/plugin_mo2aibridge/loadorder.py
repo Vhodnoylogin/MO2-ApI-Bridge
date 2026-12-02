@@ -127,7 +127,8 @@ class LoadOrder(Domain):
         def f():
             if apply_it:
                 self.ctx.expected(body)
-                root = self.o.profile().absolutePath()
+                profile = self.o.profile()
+                profile_name, root = profile.name(), profile.absolutePath()
             pl = self.o.pluginList()
             known = set(pl.pluginNames())
             before, plan, missing = {}, [], []
@@ -146,7 +147,11 @@ class LoadOrder(Domain):
             if apply_it and before:
                 failure = self._apply_plugin_states(pl, want, before, plan, root)
                 if failure:
-                    res.update(failure)
+                    undo = failure['undo']
+                    if undo is not None:
+                        undo['body'].update(expectedProfile=profile_name,
+                                            expectedInstance=self.ctx.instance_id)
+                    res.update(failure, profile=profile_name, profilePath=root)
                     return res
                 # Retry must reconcile disk even when a previous failed persistence
                 # attempt already changed memory and the new plan is empty.
