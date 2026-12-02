@@ -101,7 +101,9 @@ class ModUiTests(unittest.TestCase):
                 if owner.mode == 'wrong-icon':
                     dialog.setIcon(QMessageBox.Icon.Warning)
                 if owner.mode == 'changed-order':
-                    QTimer.singleShot(0, lambda: owner.names.reverse())
+                    # Change the model after removeRows is entered and before the
+                    # confirmation is visible to the adapter's poll timer.
+                    owner.names.reverse()
                 if owner.mode == 'finished-reindex':
                     def reindex(result):
                         owner.finished_observed.append(result)
