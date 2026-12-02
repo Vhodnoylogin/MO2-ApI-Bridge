@@ -25,7 +25,7 @@ import urllib.request
 import uuid
 import weakref
 
-from . import i18n, winapi
+from . import __version__, i18n, winapi
 from .base import Domain, one, resolve_nexus_domain, safe
 from .updatepolicy import arc_time, decide, stamp
 
@@ -342,7 +342,7 @@ class Updates(Domain):
             (upd.get('apiHost') or 'https://api.nexusmods.com').rstrip('/'), domain, int(mod_id))
         headers = {'apikey': key, 'Accept': 'application/json',
                    'Application-Name': 'MO2ApIBridge',
-                   'Application-Version': upd.get('appVersion') or ''}
+                   'Application-Version': upd.get('appVersion') or __version__}
         # Prepare domain/key/headers before admission, so credential or Qt delays
         # cannot accumulate already-admitted direct requests either.
         self._admit()

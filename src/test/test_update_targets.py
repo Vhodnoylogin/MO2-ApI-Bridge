@@ -215,6 +215,24 @@ class UpdateTargetsTests(unittest.TestCase):
         self.assertEqual((result['count'], result['checked'], len(calls)), (2, 0, 2))
         self.assertEqual([row['verdict'] for row in result['mods']], ['ERROR', 'ERROR'])
 
+    def test_nexus_request_uses_loaded_version_unless_configured(self):
+        options = {**self.svc.cfg.get('updates'), 'delaySec': 0}
+        self.svc.cfg.values['updates'] = options
+        self.updater._api_key = 'synthetic-key'
+        versions = []
+
+        def http(_url, headers, _timeout):
+            versions.append(headers['Application-Version'])
+            return 200, {}, json.dumps({'files': []})
+
+        self.updater._http_get = http
+        for setting in (None, '', 'custom'):
+            if setting is not None:
+                options['appVersion'] = setting
+            self.assertEqual(self.updater._api_files('SkyrimSE', 101, 30), ([], ''))
+        version = common.import_package().__version__
+        self.assertEqual(versions, [version, version, 'custom'])
+
     def test_malformed_api_file_lists_fail_only_their_own_rows(self):
         self.svc.cfg.values['updates']['delaySec'] = 0
         self.updater._mode = 'api'

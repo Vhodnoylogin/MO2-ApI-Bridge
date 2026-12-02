@@ -17,7 +17,9 @@
   Qt modal inspection also reads visible, read-only rich and plain text panels.
 - Both VFS CSV modes preserve semicolons in values via CSV quoting. A malformed
   Nexus file listing fails only its mod's lookup. Invalid non-ASCII tokens get
-  the usual HTTP 403 response.
+  the usual HTTP 403 response. Direct Nexus API requests use the running
+  Bridge version when `updates.appVersion` is absent or empty. Existing
+  nonempty overrides remain in effect.
 
 ## Changes in 2.3.7
 
