@@ -11,18 +11,15 @@ it exists: several things here look like mistakes and are not.
 
 ## 1. What this is
 
-Mod Organizer 2 does not keep a mod setup on disk. It builds a virtual `Data` folder in
-memory when it starts (USVFS), so nothing outside the process can see the truth: `modlist.txt`
-lags behind what the manager holds, and which mod wins a contested file is only knowable from
-inside.
+Mod Organizer 2 saves profile lists and mod files on disk. While it runs, its live models
+and virtual `Data` view can differ from those files. An external edit can need a refresh
+or be overwritten when the manager saves.
 
-**MO2 ApI Bridge is a Python plugin that runs inside MO2 and exposes a local HTTP API**, so a
-script or an AI assistant can ask the live manager questions and give it commands. Port 8930,
-loopback only, never exposed outside the machine. Every request needs an `X-Token` header; the
-token is regenerated each time MO2 starts and written next to the plugin.
-
-Before it existed, changing a setup by script meant: close MO2, rewrite `modlist.txt` by hand,
-open it again — slow, lossy, and blind to the virtual `Data`.
+**MO2 ApI Bridge is a Python plugin that runs inside MO2 and exposes a local HTTP API.**
+A script or an agent can read the live profile and file winners, request supported setup
+changes, and launch registered tools through the active VFS. The server binds to loopback,
+with 8930 as the default port. GET and POST requests need an `X-Token` header. The Bridge
+generates the token every time its server starts and writes it next to the plugin.
 
 ### The contract it must keep
 
@@ -136,7 +133,7 @@ Every line here is a past failure. The reason is given so nobody is tempted to s
 | `busy.py` bookkeeping | foreign launch records are **never** cleared; own ones are, by a `mine` flag | clearing foreign ones is wrong: MO2 reports completion itself, and until it does its lock holds — the record was the only evidence. Not clearing own ones is also wrong: MO2 never reports completion for `startApplication` |
 | `/run` waiting | uses `WaitForSingleObject` via `winapi`, not MO2's `waitForApplication` | the native call holds the GIL and freezes the whole embedded interpreter, HTTP server included |
 | `winapi._declare()` | 17 `argtypes`/`restype` declarations | without them ctypes treats everything as 32-bit while x64 handles are 8 bytes; `GetProcessId` also lives in `kernel32`, not `user32`, which made `/run` always return `pid: 0` |
-| `loadorder.py` file IO | opens with `newline=''` | text mode collapses `CRLF` to `LF`, and the first version of this fix rewrote all 96 lines of the file |
+| `loadorder.py` file IO | preserves `plugins.txt` as bytes | text mode collapses `CRLF` to `LF`, and the first version of this fix rewrote all 96 lines of the file |
 | `plugins.txt` written directly | not only through `setState` | `setState` changes an in-memory list, MO2 writes the file on exit, the game starts from the file — three runs in a row left a plugin disabled while reporting `applied: true` |
 | native removal | source ModList model instead of public `IModList.removeMod` | the public method omits profile-index repair and download-uninstalled signals; saving the stale profile produced an error dialog and API stall |
 | native install checkpoint | explicitly incomplete model setting before ID readback | addInstalledFile dirties MO2's model without saving meta.ini; QSettings cannot flush it, and final provenance must not be saved before strict verification |

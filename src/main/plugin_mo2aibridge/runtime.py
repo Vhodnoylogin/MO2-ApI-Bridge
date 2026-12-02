@@ -312,7 +312,7 @@ def make_handler(token, routes_get, routes_post, operation_store=None, untracked
             # mismatched character, and the token could be guessed one character at a time
             # from the response timing.
             given = self.headers.get('X-Token') or ''
-            if not secrets.compare_digest(given, token):
+            if not given.isascii() or not secrets.compare_digest(given, token):
                 self._send(403, {'error': i18n.t('err.token')})
                 return False
             return True

@@ -17,7 +17,7 @@
  "policy.ruleFreshArchiveOldBuild": "a fresh archive downloaded, the mod built from the old one - DOWNLOADED-NOT-INSTALLED",
  "policy.ruleGogIsSibling": "a GOG build is a sibling, not an update",
  "policy.ruleHotfixInUpdate": "a hotfix in Update - an update",
- "policy.ruleNoVersionCompare": "versions are not compared: newer by date within the same role",
+ "policy.ruleNoVersionCompare": "upload date determines which same-role file is newer",
  "policy.ruleNothingMarkedMainNewer": "nothing marked as downloaded, Main newer than the archive - REUPLOADED",
  "policy.ruleNothingMarkedNoDates": "nothing marked and no dates - CANNOT-MATCH",
  "policy.ruleNothingNewer": "ours is the newest Main, the rest is history - UP-TO-DATE",

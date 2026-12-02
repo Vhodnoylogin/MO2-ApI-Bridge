@@ -15,7 +15,7 @@ modalui = import_module(common.NAME + '.modalui')
 try:
     from PyQt6.QtCore import Qt
     from PyQt6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QGroupBox,
-                                 QLabel, QLineEdit, QMainWindow, QMessageBox,
+                                 QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
                                  QPushButton, QScrollArea, QTextBrowser, QTextEdit,
                                  QToolButton, QVBoxLayout, QWidget)
 except ImportError:
@@ -188,6 +188,22 @@ class ModalSnapshotTests(unittest.TestCase):
         self.app.processEvents()
         parent, = modalui.inspect_modals()['dialogs']
         self.assertTrue(parent['active'])
+
+    def test_regular_qt_editors_expose_only_read_only_dialog_text(self):
+        window = QDialog(self.main)
+        layout = QVBoxLayout(window)
+        for editor_type in (QTextEdit, QPlainTextEdit):
+            display = editor_type()
+            display.setPlainText('Visible ' + editor_type.__name__ + ' message')
+            display.setReadOnly(True)
+            layout.addWidget(display)
+            editable = editor_type()
+            editable.setPlainText('Editable ' + editor_type.__name__ + ' value')
+            layout.addWidget(editable)
+        self.show(window, 'textDisplay', Qt.WindowModality.ApplicationModal)
+        dialog, = modalui.inspect_modals()['dialogs']
+        self.assertCountEqual(dialog['text'], ['Visible QTextEdit message',
+                                               'Visible QPlainTextEdit message'])
 
     def test_window_without_existing_handle_still_returns_qt_metadata(self):
         window = self.show(QDialog(self.main), 'pending', Qt.WindowModality.ApplicationModal)

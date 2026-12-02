@@ -215,6 +215,33 @@ class UpdateTargetsTests(unittest.TestCase):
         self.assertEqual((result['count'], result['checked'], len(calls)), (2, 0, 2))
         self.assertEqual([row['verdict'] for row in result['mods']], ['ERROR', 'ERROR'])
 
+    def test_malformed_api_file_lists_fail_only_their_own_rows(self):
+        self.svc.cfg.values['updates']['delaySec'] = 0
+        self.updater._mode = 'api'
+        self.updater._api_key = 'synthetic-key'
+        requests = []
+        bad_pages = [None, [], {}, {'files': None}, {'files': 'bad'},
+                     {'files': [None]}, {'files': [{'file_id': 'bad'}]},
+                     {'files': [{'file_id': True}]}, {'files': [{'file_id': 2.1}]},
+                     {'files': [{'file_id': 21, 'name': ['bad']}]},
+                     {'files': [{'file_id': 21, 'uploaded_timestamp': 'bad'}]},
+                     {'files': [{'file_id': 21, 'uploaded_timestamp': False}]}]
+        replies = iter(bad_pages + [{'files': []}])
+
+        def http(url, _headers, _timeout):
+            requests.append(url)
+            return 200, {}, json.dumps(next(replies))
+
+        self.updater._http_get = http
+        result = self.updater.updates({'mod': ['Alpha Mod'] * len(bad_pages) + ['Beta Mod']})
+        self.assertEqual(len(requests), len(bad_pages) + 1)
+        self.assertEqual(result['stopped'], '')
+        self.assertEqual(result['checked'], 1)
+        self.assertEqual([row['verdict'] for row in result['mods']],
+                         ['ERROR'] * len(bad_pages) + ['CANNOT-MATCH'])
+        self.assertTrue(all(row['error'] == updates.i18n.t('upd.badFileList')
+                            for row in result['mods'][:-1]))
+
     def test_low_quota_still_stops_before_next_row(self):
         def fetch(*_args):
             self.updater._quota['daily-remaining'] = '3'

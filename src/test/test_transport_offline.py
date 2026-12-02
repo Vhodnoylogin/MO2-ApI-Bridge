@@ -129,9 +129,8 @@ try:
 
     r.head(T('transport.token'))
     r.case(T('transport.noHeader403'), ask(port, '/ping')[0], 403)
-    # The token rides in a header, and HTTP headers are latin-1: deliberately wrong, but
-    # ASCII.
     r.case(T('transport.wrongToken403'), ask(port, '/ping', 'not-the-token')[0], 403)
+    r.case(T('transport.nonAsciiToken403'), ask(port, '/ping', 'clé')[0], 403)
     r.case(T('transport.emptyToken403'), ask(port, '/ping', '')[0], 403)
     code, res = ask(port, '/ping', TOKEN)
     r.case(T('transport.ownToken200'), (code, res), (200, {'ok': True}))

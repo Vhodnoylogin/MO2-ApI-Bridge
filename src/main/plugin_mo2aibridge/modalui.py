@@ -5,7 +5,7 @@ try:
     from PyQt6.QtCore import QByteArray, QThread, Qt
     from PyQt6.QtGui import QTextDocument
     from PyQt6.QtWidgets import (QApplication, QDialogButtonBox, QGroupBox, QLabel,
-                                 QMessageBox, QPushButton, QTextBrowser, QTextEdit,
+                                 QMessageBox, QPlainTextEdit, QPushButton, QTextEdit,
                                  QToolButton, QWidget)
 except ImportError:
     QApplication = None
@@ -33,16 +33,13 @@ def _label_text(label):
     return document.toPlainText().replace('\ufffc', '')
 
 
-def _display_text(widget, window):
+def _display_text(widget):
     if isinstance(widget, QLabel):
         return _label_text(widget)
     if isinstance(widget, QGroupBox):
         return widget.title()
-    # QMessageBox details use a hidden read-only editor until expanded by the user.
-    if (isinstance(widget, QTextBrowser)
-            or (isinstance(window, QMessageBox) and isinstance(widget, QTextEdit))):
-        if widget.isReadOnly():
-            return widget.toPlainText().replace('\ufffc', '')
+    if isinstance(widget, (QTextEdit, QPlainTextEdit)) and widget.isReadOnly():
+        return widget.toPlainText().replace('\ufffc', '')
     return ''
 
 
@@ -77,7 +74,7 @@ def _dialog_snapshot(window, active):
         if isinstance(widget, (QPushButton, QToolButton)):
             buttons.append(_button_snapshot(widget, window))
         else:
-            value = _display_text(widget, window).strip()
+            value = _display_text(widget).strip()
             if value:
                 texts.append(value)
     return {

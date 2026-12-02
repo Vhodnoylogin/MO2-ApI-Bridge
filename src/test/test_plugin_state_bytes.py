@@ -16,6 +16,34 @@ services = import_module(common.NAME + '.services')
 
 
 class StateBytes(unittest.TestCase):
+    def test_refused_native_state_cannot_be_persisted_as_success(self):
+        fx = fake_mo2.Fixture()
+        self.addCleanup(fx.cleanup)
+        svc = services.Services(fx.organizer, lambda fn, timeout=None: fn(), 'README.md')
+        svc.guard.refusal = lambda *_: None
+        path = Path(fx.plugins_txt())
+        original = path.read_bytes()
+        plugins = fx.organizer.pluginList()
+        set_state = plugins.setState
+
+        def refuse_one(name, state):
+            if name != 'Alpha.esp':
+                set_state(name, state)
+
+        with patch.object(plugins, 'setState', side_effect=refuse_one):
+            result = svc.plugins_state({'set': {'Alpha.esp': False, 'Beta.esp': True},
+                                        'apply': True})
+
+        self.assertFalse(result['applied'])
+        self.assertEqual(result['reason'], 'nativeStateMismatch')
+        self.assertTrue(result['partial'])
+        self.assertTrue(result['reconciliationRequired'])
+        self.assertFalse(result['persisted'])
+        self.assertEqual(result['nativeMismatches'], ['Alpha.esp'])
+        self.assertEqual(result['undo']['body']['set'], {'Beta.esp': False})
+        self.assertEqual(path.read_bytes(), original)
+        self.assertFalse(Path(str(path) + '.bak').exists())
+
     def test_only_markers_change_with_bom_mixed_endings_and_blank_lines(self):
         original = b'\xef\xbb\xbf*Alpha.esp\r\n# comment\nBeta.esp\r\n\r\n'
         changed, done, missing, matches = loadorder.plugin_state_bytes(
@@ -64,8 +92,9 @@ class StateBytes(unittest.TestCase):
         path.write_bytes(original)
         with patch.object(svc.loadorder, '_order_text', side_effect=lambda raw, system=False:
                           raw.decode('cp1251')):
-            result = svc.loadorder.write_plugins_txt({'alpha.esp': False})
+            result = svc.loadorder.write_plugins_txt({'alpha.esp': False, 'тест.esp': False})
             self.assertTrue(result['written'])
+            self.assertEqual(result['changed'], ['alpha.esp'])
             self.assertEqual(path.read_bytes(), original[1:])
             self.assertEqual(Path(result['backup']).read_bytes(), original)
             retry = svc.loadorder.write_plugins_txt({'alpha.esp': False})

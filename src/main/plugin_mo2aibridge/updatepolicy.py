@@ -9,12 +9,13 @@ an HTTP client.
 
 The rules themselves:
 
-- **Version numbers are never compared.** Authors type them by hand, and they disagree
+- **Version labels are never ordered.** Authors type them by hand, and they disagree
   between the page header, the file row and meta.ini. Two facts decide instead: which files
   of the page we downloaded (by fileID from the `.meta` beside the archive in downloads\\)
   and which section each file sits in now. A downloaded file that moved to Old files is out
   of date by definition; a downloaded file in a live section is current until the page offers
-  a newer file of the same role.
+  a newer file of the same role. Equal nonempty labels suppress candidate uploads less than
+  24 hours apart as likely parts of the same release.
 - **Role** is the file name stripped of its version and of noise, but of nothing else:
   JContainers SE and JContainers VR, PapyrusUtil AE and PapyrusUtil GOG stay different roles
   and do not pass themselves off as updates to one another. A patch and a resource are a

@@ -63,13 +63,13 @@ The native MO2 download crash is tracked separately.
 
 **A local HTTP bridge to a running Mod Organizer 2 for scripts and AI agents.**
 
-Everything `mobase` offers — the mod list, the merged virtual `Data`, plugin load order, mod
-installation, launching tools inside the VFS — is reachable only from inside the MO2 process. This
-plugin exposes those calls on `127.0.0.1` so scripts, command lines and AI agents can use them
-without clicking through the MO2 window.
+Direct filesystem access works for reading saved profiles, inspecting archives, and staging files.
+While MO2 is open, its live models and virtual `Data` view can differ from the files on disk.
+The Bridge exposes supported MO2 operations on `127.0.0.1` so scripts and agents can read that
+live state, make coordinated changes, and start registered tools through the active VFS.
 
-Binds to loopback only. Every request needs an `X-Token` header; MO2 generates a fresh token on
-each start and writes it to `mo2aibridge-token.txt` next to the plugin.
+The server binds to loopback. GET and POST requests require an `X-Token` header. The Bridge
+generates a fresh token each time its server starts and writes it next to the plugin.
 
 *Эта страница на русском: [README.ru.md](README.ru.md).*
 
@@ -77,15 +77,13 @@ each start and writes it to `mo2aibridge-token.txt` next to the plugin.
 
 ## Two decisions that matter more than the code
 
-**Threads.** `mobase` and Qt live on the main thread. The HTTP server runs on its own, and calling
-`IOrganizer` from there crashes MO2 — not immediately, and not where you'd look. Every request is
-therefore wrapped into a job, handed to the main thread by signal, and waited on. Slower, but
-safe. Side effect: during long operations the MO2 window stops responding. That is not a hang.
+**Threads.** The HTTP server runs separately. Operations that need `mobase` or Qt hand that work
+to MO2's main thread. Operations such as hashing loose files can do their disk work off that thread.
+Long native operations can delay UI responses. Use `/operations` to check pending work.
 
-**Windows.** The bridge can press buttons in tool dialogs, but never blindly. `/windows` returns
-the window title and the captions of **all** its buttons; `/window` then clicks a button **by its
-caption**. There is deliberately no "just press OK": DynDOLOD's dialog contains parameter choices,
-and a stray click silently ruins the output.
+**Windows.** `/windows` returns process window titles and detectable Win32 button captions.
+`/window` can close a window or click a button by its caption. Use `/windows/modals` to read
+MO2's own Qt modal dialogs, including text and button state that Qt exposes.
 
 ---
 
@@ -170,7 +168,7 @@ The token is supplied by the wrapper and omitted below for brevity.
 | `/procs` | — | what the bridge launched this session: `alive` per entry, `running` count; plus what MO2 considers active |
 | `/windows` | `pid` or `key` | windows of a process and their button captions |
 | `/windows/modals` | — | visible Qt modal dialogs in this MO2 process |
-| `/updates` | `mod` (one or more) or `all`, `offset`, `limit`, `timeout` | updates from live Nexus: a verdict by files and dates, versions are never compared |
+| `/updates` | `mod` (one or more) or `all`, `offset`, `limit`, `timeout` | updates from live Nexus based on file IDs, roles and dates |
 
 ### Writes (POST)
 
@@ -470,12 +468,13 @@ GET /updates?all=1&offset=0&limit=50      the whole setup in pages; the reply ca
 
 The decision rules were carried over from the former page scraper and now live only here:
 
-- **Version numbers are never compared.** The author types them by hand and they disagree
+- **Version labels are never ordered.** The author types them by hand and they disagree
   between the page header, the file row and `meta.ini`. Two facts decide: which files of the page
   we downloaded — by `fileID` from the `.meta` next to the archive in `downloads\` — and which
   section each file sits in now. A downloaded file that slid into Old files is superseded by
   definition; a downloaded file in a live section is current until the page offers a newer file
-  of the same role.
+  of the same role. Equal nonempty labels suppress candidate uploads less than 24 hours apart
+  as likely parts of the same release.
 - **Role** is the file name with the version and the noise stripped and everything else kept:
   JContainers SE and JContainers VR stay different roles and never masquerade as updates to each
   other. A GOG build is not an update to the Steam build, a UNP body is not an update to CBBE.
@@ -544,8 +543,9 @@ need predecessor data decompressed even when only selected files are emitted.
 Native selections refuse volumes/split files, encryption, links and alternate streams;
 the receipt pins one original archive, not a set of neighboring volumes. Password prompts
 are never answered: extraction runs with closed stdin and the configured timeout.
-RAR4/5 framing and original compressed-archive extraction have offline coverage; live
-native RAR installation/accounting is pending qualification for candidate 2.3.6.
+Offline checks use real 7-Zip and RAR4/RAR5 fixtures made with the STORE method.
+Native RAR installation and accounting in MO2, and compressed and solid RAR variants,
+still need separate qualification.
 
 ```json
 {"archive": "D:\\...\\downloads\\SomeMod-1.2.7z",
@@ -860,9 +860,8 @@ The active-profile restriction is verified in the [MO2 2.5.2 source](https://git
 
 ## While the game is running
 
-As long as a program is running through MO2 — the game, DynDOLOD, TexGen, anything — the manager
-is occupied by it and **no write route does anything**. The refusal looks like the irreversible
-lock: `applied: false`, plus `busy: true` and a card describing the running process.
+When the Bridge detects that MO2 is busy, it refuses setup changes and new launches.
+The reply includes `applied: false`, `busy: true` and a card describing the observed busy state.
 
 ```json
 {"applied": false, "busy": true,
@@ -880,11 +879,10 @@ order, and a `refresh` under a live USVFS can take MO2 down with it.
 Refused: `/refresh`, `/install`, `/toggle`, `/run`, `/plugins/state` and `/plugins/order` **with**
 `apply`, `/profiles/rename`, `/profiles/clone`, `/profiles/select`, `/profiles/local`, and the whole irreversible trio `/mods/priority`, `/mods/rename`, `/mods/remove`.
 
-Still working: **every** read route — `/mods`, `/plugins`, `/vfs`, `/origins`, `/resolve`,
-`/analyze` and the rest — plus `/plugins/state` and `/plugins/order` previews without `apply`,
-which change nothing. The setup can be analysed in full during play; it just cannot be edited.
-`/windows` and `/window` keep working too: they close the running tool's own dialog, which is
-exactly what ends the busy state.
+Read routes such as `/mods`, `/plugins` and `/resolve` remain available when MO2's main
+thread can answer. Plugin state and order previews and VFS export also remain available.
+Native installation preview checks that MO2 is ready to install. `/windows` and `/window`
+can still inspect and act on the running tool's windows.
 
 Verified against a live MO2 twice. With a tool: `/mods` returned the full list and all nine
 write routes refused. With the real game, launched from MO2's own window — six minutes of play
@@ -942,13 +940,13 @@ deliberate choice; here there is nothing to choose — closing the program is th
 
 ## VFS export format
 
-`vfs-<profile>.csv`, `;` separated:
+`vfs-<profile>.csv`, with `;` as the delimiter and CSV quoting for field values:
 
 | Column | Meaning |
 |---|---|
 | `rel` | path relative to `Data` |
-| `winner` | the mod whose file the game actually sees |
-| `archive` | BSA name, if the file came from an archive |
+| `winner` | the first provider reported by MO2 |
+| `archive` | archive name when the directory walk can read it from MO2 |
 | `providers` | every provider separated by `\|`, the first one wins |
 
 ---
@@ -977,17 +975,12 @@ launches, so there is nothing to wait for. Each entry is therefore checked again
 the `alive` field — and `running` says how many are actually up. Without it, three long-closed
 tools from the test suite looked like three running programs.
 
-**`/plugins/state` writes `plugins.txt` itself, and that is not a nicety.** `setState` changes
-the list in MO2's memory, while the file is rewritten at moments of its own choosing — usually on
-exit. The game starts from the file, and any `/refresh` between the edit and the exit reads the
-file back, silently undoing the change. That cost three ruined runs: the bridge answered
-`applied: true` while the plugin stayed disabled in game. The asterisk is now flipped inside the
-existing lines of the file; the set of lines and their order are not touched at all — those belong
-to MO2. The reply carries a `file` field with the path and the names actually changed.
-
-The file must be read with `newline=''`: in ordinary text mode Python collapses `CRLF` into `LF`,
-the end-of-line detection then yields `LF`, and the file gets rewritten in a foreign format. Caught
-exactly that way — the very first write changed all 96 lines.
+**`/plugins/state` verifies activation in MO2 before writing `plugins.txt`.** MO2 can reload
+the profile from disk before its own writer saves an in-memory change. Bridge updates the
+activation markers in the existing lines and preserves all other bytes, including line endings
+and any BOM. The `file` field reports which on-disk markers changed. If a requested known plugin
+state remains unconfirmed, the result contains `nativeMismatches`, any reversal for changes
+observed in memory and `applied: false`. Bridge skips the file write in that case.
 
 **`/vfsexport` takes the tree from MO2 itself.** `IOrganizer.virtualFileTree()` returns the merged
 `Data`. The older approach — seed the root from individual mod trees, then walk breadth-first with
@@ -995,9 +988,10 @@ exactly that way — the very first write changed all 96 lines.
 `listDirectories('')` and `('.')` return nothing, making the root look unreachable. The `how` field
 in the response says which method produced the dump: the two give different path counts.
 
-**The `archive` column is always empty** while MO2's archive parsing is disabled
-(`archive_parsing_experimental=false`, the default). BSA contents do not enter the virtual tree at
-all in that case.
+The `virtualFileTree` export does not collect archive names. The directory walk uses
+the names it gets from MO2's `findFileInfos`; `fromArchive` counts rows with a
+reported name. With MO2 archive parsing disabled (`archive_parsing_experimental=false`,
+the default), BSA contents do not enter the virtual tree.
 
 **Answers depend on the active profile.** `/origins` for a file from a category absent from the
 current profile returns nothing. That is the truth about the profile, not missing data.
@@ -1076,9 +1070,8 @@ on their own.
 
 ## Security
 
-The server binds to `127.0.0.1` and never listens on an external address. The token is random,
-32 characters, regenerated on every MO2 start — an intercepted token outlives nothing but the
-session. It is compared in constant time so it cannot be guessed from response timing.
+The server binds to `127.0.0.1`. It generates a fresh, random 32-character token on each
+Bridge server start. It compares ASCII tokens in constant time.
 
 The bridge grants full control over the mod setup: enabling and disabling mods, changing load
 order, launching programs. Those are the same rights any program started by the user already has,

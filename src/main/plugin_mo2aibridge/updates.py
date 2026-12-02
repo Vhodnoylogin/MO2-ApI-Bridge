@@ -8,8 +8,8 @@ facts and the decision from the bridge, and remembering the result is the index'
 This file is the transport half: the request through MO2's bridge or straight at the API, the
 daily allowance, the mod cards and what lies in downloads\\. **The decision is not here** - it
 is `updatepolicy.py`, which imports nothing that can reach the network and can therefore be
-checked with a table of made-up pages. The rules themselves, and why version numbers are never
-compared, are written down at the head of that file.
+checked with a table of made-up pages. The rules for comparing files and dates are written down
+at the head of that file.
 
 The verdicts are the same words the build index uses: UPDATE-AVAILABLE, UP-TO-DATE,
 CANNOT-MATCH, REUPLOADED, DOWNLOADED-NOT-INSTALLED, NO-NEXUS-ID, ERROR.
@@ -51,6 +51,38 @@ def _download_identity(lines):
             fields[key] = value
     return (fields.get('gameName', ''), int(fields.get('modID') or 0),
             int(fields.get('fileID') or 0))
+
+
+def _api_integer(value):
+    if type(value) not in (int, str):
+        raise ValueError
+    return int(value)
+
+
+def _api_file_records(data):
+    """Translate one Nexus files payload without accepting an error document as an empty page."""
+    if not isinstance(data, dict) or not isinstance(data.get('files'), list):
+        raise ValueError
+    records = []
+    for entry in data['files']:
+        if not isinstance(entry, dict):
+            raise ValueError
+        name, file_name = entry.get('name'), entry.get('file_name')
+        if any(value is not None and not isinstance(value, str) for value in (name, file_name)):
+            raise ValueError
+        file_id = _api_integer(entry['file_id'])
+        if file_id <= 0:
+            raise ValueError
+        try:
+            category = _api_integer(entry.get('category_id'))
+        except ValueError:
+            category = 0
+        uploaded = entry.get('uploaded_timestamp')
+        records.append({'name': name or '', 'fileName': file_name or '', 'fileId': file_id,
+                        'version': str(entry.get('version') or ''),
+                        'category': CATEGORY.get(category, str(category)),
+                        'time': _api_integer(0 if uploaded in (None, '') else uploaded)})
+    return records
 
 
 class SweepStop(Exception):
@@ -349,22 +381,9 @@ class Updates(Domain):
             self._net_fails = 0
         self._absorb_quota(hdrs)
         try:
-            data = json.loads(body)
-        except Exception as exc:
-            return None, 'bad json: %s' % exc
-        out = []
-        for f in data.get('files') or []:
-            cat = f.get('category_id')
-            try:
-                cat = int(cat)
-            except Exception:
-                cat = 0
-            out.append({'name': f.get('name') or '', 'fileName': f.get('file_name') or '',
-                        'fileId': int(f.get('file_id') or 0),
-                        'version': str(f.get('version') or ''),
-                        'category': CATEGORY.get(cat, str(cat)),
-                        'time': int(f.get('uploaded_timestamp') or 0)})
-        return out, ''
+            return _api_file_records(json.loads(body)), ''
+        except (KeyError, TypeError, ValueError, RecursionError):
+            return None, i18n.t('upd.badFileList')
 
     def _take(self, user_data, game=None, mod_id=None):
         page = self._page_key(game, mod_id) if mod_id is not None else None
@@ -644,7 +663,7 @@ class Updates(Domain):
             quota, mode = dict(self._quota), self._mode
         res = {'count': len(rows), 'mods': rows, 'elapsedSec': round(self._clock() - started, 1),
                'checked': sum(1 for r in rows if r.get('checked')),
-               'rule': 'files-and-dates, versions never compared',
+               'rule': 'files-and-dates, version labels are not ordered',
                # The sweep may have stopped short of the list: then it says why, and how
                # many mods went unasked. A silently truncated answer would read as
                # "everything was checked", and that would be untrue.

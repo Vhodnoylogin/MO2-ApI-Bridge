@@ -22,7 +22,7 @@ def plugin_state_bytes(original, wanted, decode):
     The host supplies its filename decoder. Even unrelated names which cannot be
     decoded must survive untouched, together with BOM, mixed EOLs and blank lines.
     """
-    output, done, matches = [], set(), True
+    output, seen, changed = [], set(), set()
     if original.startswith(b'\xef\xbb\xbf'):
         # QTextStream detects a BOM before applying its configured System codec.
         # Retain that file-wide choice for every line, including the first name.
@@ -42,12 +42,12 @@ def plugin_state_bytes(original, wanted, decode):
             key = None
         if key in wanted and key:
             active = line.startswith(b'*')
-            matches = matches and active == wanted[key]
             if active != wanted[key]:
                 line = line[1:] if active else b'*' + line
-            done.add(key)
+                changed.add(key)
+            seen.add(key)
         output.append(prefix + line)
-    return b'\n'.join(output), done, sorted(set(wanted) - done), matches
+    return b'\n'.join(output), changed, sorted(set(wanted) - seen), not changed
 
 
 class OrderRefresh:
@@ -121,12 +121,13 @@ class LoadOrder(Domain):
                 self.ctx.expected(body)
             pl = self.o.pluginList()
             known = set(pl.pluginNames())
-            plan, missing = [], []
+            before, plan, missing = {}, [], []
             for name, active in want.items():
                 if name not in known:
                     missing.append(name)
                     continue
                 now = bool(pl.state(name) & mobase.PluginState.ACTIVE)
+                before[name] = now
                 if now != active:
                     plan.append({'plugin': name, 'from': now, 'to': active})
             if apply_it:
@@ -134,11 +135,23 @@ class LoadOrder(Domain):
                     pl.setState(p['plugin'], mobase.PluginState.ACTIVE if p['to']
                                 else mobase.PluginState.INACTIVE)
             res = {'applied': apply_it, 'changes': plan, 'unknown': missing}
-            if apply_it and any(name in known for name in want):
+            if apply_it and before:
+                after = {name: bool(pl.state(name) & mobase.PluginState.ACTIVE) for name in before}
+                mismatches = [name for name in after if after[name] != want[name]]
+                if mismatches:
+                    restore = {name: state for name, state in before.items() if state != after[name]}
+                    res.update(applied=False, failed=True, partial=bool(restore),
+                               memoryApplied=bool(restore), persisted=False,
+                               reason='nativeStateMismatch', nativeMismatches=mismatches,
+                               error=i18n.t('err.pluginNativeState'),
+                               reconciliationRequired=bool(restore),
+                               undo={'route': '/plugins/state', 'body': {'set': restore, 'apply': True}}
+                               if restore else None)
+                    return res
                 # Retry must reconcile disk even when a previous failed persistence
                 # attempt already changed memory and the new plan is empty.
                 res['file'] = self.write_plugins_txt(
-                    {name.lower(): active for name, active in want.items() if name in known})
+                    {name.lower(): want[name] for name in before})
                 if not res['file']['written'] or res['file'].get('notInFile'):
                     res.update(applied=False, failed=True, partial=True,
                                memoryApplied=bool(plan), persisted=False,
@@ -173,7 +186,7 @@ class LoadOrder(Domain):
             # Preserve CRLF and exact recovery bytes, including a possible BOM.
             with open(path, 'rb') as stream:
                 original = stream.read()
-            contents, done, missing, matches = plugin_state_bytes(
+            contents, changed, missing, matches = plugin_state_bytes(
                 original, wanted, lambda raw: self._order_text(raw, system=True))
         except Exception as exc:
             return {'written': False, 'error': str(exc), 'path': path}
@@ -218,7 +231,7 @@ class LoadOrder(Domain):
         finally:
             if draft and os.path.isfile(draft):
                 safe(lambda: os.remove(draft))
-        result = {'written': True, 'path': path, 'changed': sorted(done),
+        result = {'written': True, 'path': path, 'changed': sorted(changed),
                   'backup': backup, 'notInFile': []}
         try:
             os.replace(recovery, backup)

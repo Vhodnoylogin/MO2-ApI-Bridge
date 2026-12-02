@@ -6,6 +6,7 @@ Everything here answers the question "what is there right now": a mod's card and
 the lists of mods, profiles and plugins, the files of the virtual Data and who provides
 them, and a full VFS export.
 """
+import csv
 import os
 import json
 import hashlib
@@ -518,9 +519,9 @@ class Reader(Domain):
             os.makedirs(out_dir)
         path = os.path.join(out_dir, 'vfs-%s.csv' % profile)
         with open(path, 'w', encoding='utf-8', newline='') as fh:
-            fh.write('rel;winner;archive;providers' + chr(10))
-            for r in rows:
-                fh.write(';'.join(x.replace(';', ',') for x in r) + chr(10))
+            writer = csv.writer(fh, delimiter=';', lineterminator='\n')
+            writer.writerow(('rel', 'winner', 'archive', 'providers'))
+            writer.writerows(rows)
         return {'profile': profile, 'files': len(rows), 'how': how,
                 'fromArchive': sum(1 for r in rows if r[2]),
                 'contested': sum(1 for r in rows if '|' in r[3]),

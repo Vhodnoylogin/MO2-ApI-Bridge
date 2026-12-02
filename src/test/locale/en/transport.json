@@ -16,6 +16,7 @@
  "transport.emptyToken403": "an empty token - 403",
  "transport.freedPortBindableAgain": "the freed port can be bound again",
  "transport.noHeader403": "no header - 403",
+ "transport.nonAsciiToken403": "a non-ASCII token - 403",
  "transport.noSuchRoute": "no such route",
  "transport.ownToken200": "our own token - 200",
  "transport.portSilentAfterStop": "after shutdown the port does not answer",

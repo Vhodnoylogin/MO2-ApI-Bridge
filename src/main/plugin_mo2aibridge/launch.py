@@ -210,7 +210,8 @@ class Launcher(Domain):
                 return False, None, 0, None, game_directory
             handle = winapi.duplicate_process_handle(borrowed)
             pid = winapi.process_id(handle or borrowed)
-            if pid == os.getpid():
+            # A non-sentinel handle may be stale or belong to a different object.
+            if not pid or pid == os.getpid():
                 if handle:
                     winapi.close_process_handle(handle)
                 return False, None, 0, None, game_directory

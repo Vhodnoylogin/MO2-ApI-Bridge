@@ -16,6 +16,7 @@
  "transport.emptyToken403": "пустой токен - 403",
  "transport.freedPortBindableAgain": "освободившийся порт занимается снова",
  "transport.noHeader403": "без заголовка - 403",
+ "transport.nonAsciiToken403": "токен с символами вне ASCII - 403",
  "transport.noSuchRoute": "маршрутов нет",
  "transport.ownToken200": "свой токен - 200",
  "transport.portSilentAfterStop": "после остановки порт не отвечает",

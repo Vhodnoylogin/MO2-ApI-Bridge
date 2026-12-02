@@ -128,6 +128,30 @@ class LaunchObservationTests(unittest.TestCase):
             identify.assert_not_called()
             close.assert_called_once_with(705)
 
+    def test_handle_without_a_process_id_cannot_confirm_a_launch(self):
+        self.fixture.organizer.start_result = 704
+        with patch.object(winapi, 'duplicate_process_handle', return_value=705), \
+                patch.object(winapi, 'process_id', return_value=0), \
+                patch.object(winapi, 'process_identity', return_value=None) as identify, \
+                patch.object(winapi, 'wait_process', return_value=0) as wait, \
+                patch.object(winapi, 'close_process_handle') as close:
+            body = {base.DANGER_KEY: base.DANGER_VALUE, 'binary': 'Registered launcher',
+                    'wait': True, 'idempotencyKey': 'unusable-handle',
+                    'expectedServerBootId': self.svc.ctx.boot_id}
+            status, result = self.svc.ctx.operations.invoke('/run', body, self.svc.run)
+            self.assertEqual((status, result['started'], result['applied'], result['reason']),
+                             (200, False, False, 'nativeStartUnconfirmed'))
+            self.assertEqual(result['operation']['state'], 'refused')
+            self.assertFalse(result['processHandleOwned'])
+            self.assertIsNone(result['process'])
+            self.assertEqual(result['gameExitStatus'], 'unknown')
+            self.assertEqual(self.svc.ctx.operations.invoke('/run', body, self.svc.run),
+                             (status, result))
+            self.assertEqual(len(self.fixture.organizer.started), 1)
+            identify.assert_not_called()
+            wait.assert_not_called()
+            close.assert_called_once_with(705)
+
     def test_only_edition_matched_loader_is_listed(self):
         self.fixture.organizer.start_result = 704
         identity = process(182, 100, 'sksevr_loader.exe')

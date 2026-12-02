@@ -1,4 +1,5 @@
 """VFS verification with fake native state and real disposable backing files."""
+import csv
 import hashlib
 import importlib
 import os
@@ -91,6 +92,23 @@ class VfsVerification(unittest.TestCase):
             result = self.verify('textures/alpha.dds', 'textures/gamma.dds', 'missing.esp')
         self.assertTrue(result['complete'])
         self.assertEqual([call.args[0] for call in infos.call_args_list], ['textures', 'textures'])
+
+    def test_export_preserves_semicolons_in_paths_and_providers(self):
+        name = 'Choice;2K'
+        relative = 'meshes\\shared;new.nif'
+        path = Path(self.fx.mod_path(name)) / 'meshes' / 'shared;new.nif'
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b'fixture')
+        self.o.refresh()
+        self.o.modList().setActive(name, True)
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                result = self.svc.vfsexport({'legacyWalk': legacy})
+                with open(result['csv'], encoding='utf-8', newline='') as stream:
+                    rows = list(csv.DictReader(stream, delimiter=';'))
+                self.assertEqual([row for row in rows if row['rel'] == relative],
+                                 [{'rel': relative, 'winner': name,
+                                   'archive': '', 'providers': name}])
 
     def test_root_and_nested_paths_follow_native_matching(self):
         with patch.object(self.o, 'findFileInfos', wraps=self.o.findFileInfos) as infos:
