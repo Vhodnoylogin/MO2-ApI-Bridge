@@ -1,5 +1,24 @@
 # MO2 ApI Bridge
 
+## Changes in 2.3.8 (release candidate)
+
+- The busy check preserves a Bridge launch record while MO2 starts the executable.
+  Results of process scans that cross a startup transition cannot clear that record.
+- `/install/preview` and `/install/verify` detect Bridge operations that start and
+  finish between native observations, including during the final archive hash.
+- `GET /session` exposes `bridgeBuildSha256`, the manifest digest read from the
+  loaded package. It remains stable through HTTP server restarts. A source-tree
+  install without a generated package marker reports `null`.
+- Plugin activation refuses the whole apply request with `reason: "unknownPlugins"`
+  if any requested name is absent from MO2's plugin list. Preview still lists
+  unknown names and planned changes. The apply route checks native activation
+  before updating `plugins.txt` and can report partial native changes with undo data.
+- A process handle with an unidentified PID leaves `/run` unconfirmed.
+  Qt modal inspection also reads visible, read-only rich and plain text panels.
+- Both VFS CSV modes preserve semicolons in values via CSV quoting. A malformed
+  Nexus file listing fails only its mod's lookup. Invalid non-ASCII tokens get
+  the usual HTTP 403 response.
+
 ## Changes in 2.3.7
 
 - `POST /run` records an unconfirmed start when MO2 supplies no usable process handle.

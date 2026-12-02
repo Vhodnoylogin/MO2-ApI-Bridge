@@ -95,6 +95,34 @@ class BusyState(unittest.TestCase):
         with patch.object(busy.winapi, 'pids_by_exe', return_value={}):
             self.assertIsNone(self.guard.busy())
 
+    def test_own_launch_is_held_while_its_process_is_still_starting(self):
+        with self.guard.starting():
+            self.state.on_about_to_run('Tool.exe')
+            with patch.object(busy.winapi, 'pids_by_exe', return_value={}):
+                during_start = self.guard.busy()
+
+        def enumerate_running_tool(names):
+            return {42: 'Tool.exe'} if 'tool.exe' in names else {}
+
+        with patch.object(busy.winapi, 'pids_by_exe', side_effect=enumerate_running_tool):
+            later = self.guard.refusal('op.toggle')
+        self.assertIsNotNone(during_start)
+        self.assertTrue(during_start['heldByUnknown'])
+        self.assertIsNotNone(later)
+        self.assertEqual(later['running']['pids'], [42])
+        with patch.object(busy.winapi, 'pids_by_exe', return_value={}):
+            self.assertIsNone(self.guard.busy())
+
+    def test_empty_scan_started_during_launch_cannot_retire_its_record_after_return(self):
+        self.state.set_starting(True)
+        self.state.on_about_to_run('Tool.exe')
+        result = self.during_enumeration(lambda: self.state.set_starting(False))
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result['mo2Run'], ['Tool.exe'])
+        with patch.object(busy.winapi, 'pids_by_exe', return_value={}):
+            self.assertIsNone(self.guard.busy())
+
     def test_own_dead_runs_retire_and_foreign_runs_wait_for_native_finish(self):
         self.own('Own.exe')
         self.state.on_about_to_run('Foreign.exe')

@@ -408,6 +408,52 @@ class InstallAuditTests(unittest.TestCase):
         self.assertFalse(result['verified'])
         self.assertEqual(check(result, 'archive-final-hash')['state'], 'mismatch')
 
+    def test_completed_mutation_disqualifies_equal_native_samples(self):
+        evidence = self.svc.installer.selection_evidence
+
+        def interrupted(*args):
+            manifest = evidence(*args)
+            lease = self.svc.ctx.mutations.acquire('completed-write', self.svc.ctx.boot_id)
+            lease.release()
+            return manifest
+
+        with patch.object(self.svc.installer, 'selection_evidence', side_effect=interrupted):
+            preview = self.audit.preview(self.body)
+            self.make_target()
+            verified = self.audit.verify(self.body)
+
+        for field, result in (('ready', preview), ('verified', verified)):
+            with self.subTest(field=field):
+                self.assertFalse(result[field])
+                self.assertEqual(result['snapshot']['state'], 'diverged')
+                samples = result['snapshot']['observations']
+                before = samples['before']['bridgeMutation']
+                after = samples['after']['bridgeMutation']
+                self.assertFalse(before['active'])
+                self.assertFalse(after['active'])
+                self.assertEqual(after['generation'], before['generation'] + 1)
+                self.assertEqual(check(result, 'native-snapshot')['state'], 'mismatch')
+
+    def test_final_archive_read_is_covered_by_mutation_observation(self):
+        digest = audit_module.file_sha256
+
+        def interrupted(path):
+            value = digest(path)
+            lease = self.svc.ctx.mutations.acquire('late-write', self.svc.ctx.boot_id)
+            lease.release()
+            return value
+
+        with patch.object(audit_module, 'file_sha256', side_effect=interrupted):
+            result = self.audit.preview(self.body)
+
+        self.assertFalse(result['ready'])
+        self.assertEqual(check(result, 'archive-final-hash')['state'], 'verified')
+        self.assertEqual(result['snapshot']['state'], 'diverged')
+        samples = result['snapshot']['observations']
+        self.assertEqual(samples['before']['bridgeMutation'], samples['after']['bridgeMutation'])
+        self.assertNotEqual(samples['after']['bridgeMutation'],
+                            samples['afterArchiveHash']['bridgeMutation'])
+
     def test_mutation_that_starts_during_scratch_work_is_refused_at_final_boundary(self):
         evidence = self.svc.installer.selection_evidence
         leases = []

@@ -44,6 +44,28 @@ class StateBytes(unittest.TestCase):
         self.assertEqual(path.read_bytes(), original)
         self.assertFalse(Path(str(path) + '.bak').exists())
 
+    def test_apply_refuses_full_batch_if_any_plugin_is_unknown(self):
+        fx = fake_mo2.Fixture()
+        self.addCleanup(fx.cleanup)
+        svc = services.Services(fx.organizer, lambda fn, timeout=None: fn(), 'README.md')
+        svc.guard.refusal = lambda *_: None
+        path = Path(fx.plugins_txt())
+        original = path.read_bytes()
+        plugins = fx.organizer.pluginList()
+        for states in ({'Missing.esp': True}, {'Alpha.esp': False, 'Missing.esp': True}):
+            with (self.subTest(states=states),
+                  patch.object(plugins, 'setState', wraps=plugins.setState) as native):
+                preview = svc.plugins_state({'set': states})
+                self.assertEqual(preview['unknown'], ['Missing.esp'])
+                result = svc.plugins_state({'set': states, 'apply': True})
+                self.assertFalse(result['applied'])
+                self.assertEqual(result['reason'], 'unknownPlugins')
+                self.assertEqual(result['unknown'], preview['unknown'])
+                self.assertEqual(result['changes'], preview['changes'])
+                native.assert_not_called()
+                self.assertEqual(path.read_bytes(), original)
+                self.assertFalse(Path(str(path) + '.bak').exists())
+
     def test_only_markers_change_with_bom_mixed_endings_and_blank_lines(self):
         original = b'\xef\xbb\xbf*Alpha.esp\r\n# comment\nBeta.esp\r\n\r\n'
         changed, done, missing, matches = loadorder.plugin_state_bytes(

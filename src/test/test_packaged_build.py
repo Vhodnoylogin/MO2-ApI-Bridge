@@ -5,6 +5,7 @@ from hashlib import sha256
 from importlib import import_module
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -29,13 +30,20 @@ class PackagedBuildTests(unittest.TestCase):
         self.fixture = fake_mo2.Fixture()
         self.addCleanup(self.fixture.cleanup)
 
-    def pack(self, output, source):
-        output.mkdir()
+    def build(self, output, source):
+        output.mkdir(exist_ok=True)
         with (patch.object(pack, 'find_package', return_value=str(source)),
               redirect_stdout(io.StringIO())):
             pack.main(str(output))
         (archive,) = output.glob('*.zip')
+        return archive
+
+    def pack(self, output, source):
+        archive = self.build(output, source)
+        extract_to = output / 'extracted'
         with ZipFile(archive) as files:
+            self.assertIsNone(files.testzip())
+            files.extractall(extract_to)
             package_name = files.namelist()[0].split('/', 1)[0]
             pairs = []
             for name in sorted(files.namelist()):
@@ -43,7 +51,7 @@ class PackagedBuildTests(unittest.TestCase):
                 if relative != '_build.py':
                     pairs.append([relative, sha256(files.read(name)).hexdigest()])
         manifest = json.dumps(pairs, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
-        return output / package_name, sha256(manifest).hexdigest()
+        return extract_to / package_name, sha256(manifest).hexdigest()
 
     def session(self, package):
         services = import_module(package + '.services')
@@ -51,6 +59,71 @@ class PackagedBuildTests(unittest.TestCase):
         svc = services.Services(self.fixture.organizer, lambda fn, **kwargs: fn(), '')
         get, _ = routes.build(svc)
         return get['/session']()
+
+    def copy_source(self):
+        source = self.root / 'source'
+        shutil.copytree(common.PKG, source, ignore=shutil.ignore_patterns('__pycache__'))
+        return source
+
+    def test_reproducible_zip_does_not_modify_a_preexisting_package_directory(self):
+        source = self.copy_source()
+        output = self.root / 'output'
+        existing_package = output / common.PLUGIN_ID
+        existing_package.mkdir(parents=True)
+        marker = existing_package / 'local-state.txt'
+        marker.write_bytes(b'previous package')
+        archive = self.build(output, source)
+        initial = archive.read_bytes()
+        os.utime(source / '__init__.py', (1700000000, 1700000000))
+        self.assertEqual(sha256(self.build(output, source).read_bytes()).digest(),
+                         sha256(initial).digest())
+        self.assertEqual(marker.read_bytes(), b'previous package')
+        self.assertEqual(list(existing_package.iterdir()), [marker])
+
+    def test_only_locale_section_files_are_packaged(self):
+        source = self.copy_source()
+        language = source / 'locale' / 'en'
+        (language / 'extra.JSON').write_text('{"test.label":"test string"}', encoding='utf-8')
+        (language / 'local-token.txt').write_bytes(b'synthetic local value')
+        (language / (common.PLUGIN_ID + '-config.json')).write_bytes(b'{}')
+        (language / 'cached.pyc').write_bytes(b'synthetic bytecode')
+        nested = language / 'nested'
+        nested.mkdir()
+        (nested / 'private.json').write_bytes(b'{}')
+        (source / 'locale' / 'top-level.json').write_bytes(b'{}')
+        archive = self.build(self.root / 'output', source)
+        with ZipFile(archive) as files:
+            names = set(files.namelist())
+        root = common.PLUGIN_ID + '/locale/'
+        self.assertIn(root + 'en/extra.JSON', names)
+        excluded = ('en/local-token.txt', 'en/' + common.PLUGIN_ID + '-config.json',
+                    'en/cached.pyc', 'en/nested/private.json', 'top-level.json')
+        self.assertEqual({root + name for name in excluded} & names, set())
+
+    def test_linked_locale_folder_is_rejected(self):
+        source = self.copy_source()
+        external = self.root / 'external'
+        external.mkdir()
+        (external / 'private.json').write_bytes(b'{}')
+        link = source / 'locale' / 'linked'
+        if os.name == 'nt':
+            from _winapi import CreateJunction
+            CreateJunction(str(external), str(link))
+        else:
+            link.symlink_to(external, target_is_directory=True)
+        with self.assertRaisesRegex(SystemExit, 'linked package entry'):
+            self.build(self.root / 'output', source)
+
+    def test_failed_zip_write_preserves_previous_archive(self):
+        source = self.copy_source()
+        output = self.root / 'output'
+        archive = self.build(output, source)
+        initial = archive.read_bytes()
+        with (patch.object(ZipFile, 'open', side_effect=OSError('synthetic write failure')),
+              self.assertRaises(OSError)):
+            self.build(output, source)
+        self.assertEqual(archive.read_bytes(), initial)
+        self.assertEqual(list(output.iterdir()), [archive])
 
     def test_direct_source_reports_unknown(self):
         self.assertIsNone(self.session(common.NAME)['bridgeBuildSha256'])

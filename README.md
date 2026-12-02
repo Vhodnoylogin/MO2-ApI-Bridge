@@ -1,5 +1,10 @@
 # MO2 ApI Bridge
 
+The 2.3.8 release candidate protects launch records during native startup and
+detects Bridge mutations during installation previews and verification. It also
+adds a loaded-package build fingerprint, validates plugin changes before saving
+them, and corrects VFS CSV, modal, launch, Nexus and HTTP edge cases.
+
 Version 2.3.7 adds operation draining/exclusion, failure-safe retries,
 update correlation/pacing, explicit reversal/snapshot evidence, selected game files
 under original `fomod/` sources and read-only installation preview/current verification.
@@ -69,9 +74,10 @@ python src/main/pack.py
 ```
 
 The packer writes `target/release/mo2aibridge-<version>.zip`; an explicit output directory
-may be passed as its argument. Its allowlist includes runtime `.py` files, both user
-READMEs, `LICENSE` and the complete locale tree. Credentials, tokens, config, logs, tests
-and bytecode must not be committed or shipped.
+may be passed as its argument. The packer writes only the ZIP and replaces a
+previous ZIP after closing the new one. It includes runtime `.py` files, both user
+READMEs, `LICENSE` and translation JSON sections. Credentials, tokens, config,
+logs, tests and bytecode must stay outside Git and the package.
 
 Offline checks never probe the owner's manager. Optional Qt tests require PyQt6. Run
 `python src/test/run.py` only when the intended live test manager is available; live

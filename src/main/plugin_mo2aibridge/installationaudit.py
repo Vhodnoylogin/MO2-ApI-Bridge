@@ -82,7 +82,8 @@ class InstallAudit(Domain):
             raise _Refusal('expected-context-mismatch', 'expected-context', 'mismatch') from None
         if self.ctx.stopping:
             raise _Refusal('bridge-stopping')
-        if self.ctx.mutations.snapshot() is not None:
+        mutation = self.ctx.mutations.observation()
+        if mutation['active']:
             raise _Refusal('bridge-mutation-active', 'bridge-mutation', 'mismatch')
         if readiness:
             if self.guard.refusal('op.install'):
@@ -95,7 +96,7 @@ class InstallAudit(Domain):
                 raise _Refusal('preexisting-modal', 'native-readiness', 'mismatch')
         identity = self.reader.native_identity(name)
         downloads = os.path.realpath(self.o.downloadsPath())
-        identity = dict(identity, downloadsPath=downloads)
+        identity = dict(identity, downloadsPath=downloads, bridgeMutation=mutation)
         target = os.path.join(identity['modsPath'], name)
         if not inside(identity['modsPath'], target):
             raise _Refusal('target-outside-mods', 'target', 'mismatch')
@@ -152,16 +153,21 @@ class InstallAudit(Domain):
     def _finish(self, body, arc, expected, name, before, result):
         result['phase'] = 'final-observation'
         after = self.run_main(lambda: self._boundary(body, name, readiness=result['audit'] == 'preview'))
-        result['snapshot'] = self.reader.snapshot_evidence(
-            {'before': before['identity'], 'after': after['identity']})
-        same = result['snapshot']['state'] == 'no-observed-divergence'
-        self._check(result, 'native-snapshot', 'verified' if same else 'mismatch',
-                    None if same else 'observed-divergence')
-        same_target = before['targetExists'] == after['targetExists']
-        self._check(result, 'target-presence', 'verified' if same_target else 'mismatch',
-                    None if same_target else 'target-presence-changed')
-        # This is the final archive read, after all extraction/payload/native work.
-        matches = file_sha256(arc) == expected
+        try:
+            # This is the final archive read, after all extraction/payload/native work.
+            matches = file_sha256(arc) == expected
+        finally:
+            # Compare lease generations through the final read, including writes
+            # that started and finished between the two native observations.
+            result['snapshot'] = self.reader.snapshot_evidence(
+                {'before': before['identity'], 'after': after['identity'],
+                 'afterArchiveHash': {'bridgeMutation': self.ctx.mutations.observation()}})
+            same = result['snapshot']['state'] == 'no-observed-divergence'
+            self._check(result, 'native-snapshot', 'verified' if same else 'mismatch',
+                        None if same else 'observed-divergence')
+            same_target = before['targetExists'] == after['targetExists']
+            self._check(result, 'target-presence', 'verified' if same_target else 'mismatch',
+                        None if same_target else 'target-presence-changed')
         self._check(result, 'archive-final-hash', 'verified' if matches else 'mismatch',
                     None if matches else 'archive-changed')
         return all(row['state'] == 'verified' for row in result['checks'] if row['required'])

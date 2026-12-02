@@ -130,11 +130,14 @@ class LoadOrder(Domain):
                 before[name] = now
                 if now != active:
                     plan.append({'plugin': name, 'from': now, 'to': active})
+            res = {'applied': apply_it, 'changes': plan, 'unknown': missing}
+            if apply_it and missing:
+                res.update(applied=False, reason='unknownPlugins')
+                return res
             if apply_it:
                 for p in plan:
                     pl.setState(p['plugin'], mobase.PluginState.ACTIVE if p['to']
                                 else mobase.PluginState.INACTIVE)
-            res = {'applied': apply_it, 'changes': plan, 'unknown': missing}
             if apply_it and before:
                 after = {name: bool(pl.state(name) & mobase.PluginState.ACTIVE) for name in before}
                 mismatches = [name for name in after if after[name] != want[name]]

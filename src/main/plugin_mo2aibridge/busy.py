@@ -56,7 +56,10 @@ class LaunchState(object):
 
     def set_starting(self, value):
         with self._lock:
-            previous, self._own_start = self._own_start, bool(value)
+            previous = self._own_start
+            self._own_start = bool(value)
+            if previous != self._own_start:
+                self._revision += 1
             return previous
 
     def is_starting(self):
@@ -70,10 +73,12 @@ class LaunchState(object):
             self._revision += 1
 
     def remove_observed(self, revision, keys):
-        """Retire own records only when process evidence still describes this revision."""
+        """Retire own records only after startup and on a current observation."""
         with self._lock:
             removed = []
-            if revision == self._revision:
+            # The callback may precede process creation. An empty scan in that
+            # interval cannot establish completion, even if startup ends mid-scan.
+            if not self._own_start and revision == self._revision:
                 for key in keys:
                     if self._records.get(key, {}).get('mine'):
                         del self._records[key]

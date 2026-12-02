@@ -30,7 +30,7 @@ on their own.
 Documentation: README.md and README.ru.md next to this file.
 """
 
-__version__ = '2.3.7'
+__version__ = '2.3.8'
 
 # Capture the packaged identity at import, once for the lifetime of this loaded package.
 # Direct source installs have no generated build declaration.
