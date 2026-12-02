@@ -132,16 +132,11 @@ class ModOps(Domain):
         return self.change('toggle', f, prepare=prepare)
 
     def refresh(self, body=None):
-        """Re-read mods\\ and the profile.
-
-        This is precisely what removes the need to close MO2: a mod folder created behind
-        the manager's back joins the list after a refresh and is then enabled by an ordinary
-        toggle.
-        """
+        """Ask MO2 to re-read the mods directory and profile asynchronously."""
         def f():
             self.ctx.expected(body or {})
             self.o.refresh(True)
-            return {'refreshed': True}
+            return {'refreshed': True, 'refreshRequested': True, 'refreshCompletion': 'unobserved'}
         return self.change('refresh', f)
 
     # ================================================== irreversible

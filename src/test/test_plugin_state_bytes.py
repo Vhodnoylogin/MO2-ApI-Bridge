@@ -16,14 +16,16 @@ services = import_module(common.NAME + '.services')
 
 
 class StateBytes(unittest.TestCase):
-    def test_refused_native_state_cannot_be_persisted_as_success(self):
+    def host(self):
         fx = fake_mo2.Fixture()
         self.addCleanup(fx.cleanup)
         svc = services.Services(fx.organizer, lambda fn, timeout=None: fn(), 'README.md')
         svc.guard.refusal = lambda *_: None
-        path = Path(fx.plugins_txt())
+        return fx, svc, fx.organizer.pluginList(), Path(fx.plugins_txt())
+
+    def test_refused_native_state_cannot_be_persisted_as_success(self):
+        _, svc, plugins, path = self.host()
         original = path.read_bytes()
-        plugins = fx.organizer.pluginList()
         set_state = plugins.setState
 
         def refuse_one(name, state):
@@ -45,13 +47,8 @@ class StateBytes(unittest.TestCase):
         self.assertFalse(Path(str(path) + '.bak').exists())
 
     def test_apply_refuses_full_batch_if_any_plugin_is_unknown(self):
-        fx = fake_mo2.Fixture()
-        self.addCleanup(fx.cleanup)
-        svc = services.Services(fx.organizer, lambda fn, timeout=None: fn(), 'README.md')
-        svc.guard.refusal = lambda *_: None
-        path = Path(fx.plugins_txt())
+        _, svc, plugins, path = self.host()
         original = path.read_bytes()
-        plugins = fx.organizer.pluginList()
         for states in ({'Missing.esp': True}, {'Alpha.esp': False, 'Missing.esp': True}):
             with (self.subTest(states=states),
                   patch.object(plugins, 'setState', wraps=plugins.setState) as native):
@@ -65,6 +62,121 @@ class StateBytes(unittest.TestCase):
                 native.assert_not_called()
                 self.assertEqual(path.read_bytes(), original)
                 self.assertFalse(Path(str(path) + '.bak').exists())
+
+    def test_setter_exception_keeps_observed_changes_and_keyed_failure(self):
+        for failing_setter_changed_state in (False, True):
+            with self.subTest(failing_setter_changed_state=failing_setter_changed_state):
+                _, svc, plugins, path = self.host()
+                original = path.read_bytes()
+                setter = plugins.setState
+
+                def set_state(name, state):
+                    if name != 'Beta.esp' or failing_setter_changed_state:
+                        setter(name, state)
+                    if name == 'Beta.esp':
+                        raise RuntimeError('native setter failed')
+
+                body = {'set': {'Alpha.esp': False, 'Beta.esp': True, 'Gamma.esl': False},
+                        'apply': True, 'idempotencyKey': 'failed-state',
+                        'expectedServerBootId': svc.ctx.boot_id}
+                with patch.object(plugins, 'setState', side_effect=set_state) as native:
+                    invoke = svc.ctx.operations.invoke
+                    code, result = invoke('/plugins/state', body, svc.plugins_state)
+                    retry_code, retry = invoke('/plugins/state', body, svc.plugins_state)
+                    self.assertEqual([call.args[0] for call in native.call_args_list],
+                                     ['Alpha.esp', 'Beta.esp'])
+
+                self.assertEqual((code, retry_code), (500, 500))
+                self.assertEqual(retry, result)
+                self.assertEqual(result['operation']['state'], 'failed')
+                self.assertEqual(result['reason'], 'nativeStateUnconfirmed')
+                self.assertEqual(result['nativeSetFailed'], 'Beta.esp')
+                self.assertEqual(result['nativeStates']['Beta.esp'],
+                                 {'before': False, 'after': failing_setter_changed_state})
+                self.assertEqual(result['nativeMismatches'],
+                                 ['Gamma.esl'] if failing_setter_changed_state
+                                 else ['Beta.esp', 'Gamma.esl'])
+                self.assertTrue(result['partial'])
+                self.assertTrue(result['memoryApplied'])
+                self.assertTrue(result['reconciliationRequired'])
+                self.assertFalse(result['applied'])
+                self.assertFalse(result['persisted'])
+                restore = {'Alpha.esp': True}
+                if failing_setter_changed_state:
+                    restore['Beta.esp'] = False
+                self.assertEqual(result['undo']['body']['set'], restore)
+                self.assertEqual(path.read_bytes(), original)
+                self.assertFalse(Path(str(path) + '.bak').exists())
+
+    def test_unknown_native_readback_cannot_confirm_inactive_or_discard_other_evidence(self):
+        for missing in (False, True):
+            with self.subTest(missing=missing):
+                _, svc, plugins, path = self.host()
+                original = path.read_bytes()
+                getter, setter = plugins.state, plugins.setState
+                writing = False
+
+                def set_state(name, state):
+                    nonlocal writing
+                    writing = True
+                    setter(name, state)
+
+                def state(name):
+                    if writing and name == 'Alpha.esp':
+                        if missing:
+                            return fake_mo2.PluginState.MISSING
+                        raise RuntimeError('native getter failed')
+                    return getter(name)
+
+                with (patch.object(plugins, 'setState', side_effect=set_state),
+                      patch.object(plugins, 'state', side_effect=state)):
+                    result = svc.plugins_state({'set': {'Alpha.esp': False, 'Beta.esp': not missing},
+                                                'apply': True})
+                self.assertEqual(result['reason'], 'nativeStateUnconfirmed')
+                self.assertIsNone(result['nativeSetFailed'])
+                self.assertEqual(result['nativeStates'], {'Alpha.esp': {'before': True, 'after': None},
+                                                          'Beta.esp': {'before': False, 'after': not missing}})
+                self.assertEqual(result['nativeMismatches'], [])
+                self.assertFalse(result['applied'])
+                self.assertFalse(result['persisted'])
+                self.assertTrue(result['reconciliationRequired'])
+                if missing:
+                    self.assertIsNone(result['partial'])
+                    self.assertIsNone(result['memoryApplied'])
+                    self.assertIsNone(result['undo'])
+                else:
+                    self.assertTrue(result['partial'])
+                    self.assertTrue(result['memoryApplied'])
+                    self.assertEqual(result['undo']['body']['set'], {'Beta.esp': False})
+                self.assertEqual(path.read_bytes(), original)
+                self.assertFalse(Path(str(path) + '.bak').exists())
+
+    def test_profile_switch_stops_remaining_setters_and_preserves_both_files(self):
+        fx, svc, plugins, path = self.host()
+        other = path.parent.parent / 'Second' / path.name
+        other.write_bytes(b'# Second profile\r\n' + path.read_bytes())
+        untouched = {file: file.read_bytes() for file in (path, other)}
+        setter = plugins.setState
+
+        def switch_profile(name, state):
+            setter(name, state)
+            fx.organizer._profile = 'Second'
+
+        body = {'set': {'Alpha.esp': False, 'Beta.esp': True}, 'apply': True,
+                'expectedProfile': path.parent.name}
+        with patch.object(plugins, 'setState', side_effect=switch_profile) as native:
+            result = svc.plugins_state(body)
+        native.assert_called_once_with('Alpha.esp', fake_mo2.PluginState.INACTIVE)
+        self.assertEqual(result['reason'], 'nativeStateUnconfirmed')
+        self.assertFalse(result['profileStillCurrent'])
+        self.assertFalse(result['applied'])
+        self.assertTrue(result['reconciliationRequired'])
+        self.assertEqual(result['nativeStates'], {'Alpha.esp': {'before': True, 'after': None},
+                                                  'Beta.esp': {'before': False, 'after': None}})
+        self.assertIsNone(result['undo'])
+        for file, original in untouched.items():
+            self.assertEqual(file.read_bytes(), original)
+            self.assertFalse(Path(str(file) + '.bak').exists())
 
     def test_only_markers_change_with_bom_mixed_endings_and_blank_lines(self):
         original = b'\xef\xbb\xbf*Alpha.esp\r\n# comment\nBeta.esp\r\n\r\n'

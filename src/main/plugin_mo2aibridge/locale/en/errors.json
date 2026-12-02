@@ -17,6 +17,7 @@
  "err.needSet": "set required: {\"plugin.esp\": true/false, ...}",
  "err.pluginPersistence": "Plugin state changed in memory, but persistence could not be verified. Inspect file and undo before retrying or launching.",
  "err.pluginNativeState": "MO2 did not apply every requested plugin state. Bridge left plugins.txt untouched. Inspect nativeMismatches and undo before retrying or launching.",
+ "err.pluginStateUnconfirmed": "Bridge could not confirm the native plugin state change. It skipped writing plugins.txt. Inspect nativeStates and undo before retrying or launching.",
  "err.installPaths": "paths must be a list of folders inside the extracted archive",
  "err.installRefresh": "Files may have changed, but MO2 refresh could not be requested. Reconcile the installation before launching.",
  "err.removeFailed": "MO2 did not confirm removing %(mod)s. Its archive was kept; inspect the mod before retrying.",

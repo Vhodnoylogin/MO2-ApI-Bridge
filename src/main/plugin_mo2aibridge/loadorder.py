@@ -16,6 +16,11 @@ from . import i18n, winapi
 from .base import Domain, flag, safe, stamp
 
 
+def plugin_activation(plugins, name):
+    state = plugins.state(name)
+    return None if state == mobase.PluginState.MISSING else bool(state & mobase.PluginState.ACTIVE)
+
+
 def plugin_state_bytes(original, wanted, decode):
     """Change only ASCII activation markers, retaining all other source bytes.
 
@@ -103,6 +108,9 @@ class LoadOrder(Domain):
         super().__init__(ctx, guard)
         self.order_refresh = refresh if refresh is not None else OrderRefresh()
 
+    def _profile_root(self):
+        return os.path.normcase(os.path.realpath(self.o.profile().absolutePath()))
+
     def plugins_state(self, body):
         want = body.get('set') or {}
         apply_it = flag(body, 'apply')
@@ -119,14 +127,15 @@ class LoadOrder(Domain):
         def f():
             if apply_it:
                 self.ctx.expected(body)
+                root = self.o.profile().absolutePath()
             pl = self.o.pluginList()
             known = set(pl.pluginNames())
             before, plan, missing = {}, [], []
             for name, active in want.items():
-                if name not in known:
+                now = plugin_activation(pl, name) if name in known else None
+                if now is None:
                     missing.append(name)
                     continue
-                now = bool(pl.state(name) & mobase.PluginState.ACTIVE)
                 before[name] = now
                 if now != active:
                     plan.append({'plugin': name, 'from': now, 'to': active})
@@ -134,27 +143,15 @@ class LoadOrder(Domain):
             if apply_it and missing:
                 res.update(applied=False, reason='unknownPlugins')
                 return res
-            if apply_it:
-                for p in plan:
-                    pl.setState(p['plugin'], mobase.PluginState.ACTIVE if p['to']
-                                else mobase.PluginState.INACTIVE)
             if apply_it and before:
-                after = {name: bool(pl.state(name) & mobase.PluginState.ACTIVE) for name in before}
-                mismatches = [name for name in after if after[name] != want[name]]
-                if mismatches:
-                    restore = {name: state for name, state in before.items() if state != after[name]}
-                    res.update(applied=False, failed=True, partial=bool(restore),
-                               memoryApplied=bool(restore), persisted=False,
-                               reason='nativeStateMismatch', nativeMismatches=mismatches,
-                               error=i18n.t('err.pluginNativeState'),
-                               reconciliationRequired=bool(restore),
-                               undo={'route': '/plugins/state', 'body': {'set': restore, 'apply': True}}
-                               if restore else None)
+                failure = self._apply_plugin_states(pl, want, before, plan, root)
+                if failure:
+                    res.update(failure)
                     return res
                 # Retry must reconcile disk even when a previous failed persistence
                 # attempt already changed memory and the new plan is empty.
                 res['file'] = self.write_plugins_txt(
-                    {name.lower(): want[name] for name in before})
+                    {name.lower(): want[name] for name in before}, root=root)
                 if not res['file']['written'] or res['file'].get('notInFile'):
                     res.update(applied=False, failed=True, partial=True,
                                memoryApplied=bool(plan), persisted=False,
@@ -170,7 +167,55 @@ class LoadOrder(Domain):
             return stamp(self.run_main(f), 'pluginState', applied=False)
         return self.change('pluginState', f)
 
-    def write_plugins_txt(self, wanted):
+    def _apply_plugin_states(self, plugins, wanted, before, plan, root):
+        """Apply on Qt and report observed effects before allowing a file write."""
+        root = os.path.normcase(os.path.realpath(root))
+        set_failed = None
+        profile_current = True
+        for change in plan:
+            if safe(self._profile_root) != root:
+                profile_current = False
+                break
+            name = change['plugin']
+            try:
+                plugins.setState(name, mobase.PluginState.ACTIVE if change['to']
+                                 else mobase.PluginState.INACTIVE)
+            except Exception:
+                set_failed = name
+                break
+
+        after = None
+        if profile_current and safe(self._profile_root) == root:
+            after = {name: safe(lambda: plugin_activation(plugins, name)) for name in before}
+            profile_current = safe(self._profile_root) == root
+        else:
+            profile_current = False
+        if not profile_current:
+            after = dict.fromkeys(before)
+
+        unknown = any(state is None for state in after.values())
+        mismatches = [name for name, state in after.items() if state is not None and state != wanted[name]]
+        unconfirmed = unknown or set_failed is not None
+        if not unconfirmed and not mismatches:
+            return None
+
+        # A throwing setter can still change state. Use only observed changes for undo.
+        restore = {name: before[name] for name, state in after.items()
+                   if state is not None and state != before[name]}
+        changed = None if unknown and not restore else bool(restore)
+        return {'applied': False, 'failed': True, 'partial': changed,
+                'memoryApplied': changed, 'persisted': False,
+                'reason': 'nativeStateUnconfirmed' if unconfirmed else 'nativeStateMismatch',
+                'error': i18n.t('err.pluginStateUnconfirmed' if unconfirmed else 'err.pluginNativeState'),
+                'nativeSetFailed': set_failed, 'nativeMismatches': mismatches,
+                'nativeStates': {name: {'before': state, 'after': after[name]}
+                                 for name, state in before.items()},
+                'profileStillCurrent': profile_current,
+                'reconciliationRequired': unknown or bool(restore),
+                'undo': {'route': '/plugins/state', 'body': {'set': restore, 'apply': True}}
+                if restore else None}
+
+    def write_plugins_txt(self, wanted, *, root=None):
         """Set the asterisks in the profile's plugins.txt. Called FROM the main thread.
 
         setState changes a list in MO2's memory, and MO2 rewrites the file at moments of its
@@ -184,7 +229,7 @@ class LoadOrder(Domain):
         file whole would mean taking on the load order, the esl flag and everything else it
         puts there.
         """
-        path = os.path.join(self.o.profile().absolutePath(), 'plugins.txt')
+        path = os.path.join(self.o.profile().absolutePath() if root is None else root, 'plugins.txt')
         try:
             # Preserve CRLF and exact recovery bytes, including a possible BOM.
             with open(path, 'rb') as stream:
@@ -389,7 +434,7 @@ class LoadOrder(Domain):
 
         def target():
             self.ctx.expected(body)
-            if os.path.normcase(os.path.realpath(self.o.profile().absolutePath())) != state['root']:
+            if self._profile_root() != state['root']:
                 raise RuntimeError(i18n.t('err.orderTarget'))
 
         def files_replaceable():
@@ -433,7 +478,7 @@ class LoadOrder(Domain):
                 result = self._refusal(stop, 'pluginOrder', 'busy')
                 return False
             self.ctx.expected(body)
-            state['root'] = os.path.normcase(os.path.realpath(self.o.profile().absolutePath()))
+            state['root'] = self._profile_root()
             memory = self._order_memory()
             result.update(statesBefore=memory['states'], persisted=False, memoryApplied=False,
                           nativeRoundtripVerified=False, refreshRequested=False, refreshed=False,

@@ -261,6 +261,17 @@ class OrderHarness:
 
 
 class OrderPersistence(OrderHarness, unittest.TestCase):
+    def test_plain_refresh_acknowledges_request_without_claiming_completion(self):
+        self.refresh_mode = 'hold'
+        result = self.svc.refresh({'expectedProfile': self.o.profile().name()})
+
+        self.assertEqual(self.refreshes, [self.o.profile().name()])
+        self.assertEqual(self.completed_refreshes, 0)
+        self.assertTrue(result['applied'])
+        self.assertTrue(result['refreshed'])
+        self.assertTrue(result['refreshRequested'])
+        self.assertEqual(result['refreshCompletion'], 'unobserved')
+
     def test_unreplaceable_lists_refuse_before_memory_or_native_write(self):
         with patch.object(winapi, 'check_file_replaceable', side_effect=PermissionError('held')):
             result = self.apply()

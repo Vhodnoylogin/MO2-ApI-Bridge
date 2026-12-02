@@ -12,7 +12,10 @@
 - Plugin activation refuses the whole apply request with `reason: "unknownPlugins"`
   if any requested name is absent from MO2's plugin list. Preview still lists
   unknown names and planned changes. The apply route checks native activation
-  before updating `plugins.txt` and can report partial native changes with undo data.
+  before updating `plugins.txt`. After a native setter or readback failure it
+  preserves confirmed changes, unobserved states and undo data for confirmed changes.
+- `/refresh` reports the request and marks completion as `unobserved`. The legacy
+  `refreshed` field is still an acknowledgment of the request.
 - A process handle with an unidentified PID leaves `/run` unconfirmed.
   Qt modal inspection also reads visible, read-only rich and plain text panels.
 - Both VFS CSV modes preserve semicolons in values via CSV quoting. A malformed
@@ -195,7 +198,7 @@ The token is supplied by the wrapper and omitted below for brevity.
 
 | Route | Body | Effect |
 |---|---|---|
-| `/refresh` | — | re-read `mods\` and the profile |
+| `/refresh` | — | request an asynchronous refresh of `mods\` and the profile |
 | `/install` | `archive`, `name`; legacy: `paths`, `mode`; native: `native`, `archiveSha256`, `files`, `selection` | install an explicit selection; native accounting requires the opt-in backend described below. Legacy `replace` is **irreversible** and needs the key |
 | `/install/preview` | same explicit native selection as `/install` | read-only preflight, no target creation or native install; private scratch extraction only |
 | `/install/verify` | same explicit native selection, existing `name` | current-state verification without writes to the setup, installation or provenance |
@@ -803,7 +806,7 @@ at two hundred names; the counters are not.
 **The manual path**, when the files are already laid out:
 
 1. unpack the mod into `mods\<Name>` outside MO2, write `meta.ini`;
-2. `POST /refresh` — MO2 picks up the new folder and registers the mod;
+2. `POST /refresh` requests a reload. Wait for `/mods` to show the new mod.
 3. `POST /toggle` — enable it;
 4. `POST /mods/priority` — put it where it belongs.
 
@@ -1000,8 +1003,21 @@ tools from the test suite looked like three running programs.
 the profile from disk before its own writer saves an in-memory change. Bridge updates the
 activation markers in the existing lines and preserves all other bytes, including line endings
 and any BOM. The `file` field reports which on-disk markers changed. If a requested known plugin
-state remains unconfirmed, the result contains `nativeMismatches`, any reversal for changes
-observed in memory and `applied: false`. Bridge skips the file write in that case.
+state mismatches native readback, the failed response includes `nativeMismatches`.
+A setter exception, missing readback or observed target-profile change returns
+`reason: "nativeStateUnconfirmed"` and skips the Bridge write to `plugins.txt`.
+`nativeStates` records each requested plugin's `before` and `after`. `after: null`
+marks an unobserved state. `nativeSetFailed` names the setter that raised, or is
+`null`. `profileStillCurrent` describes the sampled target. `memoryApplied` and
+`partial` are `true` for an observed change, `false` when all sampled states are
+unchanged, and `null` when an unobserved state prevents a conclusion. The failure's
+`undo` covers observed changes. Check the
+target profile and live state before applying any reversal.
+
+**`/refresh` acknowledges scheduling.** `refreshRequested: true` and the legacy
+`refreshed: true` mean that Bridge called the native refresh method. With
+`refreshCompletion: "unobserved"`, verify the specific mod, plugin or VFS state
+needed before proceeding. The refresh runs asynchronously in MO2.
 
 **`/vfsexport` takes the tree from MO2 itself.** `IOrganizer.virtualFileTree()` returns the merged
 `Data`. The older approach — seed the root from individual mod trees, then walk breadth-first with
