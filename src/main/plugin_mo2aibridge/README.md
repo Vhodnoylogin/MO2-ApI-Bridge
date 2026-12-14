@@ -1,5 +1,15 @@
 # MO2 ApI Bridge
 
+## Changes in 2.3.9 (development)
+
+- `/plugins/state` checks required masters against the live list and saved markers.
+  Set `cascade: true` to preview or apply transitive deactivation. Native steps stop
+  advancing along a dependency chain when the prerequisite could not be verified.
+- Each attempted activation change preserves the exact pre-write bytes. A reverse
+  request requires enough evidence to restore both native state and the saved file.
+- `/toggle` reports native acceptance and saved `modlist.txt` activation separately.
+  `/plugins` exposes MO2's type flags, ordering group and game-specific light eligibility.
+
 ## Changes in 2.3.8 (release candidate)
 
 - The busy check preserves a Bridge launch record while MO2 starts the executable.
@@ -206,7 +216,7 @@ The token is supplied by the wrapper and omitted below for brevity.
 | `/install/preview` | same explicit native selection as `/install` | read-only preflight, no target creation or native install; private scratch extraction only |
 | `/install/verify` | same explicit native selection, existing `name` | current-state verification without writes to the setup, installation or provenance |
 | `/toggle` | `mod`, `active` | enable or disable a mod |
-| `/plugins/state` | `set`, `apply` | enable or disable plugins in bulk |
+| `/plugins/state` | `set`, `apply`, optional `cascade`, `expectedStates`, `expectedPluginsSha256` | enable or disable plugins in bulk |
 | `/plugins/order` | `order`, `apply` | set full priority order, persist native lists and await verified refresh |
 | `/vfs/verify` | `paths`, optional target conditions | read-only batch winners and physical file hashes |
 | `/vfsexport` | `outDir`, `timeout`, `legacyWalk` | dump the entire virtual `Data` to CSV |
@@ -285,6 +295,17 @@ master membership, **not a promise of the original TES4 MAST sequence**. MO2 2.5
 stores these names in a `std::set` and builds its API list in comparator order.
 Bridge preserves that list; it does not parse an ordered header for this field.
 [Exact-version implementation](https://github.com/ModOrganizer2/modorganizer/blob/9c130cbf2fc7225fb2916e46419af50671772aa0/src/pluginlist.cpp#L947-L959).
+
+`extension` reports the lowercase filename suffix. `mo2MasterFlagged` and
+`mo2LightFlagged` expose MO2's cached flag getters. `mo2OrderGroup` is `master`
+for MO2's ESM flag, master extension or light extension, and `regular` for
+other known cases. An unflagged `.esl` belongs to the master group. A light-flagged
+`.esp` without the ESM flag belongs to the regular group. `mo2LightEligible`
+combines the managed game's light support with MO2's light flag and extension.
+New native fields can be `null` when their evidence is unavailable. These fields
+describe MO2's classification. Actual priority, hard dependencies, raw TES4
+flags and engine slot assignment require their own observations. The legacy
+`master` and `esl` fields retain their previous definitions.
 
 Keep three checks separate:
 
@@ -377,9 +398,9 @@ needed to reverse it.** Not a hint, not "something changed", but ready data.
 
 | Route | Reversed by | What the reply carries |
 |---|---|---|
-| `/toggle` | toggling back | `was` — the state before the edit, plus `changed` |
+| `/toggle` | toggling back | `was`, observed `changed`, plus a profile-bound `undo` when a change is observed |
 | `/mods/priority` | restoring the priority | `from` and `to` |
-| `/plugins/state` | setting the states back | `changes` with `from`/`to` per plugin |
+| `/plugins/state` | setting the states back | `changes`, guarded `undo` for observed changes, and `file.recovery` after a disk edit |
 | `/plugins/order` | restoring the order | `before` — the **whole** previous order |
 | `/mods/rename` | renaming back | `fromPath`, `toPath` and `nexusId` |
 | `/profiles/rename` | renaming back | `profile`, `newName`, `fromPath`, `toPath` and `undo` |
@@ -1004,6 +1025,14 @@ launches, so there is nothing to wait for. Each entry is therefore checked again
 the `alive` field — and `running` says how many are actually up. Without it, three long-closed
 tools from the test suite looked like three running programs.
 
+**`/toggle` reports what MO2 applied.** A changed request succeeds when the native
+setter accepts it and readback in the original profile confirms `requestedActive`.
+`active` and `changed` can be `null` when the target's state cannot be observed.
+`nativeAccepted` is the setter's return value or `null` when unavailable or
+unneeded. `persistedActive` separately reports the target's observed `modlist.txt`
+marker, and `persisted` says whether that observation matches the request.
+Both are `null` when persistence cannot be observed.
+
 **`/plugins/state` verifies activation in MO2 before writing `plugins.txt`.** MO2 can reload
 the profile from disk before its own writer saves an in-memory change. Bridge updates the
 activation markers in the existing lines and preserves all other bytes, including line endings
@@ -1015,10 +1044,48 @@ A setter exception, missing readback or observed target-profile change returns
 marks an unobserved state. `nativeSetFailed` names the setter that raised, or is
 `null`. `profileStillCurrent` describes the sampled target. `memoryApplied` and
 `partial` are `true` for an observed change, `false` when all sampled states are
-unchanged, and `null` when an unobserved state prevents a conclusion. The failure's
-`undo` covers observed changes and carries `expectedProfile` and `expectedInstance`.
+unchanged, and `null` when an unobserved state prevents a conclusion. A failure can
+include `undo` if the exact inverse remains admissible for the original profile.
 `profile` and `profilePath` identify the original target. Check the live state
 before applying any reversal.
+
+Preview and apply check the requested final live activation set against MO2's
+required master lists. Apply also checks the sampled `plugins.txt` markers
+before reconciling the file. `pluginDependencyConflict` identifies new missing
+or inactive masters in `dependencyConflicts`. `pluginDependenciesUnconfirmed`
+means the evidence was unavailable or ambiguous. `dependencySource` identifies
+the checked activation sample (`memory` or `disk`). Both outcomes stop before
+any setter or Bridge profile write. Existing issues can be repaired in a single
+batch. Priority and record compatibility need separate verification.
+
+Set `cascade: true` to disable a master and every active plugin that would
+lose a required master because of the request, including indirect dependents.
+For example, preview with
+`{"set":{"Master.esm":false},"cascade":true,"apply":false}`.
+`cascadeDisabled` lists the added targets, `changes` shows the live plan, and
+`diskChanges` shows the marker changes in `plugins.txt`. The calculation uses
+both live and saved activation samples. A dependency that was already broken
+in both samples does not trigger another disable. The caller can use
+`expectedPluginsSha256` from `pluginsSha256` when applying after a preview.
+The live plan is recalculated at apply time.
+
+The cascade refuses a contradictory enable request, ambiguous evidence or a
+cycle that prevents ordering the live changes. It disables each dependent
+before its masters and checks the native result before continuing. If MO2
+refuses a step, independent steps can complete and dependent steps are skipped.
+The result reports the observed changes and the Bridge skips the file write.
+A successful reversal includes the automatically disabled live
+plugins. With `cascade` omitted or false, the request only targets the plugins
+explicitly listed in `set`.
+
+`recovery` reports the distinct pre-write copy's path, SHA-256 and size when
+Bridge prepares a change. After a successful disk edit, `file.recovery` reports
+that copy too, and `file.backup` reports the backup. Keep recovery copies needed
+for rollback. A returned `undo` checks the profile name and path, instance,
+`expectedStates`, `expectedPluginsSha256` and `expectedResultSha256`. When the
+native state and exact file bytes cannot both be recreated from known evidence,
+Bridge withholds `undo` and reports `undoUnavailable` when applicable. Apply
+multiple inverses in reverse order. The file checks observe specific points in time.
 
 **`/refresh` acknowledges scheduling.** `refreshRequested: true` and the legacy
 `refreshed: true` mean that Bridge called the native refresh method. With

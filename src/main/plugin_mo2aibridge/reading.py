@@ -89,6 +89,39 @@ def _row_digest(rows):
     return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode('utf-8')).hexdigest()
 
 
+def _native_bool(read):
+    value = safe(read)
+    return value if isinstance(value, bool) else None
+
+
+def _plugin_type(plugin_list, name, light_supported):
+    # These are MO2's cached predicates. The light flag also depends on the managed game.
+    master_flag = _native_bool(lambda: plugin_list.isMasterFlagged(name))
+    light_flag = _native_bool(lambda: plugin_list.isLightFlagged(name))
+    master_extension = _native_bool(lambda: plugin_list.hasMasterExtension(name))
+    light_extension = _native_bool(lambda: plugin_list.hasLightExtension(name))
+    master = bool(master_flag or master_extension)
+    esl = bool(light_flag or light_extension)
+
+    if master or light_extension:
+        order_group = 'master'
+    elif None in (master_flag, master_extension, light_extension):
+        order_group = None
+    else:
+        order_group = 'regular'
+
+    if light_supported is False:
+        light_eligible = False
+    elif esl:
+        light_eligible = light_supported
+    else:
+        light_eligible = None if None in (light_flag, light_extension) else False
+
+    return {'master': master, 'esl': esl, 'extension': os.path.splitext(name)[1].lower(),
+            'mo2MasterFlagged': master_flag, 'mo2LightFlagged': light_flag,
+            'mo2OrderGroup': order_group, 'mo2LightEligible': light_eligible}
+
+
 def _mod_order_identity(ml):
     order = []
     for name in ml.allModsByProfilePriority():
@@ -209,14 +242,11 @@ class Reader(Domain):
         return self.run_main(f)
 
     def plugins(self, _=None):
-        """The load order and everything MO2 knows about the plugins.
-
-        Otherwise this has to be stitched together by hand from plugins.txt, loadorder.txt
-        and the TES4 headers - and the esl flag and the "has no records" mark are not in
-        those files at all.
-        """
+        """Report MO2's live plugin list, activation, order and classification."""
         def f():
             pl = self.o.pluginList()
+            game_plugins = safe(lambda: self.o.gameFeatures().gameFeature(mobase.GamePlugins))
+            light_supported = _native_bool(lambda: game_plugins.lightPluginsAreSupported())
             out = []
             for n in pl.pluginNames():
                 st = pl.state(n)
@@ -225,12 +255,9 @@ class Reader(Domain):
                             'priority': pl.priority(n),
                             'loadOrder': pl.loadOrder(n),
                             'origin': pl.origin(n),
-                            # isMaster is deprecated and writes a warning into MO2's log for
-                            # every plugin on every /plugins call
-                            'master': pl.isMasterFlagged(n) or pl.hasMasterExtension(n),
-                            'esl': pl.isLightFlagged(n) or pl.hasLightExtension(n),
                             'empty': pl.hasNoRecords(n),
-                            'masters': list(pl.masters(n))})
+                            'masters': list(pl.masters(n)),
+                            **_plugin_type(pl, n, light_supported)})
             out.sort(key=lambda x: x['loadOrder'] if x['loadOrder'] >= 0 else 10 ** 6)
             return {'count': len(out), 'plugins': out}
         return self.run_main(f)

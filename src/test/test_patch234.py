@@ -69,14 +69,16 @@ for value in [None, [], {}, 2, 'unknown']:
 
 fx, svc = make()
 try:
-    svc.plugins_state({'set': {'Beta.esp': True}, 'apply': True})
+    initial = svc.plugins_state({'set': {'Beta.esp': True}, 'apply': True})
     filename = fx.plugins_txt()
     before, backup = open(filename, 'rb').read(), open(filename + '.bak', 'rb').read()
     with patch(common.NAME + '.loadorder.os.replace', side_effect=PermissionError('held')):
         failed = svc.plugins_state({'set': {'Alpha.esp': False}, 'apply': True})
     check('failedWriteBackup', (failed['failed'], open(filename, 'rb').read() == before,
           open(filename + '.bak', 'rb').read() == backup), (True, True, True))
-    check('failedDraftCleanup', [n for n in os.listdir(os.path.dirname(filename)) if n.startswith('.mo2aibridge-')], [])
+    retained = initial['file']['recovery']['path']
+    check('failedDraftCleanup', [n for n in os.listdir(os.path.dirname(filename))
+          if n.startswith('.mo2aibridge-')], [])
     real_replace = os.replace
     def alias_fails(source, destination):
         if destination == filename + '.bak':
@@ -86,7 +88,8 @@ try:
         repaired = svc.plugins_state({'set': {'Alpha.esp': False}, 'apply': True})
     recovery = repaired['file']['backup']
     check('backupAliasFailure', (repaired['persisted'], repaired['file']['backupPublished'],
-          open(recovery, 'rb').read() == before, open(filename + '.bak', 'rb').read() == backup), (True, False, True, True))
+          open(recovery, 'rb').read() == before, open(filename + '.bak', 'rb').read() == backup,
+          open(retained, 'rb').read() == backup), (True, False, True, True, True))
 finally:
     fx.cleanup()
 

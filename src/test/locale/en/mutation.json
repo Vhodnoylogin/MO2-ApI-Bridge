@@ -1,5 +1,13 @@
 {
  "mutation.title": "Mutation failure and retry contracts (scratch files only)",
+ "mutation.toggleNoNativeChange": "a refused or ineffective native toggle cannot report success",
+ "mutation.toggleFailedAfterChange": "a failed native toggle reports observed effects and targeted undo",
+ "mutation.toggleUndoObserved": "targeted undo restores the observed state and original file bytes",
+ "mutation.toggleReadbackUnknown": "failed native readback reports unknown state and requires reconciliation",
+ "mutation.toggleSwitchedProfile": "a reentrant profile switch cannot confirm the original toggle",
+ "mutation.togglePendingDiskWrite": "native toggle success observes a pending MO2 disk write separately",
+ "mutation.toggleNoOp": "the already requested state requires no native write",
+ "mutation.toggleEssential": "MO2 entries without an activation switch are refused without guessing state",
  "mutation.backupPreserved": "converged no-op preserves earlier reversal bytes",
  "mutation.unreadableSelection": "unreadable root or nested selection cannot wipe or create a mod",
  "mutation.inventoryFailureRetained": "unknown inventory preserves the original partial failure",

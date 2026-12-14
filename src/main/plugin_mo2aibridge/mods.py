@@ -20,6 +20,26 @@ from .archives import selection_mappings
 from .reading import read_provenance
 
 
+def _modlist_states(root):
+    """Read MO2's explicit active/inactive rows in file order."""
+    with io.open(os.path.join(root, 'modlist.txt'), encoding='utf-8-sig') as stream:
+        for line in stream:
+            if line[:1] in ('+', '-'):
+                yield line.rstrip('\r\n')[1:], line[0] == '+'
+
+
+def _saved_mod_active(root, name):
+    matches = [active for mod, active in _modlist_states(root) if mod == name]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _read_mod_active(mod_list, name):
+    state = mod_list.state(name)
+    if state & mobase.ModState.EXISTS and not state & mobase.ModState.ESSENTIAL:
+        return bool(state & mobase.ModState.ACTIVE)
+    return None
+
+
 def receipt_evidence(raw):
     """Detach native receipt values into lossless JSON evidence before removal."""
     if raw is None or isinstance(raw, str):
@@ -102,10 +122,12 @@ class ModOps(Domain):
         expected = [(name, active) for name, active in setup[1]
                     if not ml.getMod(name).isForeign()]
         names = {name for name, _active in expected}
-        with io.open(os.path.join(setup[0], 'modlist.txt'), encoding='utf-8-sig') as stream:
-            saved = [(line.rstrip('\r\n')[1:], line[0] != '-') for line in stream
-                     if line[:1] in ('+', '-') and line.rstrip('\r\n')[1:] in names]
+        saved = [(name, active) for name, active in _modlist_states(setup[0]) if name in names]
         return list(reversed(saved)) == expected
+
+    def _profile_identity(self):
+        profile = self.o.profile()
+        return profile.name(), os.path.normcase(os.path.realpath(profile.absolutePath()))
 
     def toggle(self, body):
         def prepare():
@@ -117,18 +139,66 @@ class ModOps(Domain):
 
         def f():
             self.ctx.expected(body)
+            profile_name, root = self._profile_identity()
             mod, want = body.get('mod'), flag(body, 'active')
             ml = self.o.modList()
-            if ml.getMod(mod) is None:
+            target = ml.getMod(mod)
+            if target is None:
                 raise ValueError(i18n.t('err.noSuchMod', mod=mod))
-            # The previous state is taken BEFORE the edit: there is nothing else to reverse
-            # the operation with, and the bridge will not remember it - that is the caller's
-            # business.
-            was = bool(ml.state(mod) & mobase.ModState.ACTIVE)
-            ml.setActive(mod, bool(want))
-            return {'mod': mod, 'active': bool(want), 'was': was,
-                    'changed': was != bool(want),
-                    'undo': {'route': '/toggle', 'body': {'mod': mod, 'active': was}}}
+            name, state = target.name(), ml.state(mod)
+            if not state & mobase.ModState.EXISTS:
+                raise ValueError(i18n.t('err.noSuchMod', mod=mod))
+            # MO2 omits ACTIVE for entries that cannot be enabled or disabled.
+            if state & mobase.ModState.ESSENTIAL:
+                return {'applied': False, 'mod': mod, 'requestedActive': want, 'active': None,
+                        'was': None, 'changed': False, 'nativeAccepted': None, 'persisted': None,
+                        'persistedActive': None, 'profileStillCurrent': True, 'profile': profile_name,
+                        'undo': None, 'reason': 'modNotToggleable',
+                        'error': i18n.t('err.modNotToggleable', mod=mod)}
+
+            was = bool(state & mobase.ModState.ACTIVE)
+            active, accepted, native_error = was, None, None
+            profile_current = True
+            if was != want:
+                try:
+                    accepted = ml.setActive(mod, want)
+                except Exception as exc:
+                    native_error = str(exc)
+                if not isinstance(accepted, bool):
+                    accepted = None
+                profile = (profile_name, root)
+                profile_current = safe(self._profile_identity) == profile
+                active = safe(lambda: _read_mod_active(ml, mod)) if profile_current else None
+                profile_current = profile_current and safe(self._profile_identity) == profile
+                if not profile_current:
+                    active = None
+
+            changed = None if active is None else active != was
+            applied = active == want and (was == want or accepted is True)
+            persisted = safe(lambda: _saved_mod_active(root, name)) if profile_current else None
+            undo = None
+            if applied or changed:
+                undo_body = {'mod': mod, 'active': was}
+                if changed:
+                    undo_body.update(expectedProfile=profile_name, expectedInstance=self.ctx.instance_id)
+                undo = {'route': '/toggle', 'body': undo_body}
+            result = {'applied': applied, 'mod': mod, 'active': active, 'requestedActive': want,
+                      'was': was, 'changed': changed, 'nativeAccepted': accepted,
+                      'profileStillCurrent': profile_current, 'profile': profile_name,
+                      'persisted': None if persisted is None else persisted == want,
+                      'persistedActive': persisted, 'undo': undo}
+            if not applied:
+                reason = 'nativeToggleUnconfirmed'
+                if accepted is False:
+                    reason = 'nativeToggleRefused'
+                elif accepted is True and active is not None:
+                    reason = 'nativeToggleMismatch'
+                result.update(failed=True, reason=reason, partial=changed,
+                              error=i18n.t('err.modActivationUnconfirmed', mod=mod),
+                              reconciliationRequired=changed is not False or persisted != was)
+                if native_error is not None:
+                    result['nativeError'] = native_error
+            return result
         return self.change('toggle', f, prepare=prepare)
 
     def refresh(self, body=None):

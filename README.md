@@ -1,5 +1,10 @@
 # MO2 ApI Bridge
 
+The `develop` branch contains the 2.3.9 development checkpoint. It adds required-
+master checks and an optional deactivation cascade, preserves per-operation recovery
+files, and reports separate native and saved mod activation evidence. See the
+[runtime changelog](src/main/plugin_mo2aibridge/README.md) for the API details.
+
 The 2.3.8 release candidate protects launch records during native startup and
 detects Bridge mutations during installation previews and verification. It also
 adds a loaded-package build fingerprint, validates plugin changes before saving

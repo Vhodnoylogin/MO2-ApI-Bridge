@@ -1,4 +1,5 @@
 """Preserve every unrelated profile byte while changing activation markers."""
+from hashlib import sha256
 from importlib import import_module
 from pathlib import Path
 import os
@@ -23,6 +24,51 @@ class StateBytes(unittest.TestCase):
         svc.guard.refusal = lambda *_: None
         return fx, svc, fx.organizer.pluginList(), Path(fx.plugins_txt())
 
+    def test_rejected_master_skips_its_dependent_but_keeps_independent_progress(self):
+        fx, svc, plugins, path = self.host()
+        plugins.masters = lambda name: ['Alpha.esp'] if name == 'Beta.esp' else []
+        import mobase
+        set_state = plugins.setState
+        calls = []
+        def refuse_alpha(name, state):
+            calls.append(name)
+            if name != 'Alpha.esp':
+                set_state(name, state)
+        for name in ('Alpha.esp', 'Beta.esp', 'Gamma.esl'):
+            set_state(name, mobase.PluginState.INACTIVE)
+        path.write_bytes(b'Alpha.esp\r\nBeta.esp\r\nGamma.esl\r\n')
+        original = path.read_bytes()
+        with patch.object(plugins, 'setState', side_effect=refuse_alpha):
+            result = svc.plugins_state({'apply': True, 'set': {
+                'Beta.esp': True, 'Gamma.esl': True, 'Alpha.esp': True}})
+        self.assertFalse(result['applied'])
+        self.assertIn('Alpha.esp', calls)
+        self.assertNotIn('Beta.esp', calls)
+        self.assertIn('Gamma.esl', calls)
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_missing_saved_marker_never_invokes_setter(self):
+        _, svc, plugins, path = self.host()
+        path.write_bytes(b'*Alpha.esp\r\n')
+        with patch.object(plugins, 'setState', wraps=plugins.setState) as setter:
+            result = svc.plugins_state({'apply': True, 'set': {'Beta.esp': True}})
+        self.assertFalse(result['applied'])
+        setter.assert_not_called()
+
+    def test_mixed_before_states_withhold_inverse_and_keep_exact_snapshot(self):
+        _, svc, plugins, path = self.host()
+        with patch.object(plugins, 'masters', return_value=[]):
+            for initially_enabled in (False, True):
+                import mobase
+                plugins.setState('Alpha.esp', mobase.PluginState.ACTIVE if initially_enabled
+                                 else mobase.PluginState.INACTIVE)
+                marker = b'' if initially_enabled else b'*'
+                saved = marker + b'Alpha.esp\r\nBeta.esp\r\nGamma.esl\r\n'
+                path.write_bytes(saved)
+                result = svc.plugins_state({'apply': True, 'set': {'Alpha.esp': not initially_enabled}})
+                self.assertTrue(result['applied'])
+                self.assertIsNone(result['undo'])
+                self.assertEqual(Path(result['recovery']['path']).read_bytes(), saved)
     def test_refused_native_state_cannot_be_persisted_as_success(self):
         _, svc, plugins, path = self.host()
         original = path.read_bytes()
@@ -63,6 +109,73 @@ class StateBytes(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), original)
                 self.assertFalse(Path(str(path) + '.bak').exists())
 
+    def test_projected_inactive_master_refuses_before_writes_and_replays(self):
+        _, svc, plugins, path = self.host()
+        plugins._masters['Gamma.esl'] = ['aLPHa.eSp']
+        original = path.read_bytes()
+        before_files = sorted(path.parent.iterdir())
+        changes = {'Alpha.esp': False, 'Beta.esp': True}
+        preview = svc.plugins_state({'set': changes})
+        self.assertEqual(preview['reason'], 'pluginDependencyConflict')
+        self.assertEqual(preview['dependencyConflicts'], [
+            {'plugin': 'Gamma.esl', 'master': 'Alpha.esp', 'reason': 'inactiveMaster'}])
+
+        body = {'set': changes, 'apply': True, 'idempotencyKey': 'blocked-master',
+                'expectedServerBootId': svc.ctx.boot_id}
+        invoke = svc.ctx.operations.invoke
+        with patch.object(plugins, 'setState', wraps=plugins.setState) as native:
+            code, result = invoke('/plugins/state', body, svc.plugins_state)
+            with patch.object(plugins, 'masters', wraps=plugins.masters) as masters:
+                replay_code, replay = invoke('/plugins/state', body, svc.plugins_state)
+                masters.assert_not_called()
+            native.assert_not_called()
+        self.assertEqual((code, replay_code), (200, 200))
+        self.assertEqual(result, replay)
+        self.assertEqual(result['operation']['state'], 'refused')
+        self.assertFalse(result['applied'])
+        self.assertEqual(result['dependencyConflicts'], preview['dependencyConflicts'])
+        self.assertEqual(result['changes'], preview['changes'])
+        self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(sorted(path.parent.iterdir()), before_files)
+
+    def test_activating_plugin_with_missing_master_refuses_full_batch(self):
+        _, svc, plugins, path = self.host()
+        plugins._masters['Beta.esp'] = ['Missing.esm']
+        original = path.read_bytes()
+        with patch.object(plugins, 'setState', wraps=plugins.setState) as native:
+            result = svc.plugins_state({'set': {'Alpha.esp': False, 'Beta.esp': True},
+                                        'apply': True})
+            native.assert_not_called()
+        self.assertFalse(result['applied'])
+        self.assertEqual(result['reason'], 'pluginDependencyConflict')
+        self.assertEqual(result['dependencyConflicts'], [
+            {'plugin': 'Beta.esp', 'master': 'Missing.esm', 'reason': 'missingMaster'}])
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_dependency_validation_allows_repairs_and_whole_batch_transitions(self):
+        _, svc, plugins, path = self.host()
+        plugins._masters.update({'Alpha.esp': ['Missing.esm'], 'Gamma.esl': ['BeTa.esp']})
+        original = path.read_bytes()
+        for states in ({'Beta.esp': True},
+                       {'Beta.esp': False, 'Gamma.esl': False},
+                       {'Gamma.esl': True, 'Beta.esp': True}):
+            with self.subTest(states=states):
+                result = svc.plugins_state({'set': states, 'apply': True})
+                self.assertTrue(result['applied'], result)
+                self.assertTrue(result['persisted'], result)
+        self.assertEqual(path.read_bytes(), original.replace(b'\r\nBeta.esp', b'\r\n*Beta.esp'))
+
+    def test_unavailable_native_dependency_evidence_refuses_before_writes(self):
+        _, svc, plugins, path = self.host()
+        original = path.read_bytes()
+        with (patch.object(plugins, 'masters', side_effect=RuntimeError('native getter failed')),
+              patch.object(plugins, 'setState', wraps=plugins.setState) as native):
+            result = svc.plugins_state({'set': {'Alpha.esp': False}, 'apply': True})
+            native.assert_not_called()
+        self.assertFalse(result['applied'])
+        self.assertEqual(result['reason'], 'pluginDependenciesUnconfirmed')
+        self.assertIsNone(result['dependencyConflicts'])
+        self.assertEqual(path.read_bytes(), original)
     def test_setter_exception_keeps_observed_changes_and_keyed_failure(self):
         for failing_setter_changed_state in (False, True):
             with self.subTest(failing_setter_changed_state=failing_setter_changed_state):
@@ -155,7 +268,9 @@ class StateBytes(unittest.TestCase):
                 else:
                     self.assertTrue(result['partial'])
                     self.assertTrue(result['memoryApplied'])
-                    self.assertEqual(result['undo']['body']['set'], {'Beta.esp': False})
+                    self.assertIsNone(result['undo'])
+                    self.assertEqual(result['undoUnavailable'], 'nativeStateUnconfirmed')
+                    self.assertEqual(Path(result['recovery']['path']).read_bytes(), original)
                 self.assertEqual(path.read_bytes(), original)
                 self.assertFalse(Path(str(path) + '.bak').exists())
 
@@ -244,6 +359,228 @@ class StateBytes(unittest.TestCase):
             self.assertTrue(retry['unchanged'])
             self.assertEqual(Path(result['backup']).read_bytes(), original)
 
+    def test_successive_writes_keep_recovery_and_allow_guarded_reverse_order(self):
+        fx, svc, plugins, path = self.host()
+        original = path.read_bytes()
+        first = svc.plugins_state({'set': {'Alpha.esp': False}, 'apply': True})
+        off = path.read_bytes()
+        second = svc.plugins_state({'set': {'Beta.esp': True}, 'apply': True})
+        self.assertTrue(first['persisted'] and second['persisted'])
+        second_output = path.read_bytes()
+
+        for result, saved in ((first, original), (second, off)):
+            receipt = result['file']['recovery']
+            self.assertEqual(Path(receipt['path']).read_bytes(), saved)
+            self.assertEqual(receipt['sha256'], sha256(saved).hexdigest())
+        self.assertNotEqual(first['file']['recovery']['path'], second['file']['recovery']['path'])
+        self.assertEqual(path.with_suffix('.txt.bak').read_bytes(), off)
+        reverse = first['undo']['body']
+        with (patch.object(plugins, 'setState', wraps=plugins.setState) as native,
+              patch.object(fx.organizer, '_profile', 'Second')):
+            with self.assertRaises(ValueError):
+                svc.plugins_state(reverse)
+            native.assert_not_called()
+        with patch.object(plugins, 'setState', wraps=plugins.setState) as native:
+            refused = svc.plugins_state(reverse)
+            self.assertFalse(refused['applied'])
+            self.assertEqual(refused['reason'], 'stalePluginFile')
+            self.assertEqual(path.read_bytes(), second_output)
+            native.assert_not_called()
+
+        self.assertTrue(svc.plugins_state(second['undo']['body'])['persisted'])
+        self.assertEqual(path.read_bytes(), off)
+        self.assertTrue(svc.plugins_state(reverse)['persisted'])
+        self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(Path(first['file']['recovery']['path']).read_bytes(), original)
+
+    def test_undo_rejects_new_live_state_even_when_file_fingerprint_matches(self):
+        _, svc, plugins, path = self.host()
+        first = svc.plugins_state({'set': {'Alpha.esp': False}, 'apply': True})
+        on_disk = path.read_bytes()
+        plugins.setState('Alpha.esp', fake_mo2.PluginState.ACTIVE)
+        with patch.object(plugins, 'setState', wraps=plugins.setState) as native:
+            refused = svc.plugins_state(first['undo']['body'])
+            native.assert_not_called()
+        self.assertFalse(refused['applied'])
+        self.assertEqual(refused['reason'], 'stalePluginStates')
+        self.assertEqual(refused['stateMismatches'], ['Alpha.esp'])
+        self.assertEqual(path.read_bytes(), on_disk)
+
+    def test_guarded_write_detects_disk_edit_after_the_first_snapshot(self):
+        _, svc, plugins, path = self.host()
+        original = path.read_bytes()
+        concurrent = original + b'# external edit\r\n'
+        setter = plugins.setState
+
+        def external_edit(name, state):
+            setter(name, state)
+            path.write_bytes(concurrent)
+
+        with patch.object(plugins, 'setState', side_effect=external_edit):
+            result = svc.plugins_state({'set': {'Alpha.esp': False}, 'apply': True,
+                                        'expectedPluginsSha256': sha256(original).hexdigest()})
+        self.assertFalse(result['applied'])
+        self.assertTrue(result['partial'])
+        self.assertEqual(result['reason'], 'stalePluginFile')
+        self.assertEqual(path.read_bytes(), concurrent)
+        self.assertIsNone(result['undo'])
+        self.assertEqual(result['undoUnavailable'], 'exactPreimageUnconfirmed')
+        self.assertEqual(Path(result['recovery']['path']).read_bytes(), original)
+        self.assertFalse(path.with_suffix('.txt.bak').exists())
+
+    def test_disk_reconciliation_cannot_break_an_edge_already_broken_in_memory(self):
+        _, svc, plugins, path = self.host()
+        original = path.read_bytes()
+        plugins._masters = {'Gamma.esl': ['Alpha.esp']}
+        plugins.setState('Alpha.esp', fake_mo2.PluginState.INACTIVE)
+        with patch.object(plugins, 'setState', wraps=plugins.setState) as native:
+            result = svc.plugins_state({'set': {'Alpha.esp': False}, 'apply': True})
+            native.assert_not_called()
+        self.assertFalse(result['applied'])
+        self.assertEqual(result['changes'], [])
+        self.assertEqual(result['dependencySource'], 'disk')
+        self.assertEqual(result['dependencyConflicts'], [
+            {'plugin': 'Gamma.esl', 'master': 'Alpha.esp', 'reason': 'inactiveMaster'}])
+        self.assertEqual(path.read_bytes(), original)
+        self.assertFalse(path.with_suffix('.txt.bak').exists())
+
+    def test_cascade_preview_keyed_apply_and_undo_include_transitive_dependents(self):
+        fx, svc, plugins, path = self.host()
+        Path(fx.mod_path('Alpha Mod'), 'Peer.esp').touch()
+        original = path.read_bytes().replace(b'\r\nBeta.esp', b'\r\n*Beta.esp') + b'*Peer.esp\r\n'
+        path.write_bytes(original)
+        plugins._load_file()
+        plugins._masters = {'Beta.esp': ['aLPHa.eSp'], 'Gamma.esl': ['Beta.esp']}
+        body = {'set': {'Alpha.esp': False}, 'cascade': True}
+        order = ['Gamma.esl', 'Beta.esp', 'Alpha.esp']
+        apply_body = dict(body, apply=True, idempotencyKey='cascade-off',
+                          expectedServerBootId=svc.ctx.boot_id)
+
+        with patch.object(plugins, 'setState', wraps=plugins.setState) as native:
+            preview = svc.plugins_state(body)
+            self.assertFalse(preview['applied'])
+            self.assertCountEqual(preview['cascadeDisabled'], ['Beta.esp', 'Gamma.esl'])
+            self.assertEqual([change['plugin'] for change in preview['changes']], order)
+            self.assertCountEqual(preview['diskChanges'], preview['changes'])
+            self.assertEqual(path.read_bytes(), original)
+            native.assert_not_called()
+
+            invoke = svc.ctx.operations.invoke
+            code, result = invoke('/plugins/state', apply_body, svc.plugins_state)
+            retry_code, replay = invoke('/plugins/state', apply_body, svc.plugins_state)
+            self.assertEqual((code, retry_code), (200, 200))
+            self.assertEqual(replay, result)
+            self.assertTrue(result['applied'])
+            self.assertTrue(result['persisted'])
+            self.assertEqual(result['changes'], preview['changes'])
+            self.assertEqual(result['diskChanges'], preview['diskChanges'])
+            self.assertEqual([call.args[0] for call in native.call_args_list], order)
+
+        expected = original
+        for name in order:
+            self.assertEqual(plugins.state(name), fake_mo2.PluginState.INACTIVE)
+            expected = expected.replace(b'*' + name.encode(), name.encode())
+        self.assertEqual(plugins.state('Peer.esp'), fake_mo2.PluginState.ACTIVE)
+        self.assertEqual(path.read_bytes(), expected)
+        self.assertEqual(Path(result['file']['recovery']['path']).read_bytes(), original)
+        undo = result['undo']['body']
+        self.assertEqual(undo['expectedStates'], dict.fromkeys(order, False))
+        self.assertEqual(undo['set'], dict.fromkeys(order, True))
+        self.assertTrue(svc.plugins_state(undo)['persisted'])
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_cascade_can_reconcile_only_disk_when_live_chain_was_already_disabled(self):
+        _, svc, plugins, path = self.host()
+        original = path.read_bytes()
+        plugins._masters = {'Gamma.esl': ['Alpha.esp']}
+        for name in ('Alpha.esp', 'Gamma.esl'):
+            plugins.setState(name, fake_mo2.PluginState.INACTIVE)
+        body = {'set': {'Alpha.esp': False}, 'cascade': True}
+        with patch.object(plugins, 'setState', wraps=plugins.setState) as native:
+            preview = svc.plugins_state(body)
+            self.assertEqual(path.read_bytes(), original)
+            self.assertEqual(preview['changes'], [])
+            self.assertEqual(preview['cascadeDisabled'], ['Gamma.esl'])
+            self.assertCountEqual(preview['diskChanges'], [
+                {'plugin': name, 'from': True, 'to': False} for name in ('Alpha.esp', 'Gamma.esl')])
+            result = svc.plugins_state(dict(body, apply=True))
+            native.assert_not_called()
+        self.assertTrue(result['persisted'])
+        self.assertEqual(result['diskChanges'], preview['diskChanges'])
+        self.assertEqual(path.read_bytes(), original.replace(b'*Alpha.esp', b'Alpha.esp')
+                         .replace(b'*Gamma.esl', b'Gamma.esl'))
+        self.assertEqual(Path(result['file']['recovery']['path']).read_bytes(), original)
+
+    def test_cascade_does_not_join_edges_that_were_never_satisfied_in_one_view(self):
+        _, svc, plugins, path = self.host()
+        original = (path.read_bytes().replace(b'\r\nBeta.esp', b'\r\n*Beta.esp')
+                    .replace(b'\r\n*Gamma.esl', b'\r\nGamma.esl'))
+        path.write_bytes(original)
+        plugins._load_file()
+        plugins._masters = {'Beta.esp': ['Alpha.esp'], 'Gamma.esl': ['Beta.esp']}
+        plugins.setState('Beta.esp', fake_mo2.PluginState.INACTIVE)
+        plugins.setState('Gamma.esl', fake_mo2.PluginState.ACTIVE)
+
+        result = svc.plugins_state({'set': {'Alpha.esp': False}, 'cascade': True, 'apply': True})
+        self.assertTrue(result['persisted'])
+        self.assertEqual(result['cascadeDisabled'], ['Beta.esp'])
+        self.assertEqual(plugins.state('Gamma.esl'), fake_mo2.PluginState.ACTIVE)
+        self.assertEqual(path.read_bytes(), original.replace(b'*Alpha.esp', b'Alpha.esp')
+                         .replace(b'*Beta.esp', b'Beta.esp'))
+
+    def test_cascade_rejects_explicitly_kept_dependent_before_mutation(self):
+        _, svc, plugins, path = self.host()
+        original = path.read_bytes()
+        plugins._masters = {'Gamma.esl': ['Alpha.esp']}
+        body = {'set': {'Alpha.esp': False, 'Gamma.esl': True}, 'cascade': True}
+        with patch.object(plugins, 'setState', wraps=plugins.setState) as native:
+            for apply in (False, True):
+                with self.subTest(apply=apply):
+                    result = svc.plugins_state(dict(body, apply=apply))
+                    self.assertFalse(result['applied'])
+                    self.assertEqual(result['reason'], 'pluginDependencyConflict')
+            native.assert_not_called()
+        self.assertEqual(path.read_bytes(), original)
+        self.assertFalse(path.with_suffix('.txt.bak').exists())
+
+    def test_cascade_refuses_a_native_cycle_before_mutation(self):
+        _, svc, plugins, path = self.host()
+        original = path.read_bytes()
+        plugins._masters = {'Alpha.esp': ['Gamma.esl'], 'Gamma.esl': ['Alpha.esp']}
+        with patch.object(plugins, 'setState', wraps=plugins.setState) as native:
+            result = svc.plugins_state({'set': {'Alpha.esp': False}, 'cascade': True,
+                                        'apply': True})
+            native.assert_not_called()
+        self.assertFalse(result['applied'])
+        self.assertEqual(result['reason'], 'pluginCascadeCycle')
+        self.assertEqual(path.read_bytes(), original)
+        self.assertFalse(path.with_suffix('.txt.bak').exists())
+
+    def test_cascade_stops_before_master_when_a_dependent_silently_refuses(self):
+        _, svc, plugins, path = self.host()
+        original = path.read_bytes().replace(b'\r\nBeta.esp', b'\r\n*Beta.esp')
+        path.write_bytes(original)
+        plugins._load_file()
+        plugins._masters = {'Beta.esp': ['Alpha.esp'], 'Gamma.esl': ['Beta.esp']}
+        setter = plugins.setState
+
+        def refuse_middle(name, state):
+            if name != 'Beta.esp':
+                setter(name, state)
+
+        with patch.object(plugins, 'setState', side_effect=refuse_middle) as native:
+            result = svc.plugins_state({'set': {'Alpha.esp': False}, 'cascade': True,
+                                        'apply': True})
+        self.assertEqual([call.args[0] for call in native.call_args_list], ['Gamma.esl', 'Beta.esp'])
+        self.assertFalse(result['applied'])
+        self.assertFalse(result['persisted'])
+        self.assertTrue(result['partial'])
+        self.assertEqual(plugins.state('Alpha.esp'), fake_mo2.PluginState.ACTIVE)
+        self.assertEqual(plugins.state('Beta.esp'), fake_mo2.PluginState.ACTIVE)
+        self.assertEqual(plugins.state('Gamma.esl'), fake_mo2.PluginState.INACTIVE)
+        self.assertEqual(result['undo']['body']['set'], {'Gamma.esl': True})
+        self.assertEqual(path.read_bytes(), original)
+        self.assertFalse(path.with_suffix('.txt.bak').exists())
 
 if __name__ == '__main__':
     unittest.main()

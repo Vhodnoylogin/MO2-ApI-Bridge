@@ -26,6 +26,7 @@ import io
 import os
 import shutil
 import sys
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fake_mo2  # noqa: E402
@@ -277,6 +278,37 @@ r.case(T('contract.pluginsMastersList'), all(isinstance(p['masters'], list) for 
 r.case(T('contract.pluginsOfDisabledModHidden'),
        'Delta.esp' in [p['plugin'] for p in res['plugins']], False)
 
+plugin_list = fx.organizer.pluginList()
+game_plugins = fx.organizer.gameFeatures().gameFeature(fake_mo2.GamePlugins)
+with patch.object(plugin_list, 'isMasterFlagged', side_effect=lambda name: name == 'Alpha.esp'), \
+        patch.object(plugin_list, 'isLightFlagged', side_effect=lambda name: name == 'Beta.esp'), \
+        patch.object(game_plugins, 'lightPluginsAreSupported', create=True, return_value=True):
+    # ESM-flagged ESP, ESL-flagged ESP, and unflagged ESL in fixture priority order.
+    rows = priority_rows(get['/plugins']({}))
+    expected = {'extension': ['.esp', '.esp', '.esl'], 'master': [True, False, False],
+                'esl': [False, True, True], 'mo2MasterFlagged': [True, False, False],
+                'mo2LightFlagged': [False, True, False],
+                'mo2OrderGroup': ['master', 'regular', 'master'],
+                'mo2LightEligible': [False, True, True]}
+    for field, values in expected.items():
+        r.case(T('contract.pluginsClassification', field=field),
+               [row[field] for row in rows], values)
+
+with patch.object(plugin_list, 'isMasterFlagged', side_effect=RuntimeError), \
+        patch.object(plugin_list, 'isLightFlagged', return_value=None):
+    rows = priority_rows(get['/plugins']({}))
+    expected = {'mo2MasterFlagged': [None, None, None], 'mo2LightFlagged': [None, None, None],
+                'mo2OrderGroup': [None, None, 'master'], 'mo2LightEligible': [None, None, None]}
+    for field, values in expected.items():
+        r.case(T('contract.pluginsClassificationUnavailable', field=field),
+               [row[field] for row in rows], values)
+
+with patch.object(plugin_list, 'isLightFlagged', return_value=False), \
+        patch.object(game_plugins, 'lightPluginsAreSupported', create=True, return_value=False):
+    row = priority_rows(get['/plugins']({}))[-1]
+    r.case(T('contract.pluginsClassificationLightUnsupported'),
+           (row['esl'], row['mo2OrderGroup'], row['mo2LightEligible']), (True, 'master', False))
+
 r.head(T('contract.hVfsGroup'))
 res = get['/vfs']({'path': ['meshes'], 'filter': ['*.nif']})
 r.case(T('contract.vfsKeys'), has(res, ['files', 'filter', 'path']), ['files', 'filter', 'path'])
@@ -337,7 +369,8 @@ r.case(T('contract.toggleWasOn'), res['was'], True)
 r.case(T('contract.toggleNowOff'), res['active'], False)
 r.case(T('contract.toggleChanged'), res['changed'], True)
 r.case(T('contract.toggleUndoReady'), res['undo'],
-       {'route': '/toggle', 'body': {'mod': 'Alpha Mod', 'active': True}})
+       {'route': '/toggle', 'body': {'mod': 'Alpha Mod', 'active': True,
+                                    'expectedProfile': 'Claude', 'expectedInstance': svc.ctx.instance_id}})
 r.case(T('contract.toggleMo2SeesOff'),
        [m['active'] for m in get['/mods']({})['mods'] if m['mod'] == 'Alpha Mod'], [False])
 r.case(T('contract.togglePluginGone'),

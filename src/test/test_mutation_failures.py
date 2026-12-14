@@ -29,6 +29,83 @@ def make():
 
 fx, svc = make()
 try:
+    ml = fx.organizer.modList()
+    name = 'Alpha Mod'
+    body = {'mod': name, 'active': False}
+    before = fx.read_bytes('profiles', 'Claude', 'modlist.txt')
+    for accepted, reason in ((False, 'nativeToggleRefused'), (True, 'nativeToggleMismatch')):
+        with patch.object(ml, 'setActive', return_value=accepted):
+            code, result = svc.ctx.operations.invoke('/toggle', body, svc.toggle)
+        check('toggleNoNativeChange',
+              (code, result['applied'], result['reason'], result['nativeAccepted'],
+               result['active'], result['requestedActive'], result['changed'], result['partial'],
+               result['undo'], result['persisted'], result['reconciliationRequired'],
+               fx.read_bytes('profiles', 'Claude', 'modlist.txt') == before),
+              (500, False, reason, accepted, True, False, False, False, None, False, False, True))
+
+    original_set = ml.setActive
+    for throw in (False, True):
+        def changed_then_failed(target, active):
+            original_set(target, active)
+            if throw:
+                raise RuntimeError('fixture setter raised after applying')
+            return False
+
+        with patch.object(ml, 'setActive', side_effect=changed_then_failed):
+            result = svc.toggle(body)
+        undo = result['undo']['body']
+        check('toggleFailedAfterChange',
+              (result['applied'], result['active'], result['changed'], result['partial'],
+               result['nativeAccepted'], result['persisted'], result['persistedActive'],
+               result['reconciliationRequired'], result['undo']['route'], undo),
+              (False, False, True, True, None if throw else False, True, False, True, '/toggle',
+               {'mod': name, 'active': True, 'expectedProfile': 'Claude',
+                'expectedInstance': svc.ctx.instance_id}))
+        check('toggleUndoObserved', (svc.toggle(undo)['applied'],
+              fx.read_bytes('profiles', 'Claude', 'modlist.txt') == before), (True, True))
+
+    with patch.object(ml, 'setActive', return_value=True):
+        known_active = ml.state(name)
+        with patch.object(ml, 'state', side_effect=[known_active, RuntimeError('read failed')]):
+            result = svc.toggle(body)
+    check('toggleReadbackUnknown',
+          (result['applied'], result['reason'], result['profileStillCurrent'], result['active'],
+           result['changed'], result['partial'], result['undo'], result['reconciliationRequired']),
+          (False, 'nativeToggleUnconfirmed', True, None, None, None, None, True))
+
+    def switched_profile(_target, _active):
+        fx.organizer._profile = 'Second'
+        return True
+
+    with patch.object(ml, 'setActive', side_effect=switched_profile):
+        result = svc.toggle(body)
+    check('toggleSwitchedProfile',
+          (result['applied'], result['profile'], result['profileStillCurrent'], result['active'],
+           result['changed'], result['undo'], result['persisted']),
+          (False, 'Claude', False, None, None, None, None))
+    fx.organizer._profile = 'Claude'
+
+    with patch.object(fx.organizer, '_save_modlist'):
+        result = svc.toggle(body)
+    check('togglePendingDiskWrite',
+          (result['applied'], result['active'], result['persisted'], result['persistedActive'],
+           fx.read_bytes('profiles', 'Claude', 'modlist.txt') == before),
+          (True, False, False, True, True))
+    with patch.object(ml, 'setActive') as setter:
+        result = svc.toggle(body)
+        check('toggleNoOp', (result['applied'], result['changed'], setter.call_count), (True, False, 0))
+    ml._essential.add(name)
+    with patch.object(ml, 'setActive') as setter:
+        result = svc.toggle(body)
+        check('toggleEssential', (result['applied'], result['reason'], result['active'],
+                                  result['changed'], setter.call_count),
+              (False, 'modNotToggleable', None, False, 0))
+finally:
+    fx.cleanup()
+
+
+fx, svc = make()
+try:
     original = fx.read_bytes('profiles', 'Claude', 'plugins.txt')
     body = {'set': {'Beta.esp': True}, 'apply': True,
             'expectedServerBootId': svc.ctx.boot_id, 'idempotencyKey': 'locked'}
