@@ -97,6 +97,11 @@
     },
     {
       "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-chat-work-results",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
       "source_id": "mo2-api-bridge-develop-archives-archiveextractor",
       "target_id": "mo2-api-bridge"
     },
@@ -832,6 +837,21 @@
     },
     {
       "relation": "observed-on",
+      "source_id": "chat-result-f8a298bfd9ce4066a99591d5af009a24964c77fbcf01ad3dee0ff45ffac7a50a",
+      "target_id": "mo2-api-bridge-chat-work-results"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-239-develop-receipt-20261214",
+      "target_id": "mo2-api-bridge-plugin-activation-evidence"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-239-develop-receipt-20261214",
+      "target_id": "mo2-api-bridge-plugin-dependency-recovery"
+    },
+    {
+      "relation": "observed-on",
       "source_id": "mo2-api-bridge-active-profile-vfs-v239-offline",
       "target_id": "mo2-api-bridge-active-profile-vfs"
     },
@@ -1049,6 +1069,26 @@
       "relation": "provides",
       "source_id": "mo2-api-bridge-window-observation",
       "target_id": "mo2-api-bridge-window-observation-v239-develop"
+    },
+    {
+      "relation": "reports",
+      "source_id": "mo2-api-bridge-239-develop-receipt-20261214",
+      "target_id": "mo2-api-bridge-v239-exact-formal-verification"
+    },
+    {
+      "relation": "reports",
+      "source_id": "mo2-api-bridge-239-develop-receipt-20261214",
+      "target_id": "mo2-api-bridge-v239-isolated-acceptance"
+    },
+    {
+      "relation": "supersedes",
+      "source_id": "mo2-api-bridge-session-launch-v238",
+      "target_id": "mo2-api-bridge-session-launch-v237"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-reported-checkpoint-20261214",
+      "target_id": "mo2-api-bridge-plugin-dependency-recovery"
     }
   ],
   "nodes": [
@@ -1125,6 +1165,26 @@
       }
     },
     {
+      "id": "chat-result-f8a298bfd9ce4066a99591d5af009a24964c77fbcf01ad3dee0ff45ffac7a50a",
+      "kind": "observation",
+      "payload": {
+        "artifact": "f8a298bfd9ce4066a99591d5af009a24964c77fbcf01ad3dee0ff45ffac7a50a",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "chat-graph-result/1/chat-result-f8a298bfd9ce4066a99591d5af009a24964c77fbcf01ad3dee0ff45ffac7a50a",
+        "title": "2.3.9 development checkpoint: required-master checks, guarded cascade, exact recovery and inverse admission, separate MO2 and modlist activation readback, and plugin type metadata. Offline verification passed; isolated MO2 acceptance and formal completion are open."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-239-develop-receipt-20261214",
+      "kind": "observation",
+      "payload": {
+        "artifact": "1f860a6740faf8745c6c422c78069064c7c4023b02380d2779a2ecee07bf5c77",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "ai-project-meta@26122889d89131c0c8c548fa679e92a73be21632:projects/skyrim-modding/knowledge/product-evidence/bridge-239-develop-20261214.json",
+        "title": "Bridge 2.3.9 development checkpoint. 35 offline suites passed, four live skips, two pure oracle functions executed separately. Isolated MO2 acceptance and exact formal verification remain open."
+      }
+    },
+    {
       "id": "mo2-api-bridge-active-profile-vfs",
       "kind": "feature",
       "payload": {
@@ -1198,6 +1258,14 @@
         "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
         "locator": "journal:knowledge/product-evidence/bridge-239-develop-20261214.json",
         "title": "The caller selects archive mappings and FOMOD options. Native metadata and payload evidence are independently sampled. The current checkpoint did not exercise native RAR installation. Offline checks: test_native_adapter.py, test_install_accounting.py, test_installation_audit.py, test_rar_archives.py, test_archive_resources.py."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-chat-work-results",
+      "kind": "feature",
+      "payload": {
+        "state": "declared",
+        "title": "Recorded chat work results"
       }
     },
     {
@@ -2151,6 +2219,16 @@
         "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
         "locator": "journal:knowledge/product-evidence/bridge-239-develop-20261214.json",
         "title": "Unknown visible modal text and buttons can be inspected. Launch-scoped window actions verify identity before sending the request. Offline checks: test_modalui.py, test_launch_observation.py, test_patch234.py."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-reported-checkpoint-20261214",
+      "kind": "observation",
+      "payload": {
+        "title": "Chat reports 35 offline suites and two separate model tests passed. Isolated MO2 acceptance remains open.",
+        "artifact": "31290a95da3b71b35d02aa310250234eb2b0db18217d18b6fdc8a4e3b3f51669",
+        "locator": "owner-relayed-chat-summary/2026-12-14/sha256-of-summary",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77"
       }
     }
   ],
