@@ -1,0 +1,2159 @@
+{
+  "edges": [
+    {
+      "relation": "affects",
+      "source_id": "mo2-api-bridge-v239-exact-formal-verification",
+      "target_id": "mo2-api-bridge-plugin-activation-evidence"
+    },
+    {
+      "relation": "affects",
+      "source_id": "mo2-api-bridge-v239-exact-formal-verification",
+      "target_id": "mo2-api-bridge-plugin-dependency-recovery"
+    },
+    {
+      "relation": "affects",
+      "source_id": "mo2-api-bridge-v239-isolated-acceptance",
+      "target_id": "mo2-api-bridge-mod-activation"
+    },
+    {
+      "relation": "affects",
+      "source_id": "mo2-api-bridge-v239-isolated-acceptance",
+      "target_id": "mo2-api-bridge-plugin-classification"
+    },
+    {
+      "relation": "affects",
+      "source_id": "mo2-api-bridge-v239-isolated-acceptance",
+      "target_id": "mo2-api-bridge-plugin-dependency-recovery"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "bridge-activation-readback-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "bridge-activation-readback-operation",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "bridge-activation-readback-readback",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "bridge-incomplete-process-scan-v238-contract-entrypoint",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "bridge-launch-unconfirmed-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "bridge-launch-unconfirmed-launcher",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "bridge-launch-unconfirmed-operation-status",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "bridge-launch-unconfirmed-operations",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-active-profile-vfs",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-active-profile-vfs-develop-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-active-profile-vfs-v239-develop",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-archive-install-audit",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-archive-install-audit-develop-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-archive-install-audit-v239-develop",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-archives-archiveextractor",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-busy-busyguard-refusal",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-install-installer-install",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-installationaudit-installaudit-preview",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-installationaudit-installaudit-verify",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-launch-launcher--run",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-launch-launcher-procs-list",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-launch-launcher-window",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-launch-launcher-windows",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-loadorder-loadorder--apply-order",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-loadorder-loadorder--apply-plugin-states",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-loadorder-loadorder--plan-plugin-cascade",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-loadorder-loadorder--save-plugin-preimage",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-loadorder-loadorder-plugins-order",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-loadorder-loadorder-plugins-state",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-loadorder-loadorder-write-plugins-txt",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-loadorder-plugin-state-inverse-allowed",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-loadorder-plugin-state-step-allowed",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-mods-modops-mods-priority",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-mods-modops-mods-remove",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-mods-modops-mods-rename",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-mods-modops-refresh",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-mods-modops-toggle",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-mods-saved-mod-active",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-operations-operations-invoke",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-profiles-profileops-capabilities",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-profiles-profileops-clone",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-profiles-profileops-local-flags",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-profiles-profileops-rename",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-profiles-profileops-select",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-reading-plugin-type",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-reading-reader-analyze",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-reading-reader-dirs",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-reading-reader-mod",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-reading-reader-mods",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-reading-reader-origins",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-reading-reader-ping",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-reading-reader-plugins",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-reading-reader-resolve",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-reading-reader-vfs",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-reading-reader-vfs-verify",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-reading-reader-vfsexport",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-routes-build",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-runtime-make-handler",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-runtime-serve",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-services-services-operation-status",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-services-services-profiles",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-services-services-session",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-services-services-windows-modals",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-updates-updates--admit",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-develop-updates-updates-updates",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-mod-activation",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-mod-activation-develop-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-mod-activation-v239-develop",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-mod-inventory",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-mod-inventory-develop-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-mod-inventory-v239-develop",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-mod-management",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-mod-management-develop-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-mod-management-v239-develop",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-nexus-update-readback",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-nexus-update-readback-develop-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-nexus-update-readback-v239-develop",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-operation-replay",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-operation-replay-develop-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-operation-replay-v239-develop",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-plugin-activation-evidence",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-plugin-activation-evidence-develop-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-plugin-activation-evidence-v239-develop",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-plugin-classification",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-plugin-classification-develop-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-plugin-classification-v239-develop",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-develop-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-v239-develop",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-plugin-order",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-plugin-order-develop-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-plugin-order-v239-develop",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-profile-controls",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-profile-controls-develop-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-profile-controls-v239-develop",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-session-and-guarded-launch",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-session-and-guarded-launch-develop-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-session-and-guarded-launch-v239-develop",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-session-launch-v237",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-session-launch-v238",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-window-observation",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-window-observation-develop-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-window-observation-v239-develop",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "bridge-activation-readback-interface",
+      "target_id": "bridge-activation-readback-operation"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "bridge-activation-readback-interface",
+      "target_id": "bridge-activation-readback-readback"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "bridge-launch-unconfirmed-interface",
+      "target_id": "bridge-launch-unconfirmed-launcher"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "bridge-launch-unconfirmed-interface",
+      "target_id": "bridge-launch-unconfirmed-operation-status"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "bridge-launch-unconfirmed-interface",
+      "target_id": "bridge-launch-unconfirmed-operations"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-active-profile-vfs-develop-interface",
+      "target_id": "mo2-api-bridge-develop-reading-reader-dirs"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-active-profile-vfs-develop-interface",
+      "target_id": "mo2-api-bridge-develop-reading-reader-origins"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-active-profile-vfs-develop-interface",
+      "target_id": "mo2-api-bridge-develop-reading-reader-resolve"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-active-profile-vfs-develop-interface",
+      "target_id": "mo2-api-bridge-develop-reading-reader-vfs"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-active-profile-vfs-develop-interface",
+      "target_id": "mo2-api-bridge-develop-reading-reader-vfs-verify"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-active-profile-vfs-develop-interface",
+      "target_id": "mo2-api-bridge-develop-reading-reader-vfsexport"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-archive-install-audit-develop-interface",
+      "target_id": "mo2-api-bridge-develop-archives-archiveextractor"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-archive-install-audit-develop-interface",
+      "target_id": "mo2-api-bridge-develop-install-installer-install"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-archive-install-audit-develop-interface",
+      "target_id": "mo2-api-bridge-develop-installationaudit-installaudit-preview"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-archive-install-audit-develop-interface",
+      "target_id": "mo2-api-bridge-develop-installationaudit-installaudit-verify"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-mod-activation-develop-interface",
+      "target_id": "mo2-api-bridge-develop-mods-modops-toggle"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-mod-activation-develop-interface",
+      "target_id": "mo2-api-bridge-develop-mods-saved-mod-active"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-mod-inventory-develop-interface",
+      "target_id": "mo2-api-bridge-develop-reading-reader-analyze"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-mod-inventory-develop-interface",
+      "target_id": "mo2-api-bridge-develop-reading-reader-mod"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-mod-inventory-develop-interface",
+      "target_id": "mo2-api-bridge-develop-reading-reader-mods"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-mod-management-develop-interface",
+      "target_id": "mo2-api-bridge-develop-mods-modops-mods-priority"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-mod-management-develop-interface",
+      "target_id": "mo2-api-bridge-develop-mods-modops-mods-remove"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-mod-management-develop-interface",
+      "target_id": "mo2-api-bridge-develop-mods-modops-mods-rename"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-mod-management-develop-interface",
+      "target_id": "mo2-api-bridge-develop-mods-modops-refresh"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-nexus-update-readback-develop-interface",
+      "target_id": "mo2-api-bridge-develop-updates-updates--admit"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-nexus-update-readback-develop-interface",
+      "target_id": "mo2-api-bridge-develop-updates-updates-updates"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-operation-replay-develop-interface",
+      "target_id": "mo2-api-bridge-develop-operations-operations-invoke"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-operation-replay-develop-interface",
+      "target_id": "mo2-api-bridge-develop-routes-build"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-operation-replay-develop-interface",
+      "target_id": "mo2-api-bridge-develop-runtime-make-handler"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-operation-replay-develop-interface",
+      "target_id": "mo2-api-bridge-develop-runtime-serve"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-operation-replay-develop-interface",
+      "target_id": "mo2-api-bridge-develop-services-services-operation-status"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-activation-evidence-develop-interface",
+      "target_id": "mo2-api-bridge-develop-loadorder-loadorder--apply-plugin-states"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-activation-evidence-develop-interface",
+      "target_id": "mo2-api-bridge-develop-loadorder-loadorder-plugins-state"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-activation-evidence-develop-interface",
+      "target_id": "mo2-api-bridge-develop-loadorder-loadorder-write-plugins-txt"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-activation-evidence-develop-interface",
+      "target_id": "mo2-api-bridge-develop-operations-operations-invoke"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-classification-develop-interface",
+      "target_id": "mo2-api-bridge-develop-reading-plugin-type"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-classification-develop-interface",
+      "target_id": "mo2-api-bridge-develop-reading-reader-plugins"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-develop-interface",
+      "target_id": "mo2-api-bridge-develop-loadorder-loadorder--plan-plugin-cascade"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-develop-interface",
+      "target_id": "mo2-api-bridge-develop-loadorder-loadorder--save-plugin-preimage"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-develop-interface",
+      "target_id": "mo2-api-bridge-develop-loadorder-loadorder-plugins-state"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-develop-interface",
+      "target_id": "mo2-api-bridge-develop-loadorder-plugin-state-inverse-allowed"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-develop-interface",
+      "target_id": "mo2-api-bridge-develop-loadorder-plugin-state-step-allowed"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-order-develop-interface",
+      "target_id": "mo2-api-bridge-develop-loadorder-loadorder--apply-order"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-order-develop-interface",
+      "target_id": "mo2-api-bridge-develop-loadorder-loadorder-plugins-order"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-profile-controls-develop-interface",
+      "target_id": "mo2-api-bridge-develop-profiles-profileops-capabilities"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-profile-controls-develop-interface",
+      "target_id": "mo2-api-bridge-develop-profiles-profileops-clone"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-profile-controls-develop-interface",
+      "target_id": "mo2-api-bridge-develop-profiles-profileops-local-flags"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-profile-controls-develop-interface",
+      "target_id": "mo2-api-bridge-develop-profiles-profileops-rename"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-profile-controls-develop-interface",
+      "target_id": "mo2-api-bridge-develop-profiles-profileops-select"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-profile-controls-develop-interface",
+      "target_id": "mo2-api-bridge-develop-services-services-profiles"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-session-and-guarded-launch-develop-interface",
+      "target_id": "mo2-api-bridge-develop-busy-busyguard-refusal"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-session-and-guarded-launch-develop-interface",
+      "target_id": "mo2-api-bridge-develop-launch-launcher--run"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-session-and-guarded-launch-develop-interface",
+      "target_id": "mo2-api-bridge-develop-launch-launcher-procs-list"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-session-and-guarded-launch-develop-interface",
+      "target_id": "mo2-api-bridge-develop-reading-reader-ping"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-session-and-guarded-launch-develop-interface",
+      "target_id": "mo2-api-bridge-develop-services-services-session"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-window-observation-develop-interface",
+      "target_id": "mo2-api-bridge-develop-launch-launcher-window"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-window-observation-develop-interface",
+      "target_id": "mo2-api-bridge-develop-launch-launcher-windows"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-window-observation-develop-interface",
+      "target_id": "mo2-api-bridge-develop-services-services-windows-modals"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-active-profile-vfs-v239-offline",
+      "target_id": "mo2-api-bridge-active-profile-vfs"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-archive-install-audit-v239-offline",
+      "target_id": "mo2-api-bridge-archive-install-audit"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-mod-activation-v239-offline",
+      "target_id": "mo2-api-bridge-mod-activation"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-mod-inventory-v239-offline",
+      "target_id": "mo2-api-bridge-mod-inventory"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-mod-management-v239-offline",
+      "target_id": "mo2-api-bridge-mod-management"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-nexus-update-readback-v239-offline",
+      "target_id": "mo2-api-bridge-nexus-update-readback"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-operation-replay-v239-offline",
+      "target_id": "mo2-api-bridge-operation-replay"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-plugin-activation-evidence-v239-offline",
+      "target_id": "mo2-api-bridge-plugin-activation-evidence"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-plugin-classification-v239-offline",
+      "target_id": "mo2-api-bridge-plugin-classification"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-v239-offline",
+      "target_id": "mo2-api-bridge-plugin-dependency-recovery"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-plugin-order-v239-offline",
+      "target_id": "mo2-api-bridge-plugin-order"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-profile-controls-v239-offline",
+      "target_id": "mo2-api-bridge-profile-controls"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-session-and-guarded-launch-v239-offline",
+      "target_id": "mo2-api-bridge-session-and-guarded-launch"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "mo2-api-bridge-window-observation-v239-offline",
+      "target_id": "mo2-api-bridge-window-observation"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "mo2-api-bridge-active-profile-vfs-v239-offline",
+      "target_id": "mo2-api-bridge-active-profile-vfs-v239-develop"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "mo2-api-bridge-archive-install-audit-v239-offline",
+      "target_id": "mo2-api-bridge-archive-install-audit-v239-develop"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "mo2-api-bridge-mod-activation-v239-offline",
+      "target_id": "mo2-api-bridge-mod-activation-v239-develop"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "mo2-api-bridge-mod-inventory-v239-offline",
+      "target_id": "mo2-api-bridge-mod-inventory-v239-develop"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "mo2-api-bridge-mod-management-v239-offline",
+      "target_id": "mo2-api-bridge-mod-management-v239-develop"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "mo2-api-bridge-nexus-update-readback-v239-offline",
+      "target_id": "mo2-api-bridge-nexus-update-readback-v239-develop"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "mo2-api-bridge-operation-replay-v239-offline",
+      "target_id": "mo2-api-bridge-operation-replay-v239-develop"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "mo2-api-bridge-plugin-activation-evidence-v239-offline",
+      "target_id": "mo2-api-bridge-plugin-activation-evidence-v239-develop"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "mo2-api-bridge-plugin-classification-v239-offline",
+      "target_id": "mo2-api-bridge-plugin-classification-v239-develop"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-v239-offline",
+      "target_id": "mo2-api-bridge-plugin-dependency-recovery-v239-develop"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "mo2-api-bridge-plugin-order-v239-offline",
+      "target_id": "mo2-api-bridge-plugin-order-v239-develop"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "mo2-api-bridge-profile-controls-v239-offline",
+      "target_id": "mo2-api-bridge-profile-controls-v239-develop"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "mo2-api-bridge-session-and-guarded-launch-v239-offline",
+      "target_id": "mo2-api-bridge-session-and-guarded-launch-v239-develop"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "mo2-api-bridge-window-observation-v239-offline",
+      "target_id": "mo2-api-bridge-window-observation-v239-develop"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-active-profile-vfs",
+      "target_id": "mo2-api-bridge-active-profile-vfs-v239-develop"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-archive-install-audit",
+      "target_id": "mo2-api-bridge-archive-install-audit-v239-develop"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-mod-activation",
+      "target_id": "mo2-api-bridge-mod-activation-v239-develop"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-mod-inventory",
+      "target_id": "mo2-api-bridge-mod-inventory-v239-develop"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-mod-management",
+      "target_id": "mo2-api-bridge-mod-management-v239-develop"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-nexus-update-readback",
+      "target_id": "mo2-api-bridge-nexus-update-readback-v239-develop"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-operation-replay",
+      "target_id": "mo2-api-bridge-operation-replay-v239-develop"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-plugin-activation-evidence",
+      "target_id": "mo2-api-bridge-plugin-activation-evidence-v239-develop"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-plugin-classification",
+      "target_id": "mo2-api-bridge-plugin-classification-v239-develop"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery",
+      "target_id": "mo2-api-bridge-plugin-dependency-recovery-v239-develop"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-plugin-order",
+      "target_id": "mo2-api-bridge-plugin-order-v239-develop"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-profile-controls",
+      "target_id": "mo2-api-bridge-profile-controls-v239-develop"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-session-and-guarded-launch",
+      "target_id": "mo2-api-bridge-session-and-guarded-launch-v239-develop"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-session-and-guarded-launch",
+      "target_id": "mo2-api-bridge-session-launch-v237"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-session-and-guarded-launch",
+      "target_id": "mo2-api-bridge-session-launch-v238"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-window-observation",
+      "target_id": "mo2-api-bridge-window-observation-v239-develop"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "bridge-activation-readback-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "bd2052e14b03ea7f66c4fe075171db1930dd8a86",
+        "locator": "HTTP POST /plugins/state",
+        "title": "Plugin activation sampled-state persistence gate"
+      }
+    },
+    {
+      "id": "bridge-activation-readback-operation",
+      "kind": "symbol",
+      "payload": {
+        "commit": "bd2052e14b03ea7f66c4fe075171db1930dd8a86",
+        "locator": "src/main/plugin_mo2aibridge/operations.py:Operations.invoke",
+        "title": "Operations.invoke tracks and replays the failed receipt"
+      }
+    },
+    {
+      "id": "bridge-activation-readback-readback",
+      "kind": "symbol",
+      "payload": {
+        "commit": "bd2052e14b03ea7f66c4fe075171db1930dd8a86",
+        "locator": "src/main/plugin_mo2aibridge/loadorder.py:LoadOrder._apply_plugin_states",
+        "title": "LoadOrder._apply_plugin_states guards persistence"
+      }
+    },
+    {
+      "id": "bridge-incomplete-process-scan-v238-contract-entrypoint",
+      "kind": "interface",
+      "payload": {
+        "commit": "939676c4a6e6634b77dbc1ab62f6b46edee88dd1",
+        "locator": "src/main/plugin_mo2aibridge/reading.py:ping",
+        "title": "Incomplete process scan fails closed"
+      }
+    },
+    {
+      "id": "bridge-launch-unconfirmed-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "10e52bcd50c1b112465ed66f8058319c53ac59fc",
+        "locator": "HTTP POST /run; GET /operations?id={operationRecordId}",
+        "title": "Native run refusal and operation readback"
+      }
+    },
+    {
+      "id": "bridge-launch-unconfirmed-launcher",
+      "kind": "symbol",
+      "payload": {
+        "commit": "10e52bcd50c1b112465ed66f8058319c53ac59fc",
+        "locator": "src/main/plugin_mo2aibridge/launch.py:Launcher._run",
+        "title": "Launcher._run native result"
+      }
+    },
+    {
+      "id": "bridge-launch-unconfirmed-operation-status",
+      "kind": "symbol",
+      "payload": {
+        "commit": "10e52bcd50c1b112465ed66f8058319c53ac59fc",
+        "locator": "src/main/plugin_mo2aibridge/services.py:Services.operation_status",
+        "title": "Services.operation_status"
+      }
+    },
+    {
+      "id": "bridge-launch-unconfirmed-operations",
+      "kind": "symbol",
+      "payload": {
+        "commit": "10e52bcd50c1b112465ed66f8058319c53ac59fc",
+        "locator": "src/main/plugin_mo2aibridge/operations.py:Operations.invoke",
+        "title": "Operations.invoke keyed replay"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-active-profile-vfs",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Report requested native VFS winners and verified loose-file hashes"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-active-profile-vfs-develop-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "GET /vfs; GET /origins; GET /resolve; GET /dirs; POST /vfs/verify; POST /vfsexport",
+        "title": "Read native virtual file winners and verify bounded batches of loose bytes"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-active-profile-vfs-v239-develop",
+      "kind": "capability",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "contract": "b120065387b9f6bab360f9d3e1b668fbd9e82476d50a3cc7da1e3c8c61057ee6",
+        "key": "active-profile-vfs",
+        "title": "Read native virtual file winners and verify bounded batches of loose bytes",
+        "version": "2.3.9-develop"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-active-profile-vfs-v239-offline",
+      "kind": "observation",
+      "payload": {
+        "artifact": "41328cd80c3f99bb35d076c33f1b9bc80deb0d8c622221bd3fa4dbbd32a48a40",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "journal:knowledge/product-evidence/bridge-239-develop-20261214.json",
+        "title": "Batch evidence is sampled under one active profile. Distinguish SHA-256 of verified loose winners from archive-backed origin, unavailable bytes and budget limits. Offline checks: test_vfs_verify.py, test_snapshot_contract.py, test_patch234.py."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-archive-install-audit",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Preview, install and verify archive selections and source accounting"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-archive-install-audit-develop-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "POST /install/preview; POST /install; POST /install/verify",
+        "title": "Preview, install and verify archive selections and source accounting"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-archive-install-audit-v239-develop",
+      "kind": "capability",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "contract": "b120065387b9f6bab360f9d3e1b668fbd9e82476d50a3cc7da1e3c8c61057ee6",
+        "key": "archive-install-audit",
+        "title": "Preview, install and verify archive selections and source accounting",
+        "version": "2.3.9-develop"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-archive-install-audit-v239-offline",
+      "kind": "observation",
+      "payload": {
+        "artifact": "41328cd80c3f99bb35d076c33f1b9bc80deb0d8c622221bd3fa4dbbd32a48a40",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "journal:knowledge/product-evidence/bridge-239-develop-20261214.json",
+        "title": "The caller selects archive mappings and FOMOD options. Native metadata and payload evidence are independently sampled. The current checkpoint did not exercise native RAR installation. Offline checks: test_native_adapter.py, test_install_accounting.py, test_installation_audit.py, test_rar_archives.py, test_archive_resources.py."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-archives-archiveextractor",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/archives.py:ArchiveExtractor",
+        "title": "ArchiveExtractor"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-busy-busyguard-refusal",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/busy.py:BusyGuard.refusal",
+        "title": "BusyGuard.refusal"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-install-installer-install",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/install.py:Installer.install",
+        "title": "Installer.install"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-installationaudit-installaudit-preview",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/installationaudit.py:InstallAudit.preview",
+        "title": "InstallAudit.preview"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-installationaudit-installaudit-verify",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/installationaudit.py:InstallAudit.verify",
+        "title": "InstallAudit.verify"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-launch-launcher--run",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/launch.py:Launcher._run",
+        "title": "Launcher._run"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-launch-launcher-procs-list",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/launch.py:Launcher.procs_list",
+        "title": "Launcher.procs_list"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-launch-launcher-window",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/launch.py:Launcher.window",
+        "title": "Launcher.window"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-launch-launcher-windows",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/launch.py:Launcher.windows",
+        "title": "Launcher.windows"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-loadorder-loadorder--apply-order",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/loadorder.py:LoadOrder._apply_order",
+        "title": "LoadOrder._apply_order"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-loadorder-loadorder--apply-plugin-states",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/loadorder.py:LoadOrder._apply_plugin_states",
+        "title": "LoadOrder._apply_plugin_states"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-loadorder-loadorder--plan-plugin-cascade",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/loadorder.py:LoadOrder._plan_plugin_cascade",
+        "title": "LoadOrder._plan_plugin_cascade"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-loadorder-loadorder--save-plugin-preimage",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/loadorder.py:LoadOrder._save_plugin_preimage",
+        "title": "LoadOrder._save_plugin_preimage"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-loadorder-loadorder-plugins-order",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/loadorder.py:LoadOrder.plugins_order",
+        "title": "LoadOrder.plugins_order"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-loadorder-loadorder-plugins-state",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/loadorder.py:LoadOrder.plugins_state",
+        "title": "LoadOrder.plugins_state"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-loadorder-loadorder-write-plugins-txt",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/loadorder.py:LoadOrder.write_plugins_txt",
+        "title": "LoadOrder.write_plugins_txt"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-loadorder-plugin-state-inverse-allowed",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/loadorder.py:plugin_state_inverse_allowed",
+        "title": "plugin_state_inverse_allowed"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-loadorder-plugin-state-step-allowed",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/loadorder.py:plugin_state_step_allowed",
+        "title": "plugin_state_step_allowed"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-mods-modops-mods-priority",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/mods.py:ModOps.mods_priority",
+        "title": "ModOps.mods_priority"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-mods-modops-mods-remove",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/mods.py:ModOps.mods_remove",
+        "title": "ModOps.mods_remove"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-mods-modops-mods-rename",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/mods.py:ModOps.mods_rename",
+        "title": "ModOps.mods_rename"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-mods-modops-refresh",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/mods.py:ModOps.refresh",
+        "title": "ModOps.refresh"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-mods-modops-toggle",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/mods.py:ModOps.toggle",
+        "title": "ModOps.toggle"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-mods-saved-mod-active",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/mods.py:_saved_mod_active",
+        "title": "_saved_mod_active"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-operations-operations-invoke",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/operations.py:Operations.invoke",
+        "title": "Operations.invoke"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-profiles-profileops-capabilities",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/profiles.py:ProfileOps.capabilities",
+        "title": "ProfileOps.capabilities"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-profiles-profileops-clone",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/profiles.py:ProfileOps.clone",
+        "title": "ProfileOps.clone"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-profiles-profileops-local-flags",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/profiles.py:ProfileOps.local_flags",
+        "title": "ProfileOps.local_flags"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-profiles-profileops-rename",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/profiles.py:ProfileOps.rename",
+        "title": "ProfileOps.rename"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-profiles-profileops-select",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/profiles.py:ProfileOps.select",
+        "title": "ProfileOps.select"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-reading-plugin-type",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/reading.py:_plugin_type",
+        "title": "_plugin_type"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-reading-reader-analyze",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/reading.py:Reader.analyze",
+        "title": "Reader.analyze"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-reading-reader-dirs",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/reading.py:Reader.dirs",
+        "title": "Reader.dirs"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-reading-reader-mod",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/reading.py:Reader.mod",
+        "title": "Reader.mod"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-reading-reader-mods",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/reading.py:Reader.mods",
+        "title": "Reader.mods"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-reading-reader-origins",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/reading.py:Reader.origins",
+        "title": "Reader.origins"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-reading-reader-ping",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/reading.py:Reader.ping",
+        "title": "Reader.ping"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-reading-reader-plugins",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/reading.py:Reader.plugins",
+        "title": "Reader.plugins"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-reading-reader-resolve",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/reading.py:Reader.resolve",
+        "title": "Reader.resolve"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-reading-reader-vfs",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/reading.py:Reader.vfs",
+        "title": "Reader.vfs"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-reading-reader-vfs-verify",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/reading.py:Reader.vfs_verify",
+        "title": "Reader.vfs_verify"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-reading-reader-vfsexport",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/reading.py:Reader.vfsexport",
+        "title": "Reader.vfsexport"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-routes-build",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/routes.py:build",
+        "title": "build"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-runtime-make-handler",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/runtime.py:make_handler",
+        "title": "make_handler"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-runtime-serve",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/runtime.py:serve",
+        "title": "serve"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-services-services-operation-status",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/services.py:Services.operation_status",
+        "title": "Services.operation_status"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-services-services-profiles",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/services.py:Services.profiles",
+        "title": "Services.profiles"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-services-services-session",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/services.py:Services.session",
+        "title": "Services.session"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-services-services-windows-modals",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/services.py:Services.windows_modals",
+        "title": "Services.windows_modals"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-updates-updates--admit",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/updates.py:Updates._admit",
+        "title": "Updates._admit"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-develop-updates-updates-updates",
+      "kind": "symbol",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "src/main/plugin_mo2aibridge/updates.py:Updates.updates",
+        "title": "Updates.updates"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-mod-activation",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Toggle mods and report independent native and saved modlist observations"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-mod-activation-develop-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "POST /toggle",
+        "title": "Toggle mods and report independent native and saved modlist observations"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-mod-activation-v239-develop",
+      "kind": "capability",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "contract": "b120065387b9f6bab360f9d3e1b668fbd9e82476d50a3cc7da1e3c8c61057ee6",
+        "key": "mod-activation",
+        "title": "Toggle mods and report independent native and saved modlist observations",
+        "version": "2.3.9-develop"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-mod-activation-v239-offline",
+      "kind": "observation",
+      "payload": {
+        "artifact": "41328cd80c3f99bb35d076c33f1b9bc80deb0d8c622221bd3fa4dbbd32a48a40",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "journal:knowledge/product-evidence/bridge-239-develop-20261214.json",
+        "title": "Compare native acceptance and readback before reporting application. Describe saved marker separately, including unknown. A known reversal is bound to the original profile and instance. Offline checks: test_mutation_failures.py, test_contract_offline.py."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-mod-inventory",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Read mod cards, inventory, installed information and file conflict evidence"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-mod-inventory-develop-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "GET /mods; GET /mod; GET /analyze",
+        "title": "Read mod cards, inventory, installed information and file conflict evidence"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-mod-inventory-v239-develop",
+      "kind": "capability",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "contract": "b120065387b9f6bab360f9d3e1b668fbd9e82476d50a3cc7da1e3c8c61057ee6",
+        "key": "mod-inventory",
+        "title": "Read mod cards, inventory, installed information and file conflict evidence",
+        "version": "2.3.9-develop"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-mod-inventory-v239-offline",
+      "kind": "observation",
+      "payload": {
+        "artifact": "41328cd80c3f99bb35d076c33f1b9bc80deb0d8c622221bd3fa4dbbd32a48a40",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "journal:knowledge/product-evidence/bridge-239-develop-20261214.json",
+        "title": "Inventory, origin and provenance failures are explicit. Historical installation metadata does not establish current physical bytes. Offline checks: test_contract_offline.py, test_patch234.py, test_provenance.py."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-mod-management",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Change mod order, name or remove a source through the guarded MO2 interfaces"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-mod-management-develop-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "POST /refresh; POST /mods/priority; POST /mods/rename; POST /mods/remove",
+        "title": "Change mod order, name or remove a source through the guarded MO2 interfaces"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-mod-management-v239-develop",
+      "kind": "capability",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "contract": "b120065387b9f6bab360f9d3e1b668fbd9e82476d50a3cc7da1e3c8c61057ee6",
+        "key": "mod-management",
+        "title": "Change mod order, name or remove a source through the guarded MO2 interfaces",
+        "version": "2.3.9-develop"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-mod-management-v239-offline",
+      "kind": "observation",
+      "payload": {
+        "artifact": "41328cd80c3f99bb35d076c33f1b9bc80deb0d8c622221bd3fa4dbbd32a48a40",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "journal:knowledge/product-evidence/bridge-239-develop-20261214.json",
+        "title": "Refresh acknowledgement leaves completion unobserved. Native removal gates preserved profile and source accounting; an unsafe or uncertain request can refuse. Offline checks: test_mod_removal.py, test_modui.py, test_mutation_failures.py, test_contract_offline.py."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-nexus-update-readback",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Check game-scoped Nexus file metadata under bounded request pacing"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-nexus-update-readback-develop-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "GET /updates",
+        "title": "Check game-scoped Nexus file metadata under bounded request pacing"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-nexus-update-readback-v239-develop",
+      "kind": "capability",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "contract": "b120065387b9f6bab360f9d3e1b668fbd9e82476d50a3cc7da1e3c8c61057ee6",
+        "key": "nexus-update-readback",
+        "title": "Check game-scoped Nexus file metadata under bounded request pacing",
+        "version": "2.3.9-develop"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-nexus-update-readback-v239-offline",
+      "kind": "observation",
+      "payload": {
+        "artifact": "41328cd80c3f99bb35d076c33f1b9bc80deb0d8c622221bd3fa4dbbd32a48a40",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "journal:knowledge/product-evidence/bridge-239-develop-20261214.json",
+        "title": "Read-only. Uses installed/download evidence and distinguishes unmatched or unavailable results. Offline tests do not establish a live Nexus lookup. Offline checks: test_update_targets.py, test_policy.py, test_contract_offline.py."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-operation-replay",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Authenticate loopback requests, correlate changes and replay bounded operation receipts"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-operation-replay-develop-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "GET /api; GET /operations",
+        "title": "Authenticate loopback requests, correlate changes and replay bounded operation receipts"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-operation-replay-v239-develop",
+      "kind": "capability",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "contract": "b120065387b9f6bab360f9d3e1b668fbd9e82476d50a3cc7da1e3c8c61057ee6",
+        "key": "operation-replay",
+        "title": "Authenticate loopback requests, correlate changes and replay bounded operation receipts",
+        "version": "2.3.9-develop"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-operation-replay-v239-offline",
+      "kind": "observation",
+      "payload": {
+        "artifact": "41328cd80c3f99bb35d076c33f1b9bc80deb0d8c622221bd3fa4dbbd32a48a40",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "journal:knowledge/product-evidence/bridge-239-develop-20261214.json",
+        "title": "X-Token binds to the current server start. Same operation key and input can replay a retained result without executing it again. Disposition and retention are scoped to the boot. Offline checks: test_transport_offline.py, test_http_limits.py, test_protocol.py, test_operation_lifecycle.py, test_lifecycle.py."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-activation-evidence",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Read back requested plugin activation and preserve partial evidence"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-activation-evidence-develop-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "POST /plugins/state",
+        "title": "Verify native plugin activation and persist only confirmed saved markers"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-activation-evidence-v239-develop",
+      "kind": "capability",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "contract": "b120065387b9f6bab360f9d3e1b668fbd9e82476d50a3cc7da1e3c8c61057ee6",
+        "key": "plugin-activation-evidence",
+        "title": "Verify native plugin activation and persist only confirmed saved markers",
+        "version": "2.3.9-develop"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-activation-evidence-v239-offline",
+      "kind": "observation",
+      "payload": {
+        "artifact": "41328cd80c3f99bb35d076c33f1b9bc80deb0d8c622221bd3fa4dbbd32a48a40",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "journal:knowledge/product-evidence/bridge-239-develop-20261214.json",
+        "title": "Missing saved markers refuse before setters. Native failure preserves partial or unknown observations and withholds the Bridge file write. Offline checks: test_plugin_state_bytes.py, test_patch234.py, test_mutation_failures.py."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-classification",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Expose native game-specific flag and ordering evidence for plugins"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-classification-develop-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "GET /plugins",
+        "title": "Expose native game-specific flag and ordering evidence for plugins"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-classification-v239-develop",
+      "kind": "capability",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "contract": "b120065387b9f6bab360f9d3e1b668fbd9e82476d50a3cc7da1e3c8c61057ee6",
+        "key": "plugin-classification",
+        "title": "Expose native game-specific flag and ordering evidence for plugins",
+        "version": "2.3.9-develop"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-classification-v239-offline",
+      "kind": "observation",
+      "payload": {
+        "artifact": "41328cd80c3f99bb35d076c33f1b9bc80deb0d8c622221bd3fa4dbbd32a48a40",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "journal:knowledge/product-evidence/bridge-239-develop-20261214.json",
+        "title": "Preserves native master membership and reports flags, extension, order group and light eligibility. No TES record compatibility judgment. Offline checks: test_contract_offline.py, test_master_examples.py."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-dependency-recovery",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Plan required-master transitions and retain the exact activation preimage"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-dependency-recovery-develop-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "POST /plugins/state with cascade, preconditions and guarded undo",
+        "title": "Plan required-master transitions and retain the exact activation preimage"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-dependency-recovery-v239-develop",
+      "kind": "capability",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "contract": "b120065387b9f6bab360f9d3e1b668fbd9e82476d50a3cc7da1e3c8c61057ee6",
+        "key": "plugin-dependency-recovery",
+        "title": "Plan required-master transitions and retain the exact activation preimage",
+        "version": "2.3.9-develop"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-dependency-recovery-v239-offline",
+      "kind": "observation",
+      "payload": {
+        "artifact": "41328cd80c3f99bb35d076c33f1b9bc80deb0d8c622221bd3fa4dbbd32a48a40",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "journal:knowledge/product-evidence/bridge-239-develop-20261214.json",
+        "title": "Opt-in cascade traverses required masters; read back each step. An inverse depends on original profile, matching postimage and exact live and disk round-trip evidence. Offline checks: test_plugin_state_bytes.py, test_w4_dependency_step.py, test_w4_inverse_admission.py."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-order",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Apply plugin order with native and persisted verification"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-order-develop-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "POST /plugins/order",
+        "title": "Apply plugin order with native and persisted verification"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-order-v239-develop",
+      "kind": "capability",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "contract": "b120065387b9f6bab360f9d3e1b668fbd9e82476d50a3cc7da1e3c8c61057ee6",
+        "key": "plugin-order",
+        "title": "Apply plugin order with native and persisted verification",
+        "version": "2.3.9-develop"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-order-v239-offline",
+      "kind": "observation",
+      "payload": {
+        "artifact": "41328cd80c3f99bb35d076c33f1b9bc80deb0d8c622221bd3fa4dbbd32a48a40",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "journal:knowledge/product-evidence/bridge-239-develop-20261214.json",
+        "title": "Preserve activation and unrelated profile files. Report partial or unknown native/disk results. Caller supplies the desired order. Offline checks: test_order_persistence.py, test_profile_preservation.py."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-profile-controls",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Inspect, select, clone, rename and configure MO2 profiles through native controls"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-profile-controls-develop-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "GET /profiles; GET /profiles/capabilities; POST /profiles/select; POST /profiles/clone; POST /profiles/rename; POST /profiles/local",
+        "title": "Inspect, select, clone, rename and configure MO2 profiles through native controls"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-profile-controls-v239-develop",
+      "kind": "capability",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "contract": "b120065387b9f6bab360f9d3e1b668fbd9e82476d50a3cc7da1e3c8c61057ee6",
+        "key": "profile-controls",
+        "title": "Inspect, select, clone, rename and configure MO2 profiles through native controls",
+        "version": "2.3.9-develop"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-profile-controls-v239-offline",
+      "kind": "observation",
+      "payload": {
+        "artifact": "41328cd80c3f99bb35d076c33f1b9bc80deb0d8c622221bd3fa4dbbd32a48a40",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "journal:knowledge/product-evidence/bridge-239-develop-20261214.json",
+        "title": "Profile mutations use native context and preserve source profile data. Active-profile rename is refused. Wait for confirmed session state before a subsequent profile-dependent operation. Offline checks: test_profileui.py, test_profile_preservation.py, test_contract_offline.py."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-session-and-guarded-launch",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Expose session and profile state, guarded launch and retained process evidence"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-session-and-guarded-launch-develop-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "GET /ping; GET /session; POST /run; GET /procs",
+        "title": "Session identity, health, guarded launch and observed process outcomes"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-session-and-guarded-launch-v239-develop",
+      "kind": "capability",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "contract": "b120065387b9f6bab360f9d3e1b668fbd9e82476d50a3cc7da1e3c8c61057ee6",
+        "key": "session-and-guarded-launch",
+        "title": "Session identity, health, guarded launch and observed process outcomes",
+        "version": "2.3.9-develop"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-session-and-guarded-launch-v239-offline",
+      "kind": "observation",
+      "payload": {
+        "artifact": "41328cd80c3f99bb35d076c33f1b9bc80deb0d8c622221bd3fa4dbbd32a48a40",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "journal:knowledge/product-evidence/bridge-239-develop-20261214.json",
+        "title": "An incomplete process scan fails closed. A missing usable launch identity is unconfirmed. PID reuse cannot establish process ownership or exit. Offline checks: test_health_logging.py, test_busy_state.py, test_launch_validation.py, test_launch_observation.py, test_snapshot_contract.py."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-session-launch-v237",
+      "kind": "capability",
+      "payload": {
+        "commit": "10e52bcd50c1b112465ed66f8058319c53ac59fc",
+        "contract": "6f7640d598a0308a04d906185e57e967c44285a8a9dc16ed739ca81a0f2f49fb",
+        "key": "session-and-guarded-launch",
+        "title": "MO2 session, profile, guarded launch and process receipts",
+        "version": "v2.3.7"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-session-launch-v238",
+      "kind": "capability",
+      "payload": {
+        "commit": "939676c4a6e6634b77dbc1ab62f6b46edee88dd1",
+        "contract": "53561392fe104e82684bcbdd921096a7a2c376f6fd45597bce5686476ab33f0c",
+        "key": "session-and-guarded-launch",
+        "title": "MO2 session, fail-closed process scan and guarded writes",
+        "version": "v2.3.8"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-v239-exact-formal-verification",
+      "kind": "issue",
+      "payload": {
+        "state": "open",
+        "title": "Open: bind the combined implementation, route integration tests and offline evidence to a complete AGPK plan before claiming formal closure."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-v239-isolated-acceptance",
+      "kind": "issue",
+      "payload": {
+        "state": "open",
+        "title": "Open: qualify the exact 2.3.9 archive in isolated MO2, restart and verify persisted activation, guarded inverse and the untouched profile."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-window-observation",
+      "kind": "feature",
+      "payload": {
+        "state": "implemented",
+        "title": "Read MO2 modal text and window state and target window actions"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-window-observation-develop-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "GET /windows; GET /windows/modals; POST /window",
+        "title": "Read MO2 modal text and window state and target window actions"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-window-observation-v239-develop",
+      "kind": "capability",
+      "payload": {
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "contract": "b120065387b9f6bab360f9d3e1b668fbd9e82476d50a3cc7da1e3c8c61057ee6",
+        "key": "window-observation",
+        "title": "Read MO2 modal text and window state and target window actions",
+        "version": "2.3.9-develop"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-window-observation-v239-offline",
+      "kind": "observation",
+      "payload": {
+        "artifact": "41328cd80c3f99bb35d076c33f1b9bc80deb0d8c622221bd3fa4dbbd32a48a40",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+        "locator": "journal:knowledge/product-evidence/bridge-239-develop-20261214.json",
+        "title": "Unknown visible modal text and buttons can be inspected. Launch-scoped window actions verify identity before sending the request. Offline checks: test_modalui.py, test_launch_observation.py, test_patch234.py."
+      }
+    }
+  ],
+  "product": "mo2-api-bridge",
+  "version": 1
+}
