@@ -2,6 +2,36 @@
   "edges": [
     {
       "relation": "affects",
+      "source_id": "bridge-b06-profile-vfs-convergence",
+      "target_id": "mo2-api-bridge-active-profile-vfs"
+    },
+    {
+      "relation": "affects",
+      "source_id": "bridge-b06-profile-vfs-convergence",
+      "target_id": "mo2-api-bridge-session-and-guarded-launch"
+    },
+    {
+      "relation": "affects",
+      "source_id": "bridge-b07-plugin-index-convergence",
+      "target_id": "mo2-api-bridge-plugin-activation-evidence"
+    },
+    {
+      "relation": "affects",
+      "source_id": "bridge-b23-profile-projection",
+      "target_id": "mo2-api-bridge-active-profile-vfs"
+    },
+    {
+      "relation": "affects",
+      "source_id": "bridge-b23-profile-projection",
+      "target_id": "mo2-api-bridge-session-and-guarded-launch"
+    },
+    {
+      "relation": "affects",
+      "source_id": "bridge-process-scan-unknown",
+      "target_id": "mo2-api-bridge-session-and-guarded-launch"
+    },
+    {
+      "relation": "affects",
       "source_id": "mo2-api-bridge-v239-exact-formal-verification",
       "target_id": "mo2-api-bridge-plugin-activation-evidence"
     },
@@ -63,6 +93,11 @@
     {
       "relation": "belongs-to",
       "source_id": "bridge-launch-unconfirmed-operations",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "change-04a7606c7913e7e1661301e8d34c4845",
       "target_id": "mo2-api-bridge"
     },
     {
@@ -546,6 +581,41 @@
       "target_id": "mo2-api-bridge"
     },
     {
+      "relation": "changed",
+      "source_id": "change-04a7606c7913e7e1661301e8d34c4845",
+      "target_id": "mo2-api-bridge-session-and-guarded-launch"
+    },
+    {
+      "relation": "checked-by",
+      "source_id": "bridge-activation-readback-contract",
+      "target_id": "bridge-activation-readback-gate"
+    },
+    {
+      "relation": "checked-by",
+      "source_id": "bridge-incomplete-process-scan-v238-contract",
+      "target_id": "bridge-incomplete-process-scan-v238-check"
+    },
+    {
+      "relation": "checked-by",
+      "source_id": "bridge-launch-unconfirmed-contract",
+      "target_id": "bridge-launch-unconfirmed-replay"
+    },
+    {
+      "relation": "defines",
+      "source_id": "bridge-activation-readback",
+      "target_id": "bridge-activation-readback-contract"
+    },
+    {
+      "relation": "defines",
+      "source_id": "bridge-launch-unconfirmed",
+      "target_id": "bridge-incomplete-process-scan-v238-contract"
+    },
+    {
+      "relation": "defines",
+      "source_id": "bridge-launch-unconfirmed",
+      "target_id": "bridge-launch-unconfirmed-contract"
+    },
+    {
       "relation": "delegates-to",
       "source_id": "bridge-activation-readback-interface",
       "target_id": "bridge-activation-readback-operation"
@@ -836,6 +906,56 @@
       "target_id": "mo2-api-bridge-develop-services-services-windows-modals"
     },
     {
+      "relation": "exercised-via",
+      "source_id": "bridge-activation-readback-contract",
+      "target_id": "bridge-activation-readback-interface"
+    },
+    {
+      "relation": "exercised-via",
+      "source_id": "bridge-incomplete-process-scan-v238-contract",
+      "target_id": "bridge-incomplete-process-scan-v238-contract-entrypoint"
+    },
+    {
+      "relation": "exercised-via",
+      "source_id": "bridge-launch-unconfirmed-contract",
+      "target_id": "bridge-launch-unconfirmed-interface"
+    },
+    {
+      "relation": "introduces",
+      "source_id": "change-04a7606c7913e7e1661301e8d34c4845",
+      "target_id": "mo2-api-bridge-session-launch-v238"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "bridge-237-native-cancel-replay-20261130",
+      "target_id": "mo2-api-bridge-session-and-guarded-launch"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "bridge-237-profile-readback-smoke-20261130",
+      "target_id": "mo2-api-bridge-session-and-guarded-launch"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "bridge-238-four-roles-readback",
+      "target_id": "mo2-api-bridge-session-and-guarded-launch"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "bridge-238-rc4-offline-gap-fixture-20261202",
+      "target_id": "mo2-api-bridge-active-profile-vfs"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "bridge-238-rc4-offline-gap-fixture-20261202",
+      "target_id": "mo2-api-bridge-plugin-activation-evidence"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "bridge-238-rc4-offline-gap-fixture-20261202",
+      "target_id": "mo2-api-bridge-session-and-guarded-launch"
+    },
+    {
       "relation": "observed-on",
       "source_id": "chat-result-f8a298bfd9ce4066a99591d5af009a24964c77fbcf01ad3dee0ff45ffac7a50a",
       "target_id": "mo2-api-bridge-chat-work-results"
@@ -912,6 +1032,11 @@
     },
     {
       "relation": "observed-on",
+      "source_id": "mo2-api-bridge-reported-checkpoint-20261214",
+      "target_id": "mo2-api-bridge-plugin-dependency-recovery"
+    },
+    {
+      "relation": "observed-on",
       "source_id": "mo2-api-bridge-session-and-guarded-launch-v239-offline",
       "target_id": "mo2-api-bridge-session-and-guarded-launch"
     },
@@ -919,6 +1044,21 @@
       "relation": "observed-on",
       "source_id": "mo2-api-bridge-window-observation-v239-offline",
       "target_id": "mo2-api-bridge-window-observation"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "bridge-237-native-cancel-replay-20261130",
+      "target_id": "mo2-api-bridge-session-launch-v237"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "bridge-237-profile-readback-smoke-20261130",
+      "target_id": "mo2-api-bridge-session-launch-v237"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "bridge-238-four-roles-readback",
+      "target_id": "mo2-api-bridge-session-launch-v238"
     },
     {
       "relation": "observed-with",
@@ -1072,6 +1212,21 @@
     },
     {
       "relation": "reports",
+      "source_id": "bridge-238-rc4-offline-gap-fixture-20261202",
+      "target_id": "bridge-b06-profile-vfs-convergence"
+    },
+    {
+      "relation": "reports",
+      "source_id": "bridge-238-rc4-offline-gap-fixture-20261202",
+      "target_id": "bridge-b07-plugin-index-convergence"
+    },
+    {
+      "relation": "reports",
+      "source_id": "bridge-238-rc4-offline-gap-fixture-20261202",
+      "target_id": "bridge-process-scan-unknown"
+    },
+    {
+      "relation": "reports",
       "source_id": "mo2-api-bridge-239-develop-receipt-20261214",
       "target_id": "mo2-api-bridge-v239-exact-formal-verification"
     },
@@ -1081,14 +1236,39 @@
       "target_id": "mo2-api-bridge-v239-isolated-acceptance"
     },
     {
+      "relation": "specifies",
+      "source_id": "bridge-activation-readback",
+      "target_id": "mo2-api-bridge-plugin-activation-evidence"
+    },
+    {
+      "relation": "specifies",
+      "source_id": "bridge-launch-unconfirmed",
+      "target_id": "mo2-api-bridge-session-and-guarded-launch"
+    },
+    {
       "relation": "supersedes",
       "source_id": "mo2-api-bridge-session-launch-v238",
       "target_id": "mo2-api-bridge-session-launch-v237"
     },
     {
-      "relation": "observed-on",
-      "source_id": "mo2-api-bridge-reported-checkpoint-20261214",
-      "target_id": "mo2-api-bridge-plugin-dependency-recovery"
+      "relation": "supports",
+      "source_id": "bridge-238-native-fail-closed-receipt",
+      "target_id": "bridge-incomplete-process-scan-v238-check"
+    },
+    {
+      "relation": "supports",
+      "source_id": "bridge-activation-readback-model-proof",
+      "target_id": "bridge-activation-readback-gate"
+    },
+    {
+      "relation": "supports",
+      "source_id": "bridge-activation-readback-offline-test",
+      "target_id": "bridge-activation-readback-gate"
+    },
+    {
+      "relation": "supports",
+      "source_id": "bridge-launch-unconfirmed-native-test",
+      "target_id": "bridge-launch-unconfirmed-replay"
     }
   ],
   "nodes": [
@@ -2229,6 +2409,185 @@
         "artifact": "31290a95da3b71b35d02aa310250234eb2b0db18217d18b6fdc8a4e3b3f51669",
         "locator": "owner-relayed-chat-summary/2026-12-14/sha256-of-summary",
         "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77"
+      }
+    },
+    {
+      "id": "bridge-237-native-cancel-replay-20261130",
+      "kind": "observation",
+      "payload": {
+        "artifact": "2279261476f8139d288cf69e6ec879d39746b478da8aa390dfdc3bfa47124e62",
+        "commit": "10e52bcd50c1b112465ed66f8058319c53ac59fc",
+        "locator": "Builds/bridge-release-237-20261130/attempts/release/http-verify-result.json",
+        "title": "Native MO2 2.5.2 veto, same-boot replay and one native call"
+      }
+    },
+    {
+      "id": "bridge-237-profile-readback-smoke-20261130",
+      "kind": "observation",
+      "payload": {
+        "artifact": "d5b1e9deab1cecb9274b48427434b661500d216f25d02c8ae6f1c44bb42c92fd",
+        "commit": "10e52bcd50c1b112465ed66f8058319c53ac59fc",
+        "locator": "Builds/autotest-claw-regressions-20261130/bridge-evidence/mo2-only-2.3.7/OBSERVATIONS.json",
+        "title": "MO2-only session readback and restored profile differences, with no SKSE dispatch"
+      }
+    },
+    {
+      "id": "bridge-238-four-roles-readback",
+      "kind": "observation",
+      "payload": {
+        "artifact": "1bcc51acc8785f33bfcfc9a997b98a076e46b94fa4ead8726c1efe3ce2d1fcb5",
+        "commit": "939676c4a6e6634b77dbc1ab62f6b46edee88dd1",
+        "locator": "Builds/bridge-238-rc5-20261202/four-role-deployment/independent-review.json",
+        "title": "Verified exact 2.3.8 payload and startup in four MO2 roles"
+      }
+    },
+    {
+      "id": "bridge-238-native-fail-closed-receipt",
+      "kind": "evidence",
+      "payload": {
+        "method": "test",
+        "path": "knowledge/product-evidence/bridge-238-scan-and-roles.md",
+        "title": "Native injected process-scan failure and recovery on the exact Bridge archive"
+      }
+    },
+    {
+      "id": "bridge-238-rc4-offline-gap-fixture-20261202",
+      "kind": "observation",
+      "payload": {
+        "artifact": "6535475e3ca6e5ee7ef8ee7749fb2b4d984d30304d5d2aaa8bac08d9db9c8c42",
+        "commit": "bd2052e14b03ea7f66c4fe075171db1930dd8a86",
+        "locator": "local/skyrim-rollout-6746dd3-20261202/chat-reviews/mo2aibridge-nexus-release/receipts/offline-gaps.json",
+        "title": "Offline profile VFS, plugin cache and process-scan counterexamples"
+      }
+    },
+    {
+      "id": "bridge-activation-readback",
+      "kind": "requirement",
+      "payload": {
+        "entry": "bridge-activation-readback"
+      }
+    },
+    {
+      "id": "bridge-activation-readback-contract",
+      "kind": "contract",
+      "payload": {
+        "path": "knowledge/functional/bridge-activation-readback-observable.json",
+        "title": "Plugin activation sampled-state persistence gate"
+      }
+    },
+    {
+      "id": "bridge-activation-readback-gate",
+      "kind": "obligation",
+      "payload": {
+        "candidate": "knowledge/functional/bridge-activation-readback-candidate.smt2",
+        "entry": "bridge-activation-readback-gate"
+      }
+    },
+    {
+      "id": "bridge-activation-readback-model-proof",
+      "kind": "evidence",
+      "payload": {
+        "method": "formal-proof",
+        "path": "knowledge/functional/bridge-activation-readback-proof.md",
+        "title": "Z3 decision rule and three negative controls"
+      }
+    },
+    {
+      "id": "bridge-activation-readback-offline-test",
+      "kind": "evidence",
+      "payload": {
+        "method": "test",
+        "path": "knowledge/functional/bridge-activation-readback-test.md",
+        "title": "Pinned RC4 fake MO2 and file-byte regression"
+      }
+    },
+    {
+      "id": "bridge-b06-profile-vfs-convergence",
+      "kind": "issue",
+      "payload": {
+        "state": "open",
+        "title": "Selected profile may precede VFS convergence"
+      }
+    },
+    {
+      "id": "bridge-b07-plugin-index-convergence",
+      "kind": "issue",
+      "payload": {
+        "state": "open",
+        "title": "Active state and native load-order index can disagree during convergence"
+      }
+    },
+    {
+      "id": "bridge-b23-profile-projection",
+      "kind": "issue",
+      "payload": {
+        "state": "open",
+        "title": "Saved inventory digest does not identify the effective profile"
+      }
+    },
+    {
+      "id": "bridge-incomplete-process-scan-v238-check",
+      "kind": "obligation",
+      "payload": {
+        "entry": "bridge-incomplete-process-scan-v238-check"
+      }
+    },
+    {
+      "id": "bridge-incomplete-process-scan-v238-contract",
+      "kind": "contract",
+      "payload": {
+        "path": "knowledge/product-evidence/bridge-incomplete-process-scan-v238-contract.json",
+        "title": "Incomplete process scan fails closed"
+      }
+    },
+    {
+      "id": "bridge-launch-unconfirmed",
+      "kind": "requirement",
+      "payload": {
+        "entry": "bridge-launch-unconfirmed"
+      }
+    },
+    {
+      "id": "bridge-launch-unconfirmed-contract",
+      "kind": "contract",
+      "payload": {
+        "path": "knowledge/functional/bridge-launch-unconfirmed-observable.json",
+        "title": "Native run refusal and operation readback"
+      }
+    },
+    {
+      "id": "bridge-launch-unconfirmed-native-test",
+      "kind": "evidence",
+      "payload": {
+        "method": "test",
+        "path": "knowledge/functional/bridge-launch-unconfirmed-test.md",
+        "title": "Stable 2.3.7 native cancel and replay"
+      }
+    },
+    {
+      "id": "bridge-launch-unconfirmed-replay",
+      "kind": "obligation",
+      "payload": {
+        "candidate": "knowledge/functional/bridge-launch-unconfirmed-candidate.smt2",
+        "entry": "bridge-launch-unconfirmed-replay"
+      }
+    },
+    {
+      "id": "bridge-process-scan-unknown",
+      "kind": "issue",
+      "payload": {
+        "state": "open",
+        "title": "A failed process snapshot can retire a tracked launch as if absent"
+      }
+    },
+    {
+      "id": "change-04a7606c7913e7e1661301e8d34c4845",
+      "kind": "change",
+      "payload": {
+        "commit": "939676c4a6e6634b77dbc1ab62f6b46edee88dd1",
+        "path": "knowledge/product-changes/bridge-238-20261202.json",
+        "record": "89323720ff6ca81ecdf909a61fd4dc2c171f753b892a1aafd381867440c64f80",
+        "title": "Incomplete native process enumeration remains unknown and conservatively blocks mutation. The 2.3.8 archive was published and verified in four local MO2 roles."
       }
     }
   ],
