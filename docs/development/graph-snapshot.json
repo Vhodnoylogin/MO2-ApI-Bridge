@@ -1269,6 +1269,76 @@
       "relation": "supports",
       "source_id": "bridge-launch-unconfirmed-native-test",
       "target_id": "bridge-launch-unconfirmed-replay"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "bridge-239-projected-active",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-develop-interface",
+      "target_id": "bridge-239-projected-active"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "bridge-239-sampled-active",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-develop-interface",
+      "target_id": "bridge-239-sampled-active"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "bridge-239-reverse-conflicts",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-develop-interface",
+      "target_id": "bridge-239-reverse-conflicts"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "bridge-239-cascade-dependents",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-develop-interface",
+      "target_id": "bridge-239-cascade-dependents"
+    },
+    {
+      "relation": "provides",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery",
+      "target_id": "mo2-api-bridge-recovery-239-70fb629"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-recovery-239-70fb629",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "bridge-239-activation-offline-20261215",
+      "target_id": "mo2-api-bridge-plugin-dependency-recovery"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "bridge-239-activation-offline-20261215",
+      "target_id": "mo2-api-bridge-recovery-239-70fb629"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "bridge-239-activation-isolated-20261215",
+      "target_id": "mo2-api-bridge-plugin-dependency-recovery"
+    },
+    {
+      "relation": "observed-with",
+      "source_id": "bridge-239-activation-isolated-20261215",
+      "target_id": "mo2-api-bridge-recovery-239-70fb629"
     }
   ],
   "nodes": [
@@ -2405,10 +2475,10 @@
       "id": "mo2-api-bridge-reported-checkpoint-20261214",
       "kind": "observation",
       "payload": {
-        "title": "Chat reports 35 offline suites and two separate model tests passed. Isolated MO2 acceptance remains open.",
         "artifact": "31290a95da3b71b35d02aa310250234eb2b0db18217d18b6fdc8a4e3b3f51669",
+        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
         "locator": "owner-relayed-chat-summary/2026-12-14/sha256-of-summary",
-        "commit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77"
+        "title": "Chat reports 35 offline suites and two separate model tests passed. Isolated MO2 acceptance remains open."
       }
     },
     {
@@ -2588,6 +2658,73 @@
         "path": "knowledge/product-changes/bridge-238-20261202.json",
         "record": "89323720ff6ca81ecdf909a61fd4dc2c171f753b892a1aafd381867440c64f80",
         "title": "Incomplete native process enumeration remains unknown and conservatively blocks mutation. The 2.3.8 archive was published and verified in four local MO2 roles."
+      }
+    },
+    {
+      "id": "bridge-239-projected-active",
+      "kind": "symbol",
+      "payload": {
+        "commit": "70fb6290e169eb8fd8c57bdf2027c7e4dd6ffe89",
+        "locator": "src/main/plugin_mo2aibridge/loadorder.py:projected_active",
+        "title": "projected_active"
+      }
+    },
+    {
+      "id": "bridge-239-sampled-active",
+      "kind": "symbol",
+      "payload": {
+        "commit": "70fb6290e169eb8fd8c57bdf2027c7e4dd6ffe89",
+        "locator": "src/main/plugin_mo2aibridge/loadorder.py:sampled_active",
+        "title": "sampled_active"
+      }
+    },
+    {
+      "id": "bridge-239-reverse-conflicts",
+      "kind": "symbol",
+      "payload": {
+        "commit": "70fb6290e169eb8fd8c57bdf2027c7e4dd6ffe89",
+        "locator": "src/main/plugin_mo2aibridge/loadorder.py:reverse_conflicts",
+        "title": "reverse_conflicts"
+      }
+    },
+    {
+      "id": "bridge-239-cascade-dependents",
+      "kind": "symbol",
+      "payload": {
+        "commit": "70fb6290e169eb8fd8c57bdf2027c7e4dd6ffe89",
+        "locator": "src/main/plugin_mo2aibridge/loadorder.py:cascade_dependents",
+        "title": "cascade_dependents"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-recovery-239-70fb629",
+      "kind": "capability",
+      "payload": {
+        "commit": "70fb6290e169eb8fd8c57bdf2027c7e4dd6ffe89",
+        "contract": "b8a3ee30cd95d3e2a996b4b8ff17f3a4ea0bc9bdffc84483e7c3029805dc088e",
+        "key": "plugin-dependency-recovery",
+        "title": "Recheck the active dependency graph and withhold reversals that create new missing masters",
+        "version": "2.3.9-rc1"
+      }
+    },
+    {
+      "id": "bridge-239-activation-offline-20261215",
+      "kind": "observation",
+      "payload": {
+        "artifact": "2bace890703d06d82bef9252e5056e8409aaf4f5d41fe632130f8d2ecfddcb09",
+        "commit": "70fb6290e169eb8fd8c57bdf2027c7e4dd6ffe89",
+        "locator": "Builds/claw-cross-product-20261215/bridge-qt-rc1.log",
+        "title": "35 offline suites with PyQt 6.7.1 passed. Four live suites excluded. 34 activation checks include setter drift, reverse repairs, changed inventory and one master sample per name."
+      }
+    },
+    {
+      "id": "bridge-239-activation-isolated-20261215",
+      "kind": "observation",
+      "payload": {
+        "artifact": "255f58f017ebc0f9d2c33b7af09ced294f2b79ddd035cbce088746261b8f2382",
+        "commit": "70fb6290e169eb8fd8c57bdf2027c7e4dd6ffe89",
+        "locator": "Builds/bridge-239-qualification-20261215/rc4/result.json",
+        "title": "Isolated MO2 2.5.2 verified two profiles, native cascade, reversal, operation replay, stale refusal, optional mod restore and cold restart. All three processes exited with code 0. The four installed roles require separate verification."
       }
     }
   ],
