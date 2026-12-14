@@ -1277,7 +1277,7 @@
     },
     {
       "relation": "delegates-to",
-      "source_id": "mo2-api-bridge-plugin-dependency-recovery-develop-interface",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-239-interface",
       "target_id": "bridge-239-projected-active"
     },
     {
@@ -1287,7 +1287,7 @@
     },
     {
       "relation": "delegates-to",
-      "source_id": "mo2-api-bridge-plugin-dependency-recovery-develop-interface",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-239-interface",
       "target_id": "bridge-239-sampled-active"
     },
     {
@@ -1297,7 +1297,7 @@
     },
     {
       "relation": "delegates-to",
-      "source_id": "mo2-api-bridge-plugin-dependency-recovery-develop-interface",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-239-interface",
       "target_id": "bridge-239-reverse-conflicts"
     },
     {
@@ -1307,7 +1307,7 @@
     },
     {
       "relation": "delegates-to",
-      "source_id": "mo2-api-bridge-plugin-dependency-recovery-develop-interface",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-239-interface",
       "target_id": "bridge-239-cascade-dependents"
     },
     {
@@ -1339,6 +1339,11 @@
       "relation": "observed-with",
       "source_id": "bridge-239-activation-isolated-20261215",
       "target_id": "mo2-api-bridge-recovery-239-70fb629"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-plugin-dependency-recovery-239-interface",
+      "target_id": "mo2-api-bridge"
     }
   ],
   "nodes": [
@@ -2725,6 +2730,15 @@
         "commit": "70fb6290e169eb8fd8c57bdf2027c7e4dd6ffe89",
         "locator": "Builds/bridge-239-qualification-20261215/rc4/result.json",
         "title": "Isolated MO2 2.5.2 verified two profiles, native cascade, reversal, operation replay, stale refusal, optional mod restore and cold restart. All three processes exited with code 0. The four installed roles require separate verification."
+      }
+    },
+    {
+      "id": "mo2-api-bridge-plugin-dependency-recovery-239-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "70fb6290e169eb8fd8c57bdf2027c7e4dd6ffe89",
+        "locator": "POST /plugins/state with cascade, preconditions and guarded undo",
+        "title": "Recheck live and saved master edges and offer only a valid reverse on Bridge 2.3.9"
       }
     }
   ],
