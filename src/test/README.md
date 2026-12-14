@@ -38,7 +38,7 @@ to be loud, not papered over.
 | `test_install_accounting.py` | no; metadata checks need PyQt6 | archive/hash/selection identity, exact file mapping and payload verification, native metadata/provenance readback, incomplete accounting and foreign-target rollback refusals over scratch files |
 | `test_mod_removal.py` | no | pending-profile preservation, asynchronous refresh, stale setup, persistence failures, archive retention and same-operation replay |
 | `test_modui.py` | no; needs PyQt6 | real nested Qt confirmations, canonical model-row binding, native false/cancel/failure, stale identities, unsupported controls and timer cleanup |
-| `test_routes.py` | yes | all 32 routes and both locks |
+| `test_routes.py` | yes | live route and lock checks on a disposable profile |
 | `test_plugins_txt.py` | yes | that plugin state reaches `plugins.txt` and survives `/refresh` |
 | `test_install_modes.py` | yes | install, merge and replace in a sandbox |
 | `test_busy_live.py` | yes | the lock against a real running program |

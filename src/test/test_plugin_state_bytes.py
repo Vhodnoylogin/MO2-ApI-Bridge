@@ -47,6 +47,106 @@ class StateBytes(unittest.TestCase):
         self.assertIn('Gamma.esl', calls)
         self.assertEqual(path.read_bytes(), original)
 
+    def test_setter_breaking_an_adjacent_edge_cannot_trigger_persistence(self):
+        for target, desired, peer, side_effect in (
+                ('Beta.esp', True, 'Alpha.esp', fake_mo2.PluginState.INACTIVE),
+                ('Alpha.esp', False, 'Beta.esp', fake_mo2.PluginState.ACTIVE)):
+            with self.subTest(target=target):
+                _, svc, plugins, path = self.host()
+                plugins._masters = {'Beta.esp': ['Alpha.esp']}
+                original = path.read_bytes()
+                setter = plugins.setState
+
+                def interfere(name, state):
+                    setter(name, state)
+                    setter(peer, side_effect)
+
+                with patch.object(plugins, 'setState', side_effect=interfere):
+                    result = svc.plugins_state({'set': {target: desired}, 'apply': True})
+                self.assertFalse(result['applied'])
+                self.assertTrue(result['reconciliationRequired'])
+                self.assertFalse(result['persisted'])
+                self.assertEqual(result['dependencyConflicts'][0]['plugin'], 'Beta.esp')
+                self.assertEqual(path.read_bytes(), original)
+                self.assertIsNone(result['undo'])
+
+    def test_repair_does_not_offer_to_break_the_same_dependency_again(self):
+        for plugin, master, change in (
+                ('Gamma.esl', 'Beta.esp', {'Beta.esp': True}),
+                ('Gamma.esl', 'Missing.esm', {'Gamma.esl': False})):
+            for fail in (False, True):
+                with self.subTest(master=master, failing_setter=fail):
+                    _, svc, plugins, path = self.host()
+                    plugins._masters = {plugin: [master]}
+                    original = path.read_bytes()
+                    setter = plugins.setState
+
+                    def repair(name, state):
+                        setter(name, state)
+                        if fail:
+                            raise RuntimeError('after native repair')
+
+                    with patch.object(plugins, 'setState', side_effect=repair):
+                        result = svc.plugins_state({'set': change, 'apply': True})
+                    self.assertEqual(result['applied'], not fail)
+                    self.assertIsNone(result['undo'])
+                    self.assertEqual(result['undoUnavailable'], 'pluginDependencyConflict')
+                    self.assertEqual(Path(result['recovery']['path']).read_bytes(), original)
+
+    def test_disk_only_repair_withholds_inverse_even_with_safe_memory(self):
+        _, svc, plugins, path = self.host()
+        plugins._masters = {'Gamma.esl': ['Beta.esp']}
+        plugins.setState('Gamma.esl', fake_mo2.PluginState.INACTIVE)
+        result = svc.plugins_state({'set': {'Beta.esp': True}, 'apply': True})
+        self.assertTrue(result['persisted'])
+        self.assertIsNone(result['undo'])
+        self.assertEqual(result['undoUnavailable'], 'pluginDependencyConflict')
+
+    def test_disappearing_peer_stops_write_and_preserves_original_file(self):
+        _, svc, plugins, path = self.host()
+        original = path.read_bytes()
+        plugins._masters = {'Beta.esp': ['Alpha.esp']}
+        setter = plugins.setState
+
+        def lose_peer(name, state):
+            setter(name, state)
+            plugins._visible.remove('Alpha.esp')
+
+        with patch.object(plugins, 'setState', side_effect=lose_peer):
+            result = svc.plugins_state({'set': {'Beta.esp': True}, 'apply': True})
+        self.assertFalse(result['applied'])
+        self.assertIsNone(result['dependencyConflicts'])
+        self.assertTrue(result['reconciliationRequired'])
+        self.assertIsNone(result['undo'])
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_recheck_links_after_profile_write(self):
+        _, svc, plugins, path = self.host()
+        plugins._masters = {'Beta.esp': ['Alpha.esp']}
+        write = loadorder.LoadOrder.write_plugins_txt
+
+        def changed_after_save(order, *args, **kwargs):
+            result = write(order, *args, **kwargs)
+            plugins.setState('Alpha.esp', fake_mo2.PluginState.INACTIVE)
+            return result
+
+        with patch.object(loadorder.LoadOrder, 'write_plugins_txt', changed_after_save):
+            result = svc.plugins_state({'set': {'Beta.esp': True}, 'apply': True})
+        self.assertFalse(result['applied'])
+        self.assertTrue(result['persisted'])
+        self.assertTrue(result['reconciliationRequired'])
+        self.assertIsNone(result['undo'])
+
+    def test_master_inventory_read_once_per_apply(self):
+        for cascade in (False, True):
+            with self.subTest(cascade=cascade):
+                _, svc, plugins, _ = self.host()
+                with patch.object(plugins, 'masters', wraps=plugins.masters) as read:
+                    result = svc.plugins_state({'set': {'Alpha.esp': False},
+                                                'apply': True, 'cascade': cascade})
+                self.assertTrue(result['applied'])
+                self.assertCountEqual([call.args[0] for call in read.call_args_list], plugins.pluginNames())
+
     def test_missing_saved_marker_never_invokes_setter(self):
         _, svc, plugins, path = self.host()
         path.write_bytes(b'*Alpha.esp\r\n')

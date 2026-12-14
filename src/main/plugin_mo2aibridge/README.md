@@ -1,7 +1,8 @@
 # MO2 ApI Bridge
 
-## Changes in 2.3.9 (development)
+## Changes in 2.3.9 (release candidate)
 
+- Bridge rechecks active master dependencies after native changes and persistence. A repair whose inverse would break a dependency returns `undo: null` and `undoUnavailable: "pluginDependencyConflict"`. The recovery file retains the original bytes.
 - `/plugins/state` checks required masters against the live list and saved markers.
   Set `cascade: true` to preview or apply transitive deactivation. Native steps stop
   advancing along a dependency chain when the prerequisite could not be verified.
