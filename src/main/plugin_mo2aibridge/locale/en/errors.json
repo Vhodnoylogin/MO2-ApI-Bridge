@@ -18,6 +18,7 @@
  "err.pluginPersistence": "Plugin state changed in memory, but persistence could not be verified. Inspect file and undo before retrying or launching.",
  "err.pluginFileMissingEntries": "Some requested plugins have no matching entry in plugins.txt. No plugin states were changed.",
  "err.pluginPeerChanged": "MO2 changed a plugin outside the activation plan. Check nativePeerChanges and persisted before reconciling the profile.",
+ "err.pluginFinalState": "Bridge could not verify the final profile, native plugin state or saved file. Check reason, persisted and recovery before retrying or launching.",
  "err.pluginNativeState": "MO2 did not apply every requested plugin state. Bridge left plugins.txt untouched. Inspect nativeMismatches and undo before retrying or launching.",
  "err.pluginStateUnconfirmed": "Bridge could not confirm the native plugin state change. It skipped writing plugins.txt. Inspect nativeStates and undo before retrying or launching.",
  "err.installPaths": "paths must be a list of folders inside the extracted archive",

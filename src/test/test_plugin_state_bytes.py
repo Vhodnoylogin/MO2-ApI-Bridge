@@ -106,6 +106,52 @@ class StateBytes(unittest.TestCase):
                 self.assertIsNone(result['undo'])
                 self.assertEqual(path.read_bytes(), original)
 
+    def test_unreadable_peer_does_not_hide_another_observed_peer_change(self):
+        _, svc, plugins, path = self.host()
+        original = path.read_bytes()
+        setter, getter = plugins.setState, plugins.state
+
+        def change_other_peer(_name, _state):
+            setter('Beta.esp', fake_mo2.PluginState.ACTIVE)
+
+        def lose_gamma(name):
+            if name == 'Gamma.esl' and getter('Beta.esp') == fake_mo2.PluginState.ACTIVE:
+                raise RuntimeError('peer no longer readable')
+            return getter(name)
+
+        with (patch.object(plugins, 'setState', side_effect=change_other_peer),
+              patch.object(plugins, 'state', side_effect=lose_gamma)):
+            result = svc.plugins_state({'set': {'Alpha.esp': False}, 'apply': True})
+        self.assertFalse(result['applied'])
+        self.assertFalse(result['persisted'])
+        self.assertEqual(result['reason'], 'nativeStateUnconfirmed')
+        self.assertEqual(result.get('nativePeerChanges'), {'Beta.esp': {'before': False, 'after': True}})
+        self.assertTrue(result['memoryApplied'])
+        self.assertTrue(result['partial'])
+        self.assertIsNone(result['undo'])
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_refusing_native_setter_can_still_change_the_saved_file(self):
+        _, svc, plugins, path = self.host()
+        original = path.read_bytes()
+        external = original + b'# native write\r\n'
+
+        def change_file(_name, _state):
+            path.write_bytes(external)
+
+        with patch.object(plugins, 'setState', side_effect=change_file):
+            result = svc.plugins_state({'set': {'Alpha.esp': False}, 'apply': True})
+        self.assertFalse(result['applied'])
+        self.assertFalse(result['persisted'])
+        self.assertFalse(result['memoryApplied'])
+        self.assertTrue(result['partial'])
+        self.assertTrue(result['reconciliationRequired'])
+        self.assertFalse(result['file']['written'])
+        self.assertEqual(result['file']['sha256After'], sha256(external).hexdigest())
+        self.assertIsNone(result['undo'])
+        self.assertEqual(path.read_bytes(), external)
+        self.assertEqual(Path(result['recovery']['path']).read_bytes(), original)
+
     def test_peer_drift_during_persistence_preserves_disk_evidence(self):
         _, svc, plugins, path = self.host()
         original = path.read_bytes()
@@ -122,6 +168,37 @@ class StateBytes(unittest.TestCase):
         self.assertTrue(result['persisted'])
         self.assertTrue(result['reconciliationRequired'])
         self.assertEqual(result['nativePeerChanges'], {'Beta.esp': {'before': False, 'after': True}})
+        self.assertIsNone(result['undo'])
+        self.assertEqual(path.read_bytes(), original.replace(b'*Gamma.esl', b'Gamma.esl'))
+        self.assertEqual(Path(result['recovery']['path']).read_bytes(), original)
+
+    def test_unreadable_peer_after_persistence_reports_unconfirmed_native_state(self):
+        _, svc, plugins, path = self.host()
+        original = path.read_bytes()
+        write = loadorder.LoadOrder.write_plugins_txt
+        getter = plugins.state
+        file_written = False
+
+        def write_then_lose_peer(order, *args, **kwargs):
+            nonlocal file_written
+            result = write(order, *args, **kwargs)
+            file_written = True
+            return result
+
+        def read_state(name):
+            if file_written and name == 'Beta.esp':
+                raise RuntimeError('peer no longer readable')
+            return getter(name)
+
+        with (patch.object(loadorder.LoadOrder, 'write_plugins_txt', write_then_lose_peer),
+              patch.object(plugins, 'state', side_effect=read_state)):
+            result = svc.plugins_state({'set': {'Gamma.esl': False}, 'apply': True})
+        self.assertFalse(result['applied'])
+        self.assertTrue(result['persisted'])
+        self.assertTrue(result['memoryApplied'])
+        self.assertTrue(result['partial'])
+        self.assertTrue(result['reconciliationRequired'])
+        self.assertEqual(result.get('reason'), 'nativeStateUnconfirmed')
         self.assertIsNone(result['undo'])
         self.assertEqual(path.read_bytes(), original.replace(b'*Gamma.esl', b'Gamma.esl'))
         self.assertEqual(Path(result['recovery']['path']).read_bytes(), original)

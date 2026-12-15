@@ -3,6 +3,7 @@
 ## Changes in 2.3.9 (release candidate)
 
 - Bridge also checks every plugin outside the activation plan after the native setters and again after the file operation. If a peer changes, `nativePeerChanges` lists its before and after states. Bridge reports failure and withholds `undo`. A change detected before the write prevents it. Check `persisted` if the file operation already ran.
+- If the final native readback is incomplete, it reports `nativeStateUnconfirmed`. The receipt still reports independently verified persistence and whether any native changes were observed. `memoryApplied: null` means that a native change could neither be confirmed nor ruled out.
 - Bridge rechecks active master dependencies after native changes and persistence. A repair whose inverse would break a dependency returns `undo: null` and `undoUnavailable: "pluginDependencyConflict"`. The recovery file retains the original bytes.
 - `/plugins/state` checks required masters against the live list and saved markers.
   Set `cascade: true` to preview or apply transitive deactivation. Native steps stop
@@ -1040,8 +1041,11 @@ the profile from disk before its own writer saves an in-memory change. Bridge up
 activation markers in the existing lines and preserves all other bytes, including line endings
 and any BOM. The `file` field reports which on-disk markers changed. If a requested known plugin
 state mismatches native readback, the failed response includes `nativeMismatches`.
-A setter exception, missing readback or observed target-profile change returns
-`reason: "nativeStateUnconfirmed"` and skips the Bridge write to `plugins.txt`.
+Before persistence, a setter exception, missing readback or observed target-profile change
+returns `reason: "nativeStateUnconfirmed"` and skips the Bridge write to `plugins.txt`.
+An incomplete final native readback can return that reason after a write. Read `persisted`,
+`file` and `recovery` separately. If MO2 changed the file before a Bridge write was possible,
+the failure records the observed file digest with `file.written: false`.
 `nativeStates` records each requested plugin's `before` and `after`. `after: null`
 marks an unobserved state. `nativeSetFailed` names the setter that raised, or is
 `null`. `profileStillCurrent` describes the sampled target. `memoryApplied` and

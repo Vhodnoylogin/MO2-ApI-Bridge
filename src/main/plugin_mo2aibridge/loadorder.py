@@ -79,21 +79,20 @@ def projected_active(active, wanted):
 
 
 def sampled_active(plugins, names, observed):
-    """Sample the original inventory again after callbacks, including non-target peers."""
+    """Return a complete active set when possible, and keep confirmed observations."""
     if safe(lambda: set(plugins.pluginNames())) != set(names.values()):
-        return None
-    snapshot = plugin_activation_snapshot(plugins, names.values(), observed)
-    if snapshot is None:
-        return None
-    return {key for key, active in snapshot[1].items() if active}
+        return None, observed
+    states = {name: observed[name] if name in observed else safe(lambda: plugin_activation(plugins, name))
+              for name in names.values()}
+    active = None if None in states.values() else {key for key, name in names.items() if states[name]}
+    return active, states
 
 
-def native_peer_changes(names, initial, current, targets):
-    """Report collateral activation changes from a complete sample, without more host reads."""
-    if current is None:
-        return None
-    return {names[key]: {'before': key in initial, 'after': key in current}
-            for key in sorted(initial ^ current) if names[key] not in targets}
+def native_peer_changes(initial, observed, targets):
+    """Report observed collateral changes even if another row could not be read."""
+    return {name: {'before': not state, 'after': state}
+            for name, state in sorted(observed.items())
+            if name not in targets and state is not None and state != (name.casefold() in initial)}
 
 
 def reverse_conflicts(names, masters, restore, *views):
@@ -384,7 +383,13 @@ class LoadOrder(Domain):
                 if failure:
                     undo = failure['undo']
                     native_known = all(row['after'] is not None for row in failure['nativeStates'].values())
-                    disk_current = safe(lambda: self._plugin_file_digest(root)) == disk_sha256
+                    disk_after = safe(lambda: self._plugin_file_digest(root))
+                    disk_current = disk_after == disk_sha256
+                    if not disk_current:
+                        failure.update(reconciliationRequired=True,
+                                       partial=True if disk_after is not None or failure['partial'] else None,
+                                       file={'path': os.path.join(root, 'plugins.txt'), 'written': False,
+                                             'sha256Before': disk_sha256, 'sha256After': disk_after})
                     if undo:
                         saved_exact = all(disk_before[name] == before[name] for name in undo['body']['set'])
                         if not plugin_state_inverse_allowed(failure['profileStillCurrent'], disk_current,
@@ -429,22 +434,45 @@ class LoadOrder(Domain):
                         undo['body']['expectedPluginsSha256'] = res['file']['sha256After']
                 same_target = safe(self._profile_root) == root_id
                 after_states = {name: safe(lambda: plugin_activation(pl, name)) for name in before} if same_target else {}
-                current = sampled_active(pl, names, after_states) if same_target else None
-                conflicts = (new_master_conflicts(names, memory_active, current, dependencies)
-                             if current is not None else None)
-                peers = native_peer_changes(names, memory_active, current, want)
-                native_matches = conflicts == [] and current == projected_active(memory_active, want)
-                if peers:
-                    res.update(nativePeerChanges=peers, memoryApplied=True, partial=True)
-                    res.setdefault('reason', 'nativeStateMismatch')
-                    res.setdefault('error', i18n.t('err.pluginPeerChanged'))
-                if conflicts is None or conflicts:
-                    res.update(dependencySource='memory', dependencyConflicts=conflicts)
+                current, observed_states = sampled_active(pl, names, after_states) if same_target else (None, {})
                 postimage = safe(lambda: self._plugin_file_digest(root))
                 matched = postimage == hashlib.sha256(target_bytes).hexdigest()
                 same_target = same_target and safe(self._profile_root) == root_id
+                if not same_target:
+                    current = None
+                    after_states = {}
+                    observed_states = {}
+                conflicts = (new_master_conflicts(names, memory_active, current, dependencies)
+                             if current is not None else None)
+                peers = native_peer_changes(memory_active, observed_states, want)
+                native_matches = conflicts == [] and current == projected_active(memory_active, want)
+                if peers:
+                    res['nativePeerChanges'] = peers
+                if conflicts is None or conflicts:
+                    res.update(dependencySource='memory', dependencyConflicts=conflicts)
                 if not (same_target and matched and native_matches):
-                    res.update(applied=False, failed=True, persisted=matched, reconciliationRequired=True)
+                    if current is not None:
+                        native_changed = current != memory_active
+                    elif peers or any(state is not None and state != before[name]
+                                      for name, state in after_states.items()):
+                        native_changed = True
+                    else:
+                        native_changed = None
+                    saved_changed = postimage != disk_sha256 if postimage is not None else None
+                    partial = True if native_changed or saved_changed else (
+                        None if native_changed is None or saved_changed is None else False)
+                    if not same_target:
+                        reason = 'staleProfile'
+                    elif current is None:
+                        reason = 'nativeStateUnconfirmed'
+                    elif not native_matches:
+                        reason = 'nativeStateMismatch'
+                    else:
+                        reason = 'stalePluginFile' if postimage is not None else 'pluginFileUnconfirmed'
+                    res.update(applied=False, failed=True, persisted=matched, reconciliationRequired=True,
+                               partial=partial, memoryApplied=native_changed)
+                    res.setdefault('reason', reason)
+                    res.setdefault('error', i18n.t('err.pluginPeerChanged' if peers else 'err.pluginFinalState'))
                 if undo:
                     restore = undo['body']['set']
                     restored_bytes = plugin_state_bytes(target_bytes, {n.lower(): v for n, v in restore.items()}, decode)[0]
@@ -518,17 +546,18 @@ class LoadOrder(Domain):
             profile_current = safe(self._profile_root) == root
         else:
             profile_current = False
-        current = sampled_active(plugins, names, after) if profile_current else None
+        current, observed_states = sampled_active(plugins, names, after) if profile_current else (None, {})
         profile_current = profile_current and safe(self._profile_root) == root
         if not profile_current:
             after = dict.fromkeys(before)
             current = None
+            observed_states = {}
         conflicts = (new_master_conflicts(names, memory_active, current, dependencies)
                      if current is not None else None)
         unknown = any(state is None for state in after.values())
         mismatches = [name for name, state in after.items() if state is not None and state != wanted[name]]
         unconfirmed = unknown or set_failed is not None or step_unknown or current is None
-        peers = native_peer_changes(names, memory_active, current, wanted)
+        peers = native_peer_changes(memory_active, observed_states, wanted)
         if not unconfirmed and not mismatches and stopped is None and not conflicts and not peers:
             return None
 
@@ -550,7 +579,9 @@ class LoadOrder(Domain):
                 if restore else None}
         if peers:
             result.update(nativePeerChanges=peers, reconciliationRequired=True, undo=None,
-                          undoUnavailable='exactPreimageUnconfirmed', error=i18n.t('err.pluginPeerChanged'))
+                          undoUnavailable='exactPreimageUnconfirmed')
+            if not unconfirmed:
+                result['error'] = i18n.t('err.pluginPeerChanged')
         if current is None or conflicts:
             result.update(undo=None, reconciliationRequired=True, dependencyConflicts=conflicts,
                           dependencySource='memory', undoUnavailable='nativeStateUnconfirmed')
