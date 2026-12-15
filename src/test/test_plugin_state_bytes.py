@@ -47,6 +47,85 @@ class StateBytes(unittest.TestCase):
         self.assertIn('Gamma.esl', calls)
         self.assertEqual(path.read_bytes(), original)
 
+    def test_setter_changing_unrequested_peer_refuses_write_and_inverse(self):
+        for action in ('apply', 'refuse', 'raise', 'omitted-master'):
+            with self.subTest(action=action):
+                _, svc, plugins, path = self.host()
+                if action == 'omitted-master':
+                    # Disk Beta depends on the sampled Alpha omitted from this file.
+                    plugins._masters = {'Beta.esp': ['Alpha.esp']}
+                    path.write_bytes(b'*Beta.esp\r\n*Gamma.esl\r\n')
+                original = path.read_bytes()
+                setter = plugins.setState
+
+                def interfere(name, state):
+                    if action != 'refuse':
+                        setter(name, state)
+                    setter('Alpha.esp', fake_mo2.PluginState.INACTIVE)
+                    if action == 'raise':
+                        raise RuntimeError('after peer changed')
+
+                with patch.object(plugins, 'setState', side_effect=interfere):
+                    result = svc.plugins_state({'set': {'Gamma.esl': False}, 'apply': True})
+                self.assertFalse(result['applied'])
+                self.assertFalse(result['persisted'])
+                self.assertTrue(result['memoryApplied'])
+                self.assertTrue(result['partial'])
+                self.assertTrue(result['reconciliationRequired'])
+                self.assertEqual(result['nativePeerChanges'], {'Alpha.esp': {'before': True, 'after': False}})
+                self.assertIsNone(result['undo'])
+                self.assertEqual(path.read_bytes(), original)
+                self.assertEqual(Path(result['recovery']['path']).read_bytes(), original)
+
+    def test_unreadable_peer_cannot_confirm_an_unchanged_native_inventory(self):
+        for changed_target in (False, True):
+            with self.subTest(changed_target=changed_target):
+                _, svc, plugins, path = self.host()
+                original = path.read_bytes()
+                setter, getter = plugins.setState, plugins.state
+
+                def interfere(name, state):
+                    if changed_target:
+                        setter(name, state)
+                    setter('Beta.esp', fake_mo2.PluginState.ACTIVE)
+
+                def lose_peer(name):
+                    if name == 'Beta.esp' and getter(name) == fake_mo2.PluginState.ACTIVE:
+                        raise RuntimeError('peer no longer readable')
+                    return getter(name)
+
+                with (patch.object(plugins, 'setState', side_effect=interfere),
+                      patch.object(plugins, 'state', side_effect=lose_peer)):
+                    result = svc.plugins_state({'set': {'Alpha.esp': False}, 'apply': True})
+                self.assertFalse(result['applied'])
+                self.assertFalse(result['persisted'])
+                self.assertEqual(getter('Beta.esp'), fake_mo2.PluginState.ACTIVE)
+                self.assertIs(result['memoryApplied'], True if changed_target else None)
+                self.assertIs(result['partial'], True if changed_target else None)
+                self.assertTrue(result['reconciliationRequired'])
+                self.assertIsNone(result['undo'])
+                self.assertEqual(path.read_bytes(), original)
+
+    def test_peer_drift_during_persistence_preserves_disk_evidence(self):
+        _, svc, plugins, path = self.host()
+        original = path.read_bytes()
+        write = loadorder.LoadOrder.write_plugins_txt
+
+        def change_peer(order, *args, **kwargs):
+            result = write(order, *args, **kwargs)
+            plugins.setState('Beta.esp', fake_mo2.PluginState.ACTIVE)
+            return result
+
+        with patch.object(loadorder.LoadOrder, 'write_plugins_txt', change_peer):
+            result = svc.plugins_state({'set': {'Gamma.esl': False}, 'apply': True})
+        self.assertFalse(result['applied'])
+        self.assertTrue(result['persisted'])
+        self.assertTrue(result['reconciliationRequired'])
+        self.assertEqual(result['nativePeerChanges'], {'Beta.esp': {'before': False, 'after': True}})
+        self.assertIsNone(result['undo'])
+        self.assertEqual(path.read_bytes(), original.replace(b'*Gamma.esl', b'Gamma.esl'))
+        self.assertEqual(Path(result['recovery']['path']).read_bytes(), original)
+
     def test_setter_breaking_an_adjacent_edge_cannot_trigger_persistence(self):
         for target, desired, peer, side_effect in (
                 ('Beta.esp', True, 'Alpha.esp', fake_mo2.PluginState.INACTIVE),

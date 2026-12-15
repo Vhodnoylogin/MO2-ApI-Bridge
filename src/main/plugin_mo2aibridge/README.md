@@ -2,6 +2,7 @@
 
 ## Changes in 2.3.9 (release candidate)
 
+- Bridge also checks every plugin outside the activation plan after the native setters and again after the file operation. If a peer changes, `nativePeerChanges` lists its before and after states. Bridge reports failure and withholds `undo`. A change detected before the write prevents it. Check `persisted` if the file operation already ran.
 - Bridge rechecks active master dependencies after native changes and persistence. A repair whose inverse would break a dependency returns `undo: null` and `undoUnavailable: "pluginDependencyConflict"`. The recovery file retains the original bytes.
 - `/plugins/state` checks required masters against the live list and saved markers.
   Set `cascade: true` to preview or apply transitive deactivation. Native steps stop

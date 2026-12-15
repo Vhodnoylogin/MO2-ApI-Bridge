@@ -88,6 +88,14 @@ def sampled_active(plugins, names, observed):
     return {key for key, active in snapshot[1].items() if active}
 
 
+def native_peer_changes(names, initial, current, targets):
+    """Report collateral activation changes from a complete sample, without more host reads."""
+    if current is None:
+        return None
+    return {names[key]: {'before': key in initial, 'after': key in current}
+            for key in sorted(initial ^ current) if names[key] not in targets}
+
+
 def reverse_conflicts(names, masters, restore, *views):
     return any(new_master_conflicts(names, active, projected_active(active, restore), masters)
                for active in views)
@@ -424,7 +432,12 @@ class LoadOrder(Domain):
                 current = sampled_active(pl, names, after_states) if same_target else None
                 conflicts = (new_master_conflicts(names, memory_active, current, dependencies)
                              if current is not None else None)
-                native_matches = conflicts == [] and all(after_states.get(name) == want[name] for name in before)
+                peers = native_peer_changes(names, memory_active, current, want)
+                native_matches = conflicts == [] and current == projected_active(memory_active, want)
+                if peers:
+                    res.update(nativePeerChanges=peers, memoryApplied=True, partial=True)
+                    res.setdefault('reason', 'nativeStateMismatch')
+                    res.setdefault('error', i18n.t('err.pluginPeerChanged'))
                 if conflicts is None or conflicts:
                     res.update(dependencySource='memory', dependencyConflicts=conflicts)
                 postimage = safe(lambda: self._plugin_file_digest(root))
@@ -435,7 +448,7 @@ class LoadOrder(Domain):
                 if undo:
                     restore = undo['body']['set']
                     restored_bytes = plugin_state_bytes(target_bytes, {n.lower(): v for n, v in restore.items()}, decode)[0]
-                    native_exact = native_matches and all(restore.get(n, after_states[n]) == before[n] for n in before)
+                    native_exact = native_matches and projected_active(current, restore) == memory_active
                     if not plugin_state_inverse_allowed(same_target, matched, native_exact, restored_bytes == original):
                         undo = None
                         res['undoUnavailable'] = 'exactPreimageUnconfirmed'
@@ -515,13 +528,15 @@ class LoadOrder(Domain):
         unknown = any(state is None for state in after.values())
         mismatches = [name for name, state in after.items() if state is not None and state != wanted[name]]
         unconfirmed = unknown or set_failed is not None or step_unknown or current is None
-        if not unconfirmed and not mismatches and stopped is None and not conflicts:
+        peers = native_peer_changes(names, memory_active, current, wanted)
+        if not unconfirmed and not mismatches and stopped is None and not conflicts and not peers:
             return None
 
         # A throwing setter can still change state. Use only observed changes for undo.
         restore = {name: before[name] for name, state in after.items()
                    if state is not None and state != before[name]}
-        changed = None if unknown and not restore else bool(restore)
+        # An unreadable peer also prevents confirming that nothing changed.
+        changed = True if restore or peers else (None if current is None else False)
         result = {'applied': False, 'failed': True, 'partial': changed,
                 'memoryApplied': changed, 'persisted': False,
                 'reason': 'nativeStateUnconfirmed' if unconfirmed else 'nativeStateMismatch',
@@ -533,10 +548,13 @@ class LoadOrder(Domain):
                 'reconciliationRequired': unknown or bool(restore),
                 'undo': {'route': '/plugins/state', 'body': {'set': restore, 'apply': True}}
                 if restore else None}
+        if peers:
+            result.update(nativePeerChanges=peers, reconciliationRequired=True, undo=None,
+                          undoUnavailable='exactPreimageUnconfirmed', error=i18n.t('err.pluginPeerChanged'))
         if current is None or conflicts:
             result.update(undo=None, reconciliationRequired=True, dependencyConflicts=conflicts,
                           dependencySource='memory', undoUnavailable='nativeStateUnconfirmed')
-        elif restore and reverse_conflicts(names, dependencies, restore, current, disk_active):
+        elif result['undo'] and reverse_conflicts(names, dependencies, restore, current, disk_active):
             result.update(undo=None, undoUnavailable='pluginDependencyConflict')
         if stopped is not None:
             result['nativeStoppedAt'] = stopped
