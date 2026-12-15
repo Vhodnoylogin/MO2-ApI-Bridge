@@ -1344,6 +1344,26 @@
       "relation": "belongs-to",
       "source_id": "mo2-api-bridge-plugin-dependency-recovery-239-interface",
       "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "bridge-peer-controls-20261215",
+      "target_id": "mo2-api-bridge-plugin-dependency-recovery"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "bridge-peer-controls-20261215",
+      "target_id": "mo2-api-bridge-plugin-activation-evidence"
+    },
+    {
+      "relation": "affects",
+      "source_id": "bridge-unrelated-peer-reversal-20261215",
+      "target_id": "mo2-api-bridge-plugin-dependency-recovery"
+    },
+    {
+      "relation": "reports",
+      "source_id": "bridge-peer-controls-20261215",
+      "target_id": "bridge-unrelated-peer-reversal-20261215"
     }
   ],
   "nodes": [
@@ -2739,6 +2759,24 @@
         "commit": "70fb6290e169eb8fd8c57bdf2027c7e4dd6ffe89",
         "locator": "POST /plugins/state with cascade, preconditions and guarded undo",
         "title": "Recheck live and saved master edges and offer only a valid reverse on Bridge 2.3.9"
+      }
+    },
+    {
+      "id": "bridge-peer-controls-20261215",
+      "kind": "observation",
+      "payload": {
+        "title": "Complete native peer samples and uncertain state controls passed 35 offline suites. Four live suites skipped. Rebuilt 2.3.9 has 56 members. No live install.",
+        "commit": "1c6864a450199e900c461008cddae29d78c07168",
+        "artifact": "be2ae251d3362c63686ce202b6d83c1495e3cb4a4010dfd03d9076a816f7bde0",
+        "locator": "Local/chats/claw/delivery-20261215/mo2-api-bridge.json"
+      }
+    },
+    {
+      "id": "bridge-unrelated-peer-reversal-20261215",
+      "kind": "issue",
+      "payload": {
+        "title": "An unrelated change must suppress a target-only inverse. An unreadable peer cannot establish that no change occurred.",
+        "state": "resolved"
       }
     }
   ],
