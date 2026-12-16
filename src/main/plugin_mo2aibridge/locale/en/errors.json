@@ -65,5 +65,8 @@
  "err.runArgv": "argv must be a list of strings without NUL; do not also supply args.",
  "err.mutationBusy": "Another Bridge change is still running; reconcile its outcome before retrying.",
  "err.draining": "Previous Bridge work is still draining; wait for completion before starting the bridge again.",
- "err.receiptEncoding": "Cannot preserve the installation receipt as JSON; removal was not performed."
+ "err.receiptEncoding": "Cannot preserve the installation receipt as JSON; removal was not performed.",
+ "err.runTimeout": "Run timeout must be finite and fit the Windows process-wait limit.",
+ "err.vfsVerifyPaths": "Provide an array \"paths\" containing 1 to %(limit)s Data-relative file paths.",
+ "err.vfsVerifyPath": "The path at index %(index)s must be a safe Data-relative file path of at most 1024 UTF-8 bytes."
 }

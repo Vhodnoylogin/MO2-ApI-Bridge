@@ -7,6 +7,7 @@ the lists of mods, profiles and plugins, the files of the virtual Data and who p
 them, and a full VFS export.
 """
 import csv
+import heapq
 import os
 import json
 import hashlib
@@ -159,19 +160,18 @@ class Reader(Domain):
     @staticmethod
     def snapshot_evidence(observations):
         """Report observed divergence separately from existing collection-completeness flags."""
-        values = list(observations.values())
-        observed = [value for value in values if value is not None]
-        # Order is sampled only at analysis boundaries, rather than walking the whole
-        # mod list for ordinary /mod cards or for both sides of its short native job.
-        fields = set().union(*(value.keys() for value in observed))
-        diverged = False
-        for field in fields:
-            samples = [value[field] for value in observed if field in value]
-            if any(sample != samples[0] for sample in samples[1:]):
-                diverged = True
+        # Order is sampled only at analysis boundaries. Compare each field with
+        # its first sample, keeping known divergence even if a card is missing.
+        first = {}
+        state = 'no-observed-divergence' if observations else 'unknown'
+        for row in observations.values():
+            if row is None:
+                state = 'unknown'
+            elif any(key in first and value != first[key] for key, value in row.items()):
+                state = 'diverged'
                 break
-        state = ('diverged' if diverged else 'unknown' if len(observed) != len(values) or not values
-                 else 'no-observed-divergence')
+            else:
+                first.update(row)
         return {'state': state, 'observations': observations,
                 'nativeAtomic': False, 'diskAtomic': False, 'externalWritersTracked': False,
                 'unobservedIntermediateChangesPossible': True}
@@ -338,8 +338,7 @@ class Reader(Domain):
 
         def f():
             before = self.native_identity(name, include_order=True)
-            ml = self.o.modList()
-            m = ml.getMod(name)
+            m = self.o.modList().getMod(name)
             if m is None:
                 raise ValueError(i18n.t('err.noSuchMod', mod=name))
             root = m.absolutePath()
@@ -350,14 +349,17 @@ class Reader(Domain):
             try:
                 for dp, _dn, fs in os.walk(root, onerror=inventory_error):
                     rel_dir = os.path.relpath(dp, root)
-                    for x in fs:
-                        if x.lower() == 'meta.ini' and rel_dir == '.':
-                            continue
-                        files.append(x if rel_dir == '.' else os.path.join(rel_dir, x))
+                    if rel_dir == '.':
+                        files.extend(x for x in fs if x.lower() != 'meta.ini')
+                    else:
+                        # os.walk yields basenames, so join the directory only once.
+                        prefix = os.path.join(rel_dir, '')
+                        files.extend(prefix + x for x in fs)
             except Exception as exc:
                 inventory_error(exc)
             inventory_complete = diagnostics['errorCount'] == 0
-            wins, loses, contested, succeeded = [], [], 0, 0
+            wins, loses = [], []
+            won = contested = succeeded = 0
             if want_conf:
                 for rel in files:
                     try:
@@ -369,13 +371,23 @@ class Reader(Domain):
                     if len(org) < 2:
                         continue
                     contested += 1
-                    (wins if org[0] == name else loses).append({'file': rel, 'providers': org})
+                    winner = org[0] == name
+                    won += winner
+                    bucket = wins if winner else loses
+                    if limit < 0 or len(bucket) < limit:
+                        bucket.append({'file': rel, 'providers': org})
+            # Negative limits retain Python slice semantics for all three lists.
+            if limit < 0:
+                wins, loses = wins[:limit], loses[:limit]
+            after = self.native_identity(name, include_order=True)
+            # Sorting wins on small lists and large samples.
+            sample = (heapq.nsmallest(limit, files) if 0 <= limit <= len(files) // 64
+                      else sorted(files)[:limit])
             return {'mod': name, 'path': root, 'files': len(files),
                     'snapshot': self.snapshot_evidence(
-                        {'collectionBefore': before,
-                         'collectionAfter': self.native_identity(name, include_order=True)}),
+                        {'collectionBefore': before, 'collectionAfter': after}),
                     'plugins': [x for x in files if x.lower().endswith(('.esp', '.esm', '.esl'))],
-                    'sample': sorted(files)[:limit],
+                    'sample': sample,
                     'complete': diagnostics['errorCount'] == 0,
                     'partial': diagnostics['errorCount'] != 0,
                     'inventoryComplete': inventory_complete,
@@ -385,8 +397,8 @@ class Reader(Domain):
                                   'attempted': len(files) if want_conf else 0,
                                   'succeeded': succeeded,
                                   'failed': len(files) - succeeded if want_conf else 0,
-                                  'winsCount': len(wins), 'losesCount': len(loses),
-                                  'wins': wins[:limit], 'loses': loses[:limit]}}
+                                  'winsCount': won, 'losesCount': contested - won,
+                                  'wins': wins, 'loses': loses}}
         res = self.run_main(f, timeout=self.timeout('analyze'))
         # Keep card failures isolated, and assess provenance disk evidence off Qt. The
         # runner supports same-thread calls; separate jobs need identity comparison,
@@ -416,27 +428,19 @@ class Reader(Domain):
 
     def origins(self, q):
         rel = one(q, 'path', '')
-
-        def f():
-            # order matters: the first in the list is the one whose file the game sees
-            return {'path': rel, 'origins': list(self.o.getFileOrigins(rel))}
-        return self.run_main(f)
+        # Preserve native priority, winner first.
+        return self.run_main(lambda: {'path': rel, 'origins': list(self.o.getFileOrigins(rel))})
 
     def dirs(self, q):
         path = one(q, 'path', '.')
-
-        def f():
-            return {'path': path, 'dirs': list(self.o.listDirectories(path))}
-        return self.run_main(f)
+        return self.run_main(lambda: {'path': path, 'dirs': list(self.o.listDirectories(path))})
 
     def resolve(self, q):
         p = one(q, 'path', '')
         if not p:
             raise ValueError(i18n.t('err.needPath'))
 
-        def f():
-            return {'path': p, 'real': self.o.resolvePath(p)}
-        return self.run_main(f)
+        return self.run_main(lambda: {'path': p, 'real': self.o.resolvePath(p)})
 
     def _vfs_profile_state(self):
         profile, pl = self.o.profile(), self.o.pluginList()

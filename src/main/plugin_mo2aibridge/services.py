@@ -23,10 +23,30 @@ not by the facade or an HTTP service instance.
 """
 
 import os
+from operator import attrgetter
 
 from . import (base, busy, config, install, installationaudit, launch, loadorder, mods,
                modalui, profiles, reading, updates)
 from .base import DANGER_KEY, DANGER_VALUE, one as _one  # noqa: F401
+
+
+def _delegate(target, parameter, *, alias=None):
+    """Resolve the current domain on every call, retaining the facade's keyword contract."""
+    handler = attrgetter(target)
+    if parameter == 'body':
+        def call(self, body):
+            return handler(self)(body)
+    elif parameter == 'q':
+        def call(self, q):
+            return handler(self)(q)
+    elif parameter == 'q=None':
+        def call(self, q=None):
+            return handler(self)(q)
+    else:
+        raise ValueError(parameter)
+    call.__name__ = alias or target.rsplit('.', 1)[-1]
+    call.__qualname__ = 'Services.' + call.__name__
+    return call
 
 
 class Services(object):
@@ -54,10 +74,6 @@ class Services(object):
                                  self.loadorder.preservation_snapshot)
         self.launcher = launch.Launcher(ctx, self.guard)
         self.updater = updates.Updates(ctx, self.guard)
-
-    # ================================================== updates
-    def updates(self, q):
-        return self.updater.updates(q)
 
     # ================================================== is MO2 busy
     def on_about_to_run(self, path, *rest):
@@ -128,107 +144,52 @@ class Services(object):
                 result['launch'] = evidence
         return result
 
-    def ping(self, q=None):
-        return self.reader.ping(q)
-
-    def api(self, q=None):
-        return self.reader.api(q)
-
-    def mods(self, q=None):
-        return self.reader.mods(q)
-
-    def profiles_rename(self, body):
-        return self.profileops.rename(body)
-
-    def profiles_clone(self, body):
-        return self.profileops.clone(body)
-
-    def profiles_select(self, body):
-        return self.profileops.select(body)
-
-    def profiles_local(self, body):
-        return self.profileops.local_flags(body)
-
-    def profiles_capabilities(self, q=None):
-        return self.profileops.capabilities(q)
-
-    def profiles(self, q=None):
-        return self.reader.profiles(q)
-
-    def plugins(self, q=None):
-        return self.reader.plugins(q)
-
-    def mod(self, q):
-        return self.reader.mod(q)
-
-    def analyze(self, q):
-        return self.reader.analyze(q)
-
-    def vfs(self, q):
-        return self.reader.vfs(q)
-
-    def origins(self, q):
-        return self.reader.origins(q)
-
-    def dirs(self, q):
-        return self.reader.dirs(q)
-
-    def resolve(self, q):
-        return self.reader.resolve(q)
-
-    def vfs_verify(self, body):
-        return self.reader.vfs_verify(body)
-
-    def vfsexport(self, body):
-        return self.reader.vfsexport(body)
+    updates = _delegate('updater.updates', 'q')
+    ping = _delegate('reader.ping', 'q=None')
+    api = _delegate('reader.api', 'q=None')
+    mods = _delegate('reader.mods', 'q=None')
+    profiles_rename = _delegate('profileops.rename', 'body', alias='profiles_rename')
+    profiles_clone = _delegate('profileops.clone', 'body', alias='profiles_clone')
+    profiles_select = _delegate('profileops.select', 'body', alias='profiles_select')
+    profiles_local = _delegate('profileops.local_flags', 'body', alias='profiles_local')
+    profiles_capabilities = _delegate('profileops.capabilities', 'q=None', alias='profiles_capabilities')
+    profiles = _delegate('reader.profiles', 'q=None')
+    plugins = _delegate('reader.plugins', 'q=None')
+    mod = _delegate('reader.mod', 'q')
+    analyze = _delegate('reader.analyze', 'q')
+    vfs = _delegate('reader.vfs', 'q')
+    origins = _delegate('reader.origins', 'q')
+    dirs = _delegate('reader.dirs', 'q')
+    resolve = _delegate('reader.resolve', 'q')
+    vfs_verify = _delegate('reader.vfs_verify', 'body')
+    vfsexport = _delegate('reader.vfsexport', 'body')
 
     # ================================================== writes
-    def toggle(self, body):
-        return self.modops.toggle(body)
+    toggle = _delegate('modops.toggle', 'body')
 
     def refresh(self, body=None):
         return self.modops.refresh(body)
 
-    def install(self, body):
-        return self.installer.install(body)
-
-    def install_preview(self, body):
-        return self.install_audit.preview(body)
-
-    def install_verify(self, body):
-        return self.install_audit.verify(body)
-
-    def plugins_state(self, body):
-        return self.loadorder.plugins_state(body)
-
-    def plugins_order(self, body):
-        return self.loadorder.plugins_order(body)
+    install = _delegate('installer.install', 'body')
+    install_preview = _delegate('install_audit.preview', 'body', alias='install_preview')
+    install_verify = _delegate('install_audit.verify', 'body', alias='install_verify')
+    plugins_state = _delegate('loadorder.plugins_state', 'body')
+    plugins_order = _delegate('loadorder.plugins_order', 'body')
 
     def _write_plugins_txt(self, wanted):
         return self.loadorder.write_plugins_txt(wanted)
 
     # ================================================== irreversible
-    def mods_priority(self, body):
-        return self.modops.mods_priority(body)
-
-    def mods_rename(self, body):
-        return self.modops.mods_rename(body)
-
-    def mods_remove(self, body):
-        return self.modops.mods_remove(body)
+    mods_priority = _delegate('modops.mods_priority', 'body')
+    mods_rename = _delegate('modops.mods_rename', 'body')
+    mods_remove = _delegate('modops.mods_remove', 'body')
 
     # ================================================== processes and windows
-    def run(self, body):
-        return self.launcher.run(body)
-
-    def procs_list(self, q=None):
-        return self.launcher.procs_list(q)
-
-    def windows(self, q):
-        return self.launcher.windows(q)
+    run = _delegate('launcher.run', 'body')
+    procs_list = _delegate('launcher.procs_list', 'q=None')
+    windows = _delegate('launcher.windows', 'q')
 
     def windows_modals(self, q=None):
         return self.run_main(modalui.inspect_modals)
 
-    def window(self, body):
-        return self.launcher.window(body)
+    window = _delegate('launcher.window', 'body')

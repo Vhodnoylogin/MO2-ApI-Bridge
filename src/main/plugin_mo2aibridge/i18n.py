@@ -73,9 +73,8 @@ class Catalog(object):
             self._langs[code.lower()] = self._read_language(os.path.join(self.folder, code))
         return self._langs
 
-    def _read_language(self, folder):
-        """Merge every section file of one language into a single table."""
-        table, seen = {}, {}
+    def _entries(self, folder, *, report):
+        """Iterate translations in file order, including duplicate definitions."""
         for name in sorted(os.listdir(folder)):
             if not name.lower().endswith('.json'):
                 continue
@@ -86,17 +85,19 @@ class Catalog(object):
                 if not isinstance(data, dict):
                     raise ValueError('a JSON object was expected')
             except Exception as exc:
-                self.note('i18n: %s not read (%s)' % (path, exc))
+                if report:
+                    self.note('i18n: %s not read (%s)' % (path, exc))
                 continue
             for key, text in data.items():
-                if key.startswith(NOTE_PREFIX):
-                    continue
-                if key in seen:
-                    # Two sections claiming one key is a layout mistake: whichever file was
-                    # read last would win silently, and the other translation would be edited
-                    # forever with no effect.
-                    self.note('i18n: %s is declared in both %s and %s' % (key, seen[key], name))
-                    continue
+                if not key.startswith(NOTE_PREFIX):
+                    yield name, key, text
+
+    def _read_language(self, folder):
+        table, seen = {}, {}
+        for name, key, text in self._entries(folder, report=True):
+            if key in seen:
+                self.note('i18n: %s is declared in both %s and %s' % (key, seen[key], name))
+            else:
                 seen[key] = name
                 table[key] = text
         return table
@@ -106,18 +107,10 @@ class Catalog(object):
         folder = os.path.join(self.folder, code)
         out = {}
         try:
-            names = sorted(x for x in os.listdir(folder) if x.lower().endswith('.json'))
+            for name, key, _ in self._entries(folder, report=False):
+                out.setdefault(key, []).append(name)
         except OSError:
-            return out
-        for name in names:
-            try:
-                with io.open(os.path.join(folder, name), encoding='utf-8-sig') as fh:
-                    data = json.load(fh)
-            except Exception:
-                continue
-            for key in data:
-                if not key.startswith(NOTE_PREFIX):
-                    out.setdefault(key, []).append(name)
+            return {}
         return out
 
     def reload(self):
@@ -179,21 +172,10 @@ def set_note(note):
     _plugin.note = note or (lambda _m: None)
 
 
-def set_language(code):
-    return _plugin.set_language(code)
-
-
-def language():
-    return _plugin.language()
-
-
-def languages():
-    return _plugin.languages()
-
-
-def sections(code):
-    return _plugin.sections(code)
-
-
-def t(key, /, **kw):
-    return _plugin.t(key, **kw)
+# A single catalogue lives for the lifetime of this module. reload() replaces
+# its tables in place, so callers can keep these bound methods.
+set_language = _plugin.set_language
+language = _plugin.language
+languages = _plugin.languages
+sections = _plugin.sections
+t = _plugin.t
