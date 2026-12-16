@@ -9,7 +9,6 @@ Layers, bottom to top; each knows only the one below it:
     winapi.py    Windows windows and buttons     - knows nothing of MO2 or networking
     runtime.py   Qt main thread and HTTP         - knows nothing of what the routes do
     services.py  operations on the setup, facade - knows nothing of HTTP or JSON
-    routes.py    which path maps to what         - knows nothing of mobase or sockets
     plugin.py    the plugin lifecycle            - this file
 
 Strings live in i18n.py, configurable values in config.py, and where a line goes once it has
@@ -22,7 +21,7 @@ from functools import partial
 
 import mobase
 
-from . import busy, i18n, journal, loadorder, operations, runtime, routes as routes_mod
+from . import busy, i18n, journal, loadorder, operations, runtime
 from .config import Config
 from .services import Services
 
@@ -295,12 +294,11 @@ class MO2ApIBridge(mobase.IPluginTool):
                                        order_refresh=self._order_refresh,
                                        mutations=self._mutations, retired=self._retired)
             svc.prime()
-            get, post = routes_mod.build(svc)
+            get, post, fresh = svc.routes()
             # The server comes up BEFORE the token is written: if the bind fails, no file is
             # left behind, and no client gets a key to a bridge that does not exist.
             self._server, self._port = runtime.serve(
-                wanted, runtime.make_handler(token, get, post, svc.ctx.operations,
-                                             routes_mod.UNTRACKED_POST),
+                wanted, runtime.make_handler(token, get, post, svc.ctx.operations, fresh),
                 tries=int(cfg.get('portTries')), settings=cfg)
             self._token_file = token_file(self._port, wanted)
             with open(self._token_file, 'w', encoding='utf-8') as fh:

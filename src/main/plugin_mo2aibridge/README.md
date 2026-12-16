@@ -1146,7 +1146,7 @@ The defaults contain no machine-specific paths: the `7z.exe` candidates are asse
 | `winapi.py` | operating system | windows and buttons; nothing about MO2 or the network |
 | `operations.py` | transport | boot-scoped outcomes, retry keys and worker continuations |
 | `runtime.py` | transport | the Qt main thread, sockets, JSON, the token |
-| `services.py` | domain, facade | assembles the areas and hands the routes their methods under the old names |
+| `services.py` | domain, facade | binds GET, tracked POST and fresh POST to domain methods |
 | `base.py` | domain | the areas' context, the shared mutation recipe, the card signature |
 | `busy.py` | domain | MO2 busy state: run bookkeeping and the three lock sources |
 | `reading.py` | domain | reading state and the virtual Data |
@@ -1165,7 +1165,6 @@ The defaults contain no machine-specific paths: the `7z.exe` candidates are asse
 | `launch.py` | domain | launching programs and their windows |
 | `updates.py` | domain | updates from live Nexus: the request through MO2, the daily allowance, the mod cards |
 | `updatepolicy.py` | domain, pure | the decision rules alone: no network, no MO2, no disk - the only part that can be checked with a table |
-| `routes.py` | routing | which path maps to which operation, and nothing else |
 | `plugin.py` | lifecycle | MO2's plugin interface |
 | `config.py` | settings | the port, timeouts, list limits, where to look for 7-Zip; across all layers |
 | `i18n.py` | strings | across all layers |

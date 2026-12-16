@@ -21,7 +21,6 @@ without it those cases are marked skipped rather than failed.
 """
 import ctypes  # noqa: F401  - before the dll paths are swapped, or _ctypes will not load
 import atexit
-import importlib
 import io
 import os
 import shutil
@@ -39,8 +38,6 @@ import common  # noqa: E402
 T = common.T
 
 pkg = common.import_package(with_mobase=True)
-# routes is not in the import_package list - it is loaded separately, under the package's own name
-routes = importlib.import_module(pkg.__name__ + '.routes')
 services, i18n, winapi = pkg.services, pkg.i18n, pkg.winapi
 i18n.set_language('ru')
 r = common.Report(T('contract.title'))
@@ -110,7 +107,7 @@ def make():
     def rename_profile(old, new, timeout, poll_ms):
         os.rename(fx.path('profiles', old), fx.path('profiles', new))
     svc.profileops.rename_native = rename_profile
-    get, post = routes.build(svc)
+    get, post, _ = svc.routes()
     return fx, svc, get, post, log
 
 

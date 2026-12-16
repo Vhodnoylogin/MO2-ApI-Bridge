@@ -71,13 +71,12 @@ Each layer knows only the one below it. Keep it that way.
 | `runtime.py` | threads, sockets, JSON, the token | what the routes do |
 | `services.py` and the domain files | `mobase` and the setup | HTTP, JSON, tokens |
 | `modui.py` | exact MO2 2.5.2 ModList Qt removal and confirmation | HTTP, profile persistence policy |
-| `routes.py` | path names | `mobase`, sockets |
 | `plugin.py` | the MO2 plugin lifecycle | it does nothing by hand, it only wires things |
 | `i18n.py` | strings | across all layers |
 | `journal.py` | levels and sinks | where a written line goes, and what happens when a sink dies |
 
-Adding a route means adding a line to `routes.py`. Method names on the facade are a contract:
-`routes.py` and the tests both refer to them.
+Declare each Endpoint once in services.py. Bind it to a domain method at startup.
+Only fresh POST reads bypass operation replay. Preserve existing tracking for install audits.
 
 ---
 

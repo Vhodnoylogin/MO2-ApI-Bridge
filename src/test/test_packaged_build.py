@@ -55,9 +55,8 @@ class PackagedBuildTests(unittest.TestCase):
 
     def session(self, package):
         services = import_module(package + '.services')
-        routes = import_module(package + '.routes')
         svc = services.Services(self.fixture.organizer, lambda fn, **kwargs: fn(), '')
-        get, _ = routes.build(svc)
+        get, _, _ = svc.routes()
         return get['/session']()
 
     def copy_source(self):

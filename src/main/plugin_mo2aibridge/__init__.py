@@ -15,7 +15,6 @@ Layers, bottom to top; each knows only the one below it:
       launch.py     launching programs, and their windows
       updates.py    update checks against a live Nexus: the request and the allowance
       updatepolicy.py  the update rules alone - no network, no MO2, no disk
-    routes.py    which path maps to what          - knows nothing of mobase or sockets
     plugin.py    the MO2 plugin lifecycle
     config.py    configurable values, across all layers
     i18n.py      strings and translations, across all layers
