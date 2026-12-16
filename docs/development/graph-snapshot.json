@@ -1369,6 +1369,11 @@
       "relation": "observed-on",
       "source_id": "task-94937ee572a64171abf591aa628c1b13-bdbdbbd0",
       "target_id": "mo2-api-bridge-mod-inventory"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "task-66fad72b78ae450d8eda2c1f6b4c0954-bdbdbbd0",
+      "target_id": "mo2-api-bridge-mod-inventory"
     }
   ],
   "nodes": [
@@ -2792,6 +2797,16 @@
         "commit": "cf4620f825c30126dbc0a1388b993b3a4e91beae",
         "artifact": "33c7abef3371065a1ef7b414df35f4aa2e53d9c05d66ec6d677b3bb3dd82fc37",
         "locator": "workspace/task-94937ee572a64171abf591aa628c1b13"
+      }
+    },
+    {
+      "id": "task-66fad72b78ae450d8eda2c1f6b4c0954-bdbdbbd0",
+      "kind": "observation",
+      "payload": {
+        "title": "Existing Bridge inventory refactor only. 60 equal fake MO2 analysis responses, facade signatures unchanged, 35 offline suites passed and 4 live suites skipped on both revisions. 9366 to 9313 Python lines. Median at 100000 shuffled root paths with conflicts 134.288 to 55.548 ms. Next: measure real Qt and VFS costs on isolated MO2 before release.",
+        "commit": "abf95d0d1d8942892b73b122970f2c3da9a2243e",
+        "artifact": "1b52881b8b09dd8ced4362228912fb671ea56071b7bf4558cef31b09b7d2cbf6",
+        "locator": "workspace/task-66fad72b78ae450d8eda2c1f6b4c0954"
       }
     }
   ],
