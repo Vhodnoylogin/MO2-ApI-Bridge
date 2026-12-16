@@ -1414,6 +1414,11 @@
       "relation": "observed-on",
       "source_id": "task-af8a14201942434bb29893ab989c2c4e-bdbdbbd0",
       "target_id": "mo2-api-bridge-mod-inventory"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "task-1c126d561a984a47b3e012dc698ffa9f-bdbdbbd0",
+      "target_id": "mo2-api-bridge-mod-inventory"
     }
   ],
   "nodes": [
@@ -2893,6 +2898,16 @@
         "commit": "c6c6d566e5a06d2ea6675670aa044af7f51c0370",
         "artifact": "75b17f3ff4132d813f89b7af2e032fbebe65ccc2b662c9cfd150e6e9aa3e6139",
         "locator": "workspace/task-af8a14201942434bb29893ab989c2c4e"
+      }
+    },
+    {
+      "id": "task-1c126d561a984a47b3e012dc698ffa9f-bdbdbbd0",
+      "kind": "observation",
+      "payload": {
+        "title": "Retrospective W4 audit only. Real isolated MO2 2.5.2 matched 36 route probes. Four equivalent rows 61.37 to 13.71 ms. Reproduced wrong provider for case alias. Independent review requests changes. Next owner scope and W4 plan before code. No delivery.",
+        "commit": "b2438721cf1c5f1ba99324c2f017e7240a1b1de9",
+        "artifact": "429aece98c66b4a655eb732f838797d8fc60c4a93a0561001d631c14450b7ff2",
+        "locator": "workspace/task-1c126d561a984a47b3e012dc698ffa9f"
       }
     }
   ],
