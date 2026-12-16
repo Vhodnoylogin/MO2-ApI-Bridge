@@ -1374,6 +1374,41 @@
       "relation": "observed-on",
       "source_id": "task-66fad72b78ae450d8eda2c1f6b4c0954-bdbdbbd0",
       "target_id": "mo2-api-bridge-mod-inventory"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-analyze-paths-interface",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-reader-analyze-paths",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-analyze-paths-interface",
+      "target_id": "mo2-api-bridge-reader-analyze-paths"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-loose-member",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-analyze-paths-interface",
+      "target_id": "mo2-api-bridge-loose-member"
+    },
+    {
+      "relation": "belongs-to",
+      "source_id": "mo2-api-bridge-path-observation",
+      "target_id": "mo2-api-bridge"
+    },
+    {
+      "relation": "delegates-to",
+      "source_id": "mo2-api-bridge-analyze-paths-interface",
+      "target_id": "mo2-api-bridge-path-observation"
     }
   ],
   "nodes": [
@@ -2807,6 +2842,42 @@
         "commit": "abf95d0d1d8942892b73b122970f2c3da9a2243e",
         "artifact": "1b52881b8b09dd8ced4362228912fb671ea56071b7bf4558cef31b09b7d2cbf6",
         "locator": "workspace/task-66fad72b78ae450d8eda2c1f6b4c0954"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-analyze-paths-interface",
+      "kind": "interface",
+      "payload": {
+        "commit": "8a909daf01884a16ce03611bb12514f2a4018b9c",
+        "locator": "POST /analyze/paths",
+        "title": "Read selected mod paths and independent provider evidence"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-reader-analyze-paths",
+      "kind": "symbol",
+      "payload": {
+        "commit": "8a909daf01884a16ce03611bb12514f2a4018b9c",
+        "locator": "src/main/plugin_mo2aibridge/reading.py:Reader.analyze_paths",
+        "title": "Reader.analyze_paths"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-loose-member",
+      "kind": "symbol",
+      "payload": {
+        "commit": "8a909daf01884a16ce03611bb12514f2a4018b9c",
+        "locator": "src/main/plugin_mo2aibridge/vfsverify.py:loose_member",
+        "title": "loose_member"
+      }
+    },
+    {
+      "id": "mo2-api-bridge-path-observation",
+      "kind": "symbol",
+      "payload": {
+        "commit": "8a909daf01884a16ce03611bb12514f2a4018b9c",
+        "locator": "src/main/plugin_mo2aibridge/vfsverify.py:path_observation",
+        "title": "path_observation"
       }
     }
   ],
