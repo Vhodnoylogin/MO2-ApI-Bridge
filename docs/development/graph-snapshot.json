@@ -1409,6 +1409,11 @@
       "relation": "delegates-to",
       "source_id": "mo2-api-bridge-analyze-paths-interface",
       "target_id": "mo2-api-bridge-path-observation"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "task-af8a14201942434bb29893ab989c2c4e-bdbdbbd0",
+      "target_id": "mo2-api-bridge-mod-inventory"
     }
   ],
   "nodes": [
@@ -2878,6 +2883,16 @@
         "commit": "8a909daf01884a16ce03611bb12514f2a4018b9c",
         "locator": "src/main/plugin_mo2aibridge/vfsverify.py:path_observation",
         "title": "path_observation"
+      }
+    },
+    {
+      "id": "task-af8a14201942434bb29893ab989c2c4e-bdbdbbd0",
+      "kind": "observation",
+      "payload": {
+        "title": "Preserved 36 endpoint bindings, then added fresh POST /analyze/paths. Lean and Z3 models checked before edits, including negative controls. Verified 37 bindings, 35 offline suites passed, 4 live suites skipped. Seven implementation mutants detected. Next: isolated MO2 acceptance and independent release review.",
+        "commit": "c6c6d566e5a06d2ea6675670aa044af7f51c0370",
+        "artifact": "75b17f3ff4132d813f89b7af2e032fbebe65ccc2b662c9cfd150e6e9aa3e6139",
+        "locator": "workspace/task-af8a14201942434bb29893ab989c2c4e"
       }
     }
   ],
