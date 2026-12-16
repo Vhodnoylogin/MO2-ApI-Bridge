@@ -62,6 +62,13 @@ def requested_paths(body, limit):
     return paths
 
 
+def identity_allowed(found, exact, readable):
+    """Native identity checks: 1 only when every flag is exactly 1, else 0."""
+    if found == 1 and exact == 1 and readable == 1:
+        return 1
+    return 0
+
+
 def loose_member(root, path):
     """Stat a validated relative path. An inaccessible mod root is not an empty mod."""
     if not root or not os.path.isabs(root):

@@ -442,6 +442,15 @@ class Reader(Domain):
 
         return self.run_main(lambda: {'path': p, 'real': self.o.resolvePath(p)})
 
+    def _exact_target(self, name):
+        mod = self.o.modList().getMod(name)
+        observed = safe(lambda: mod.name()) if mod is not None else None
+        exact = 1 if isinstance(observed, str) and observed != '' and observed == name else 0
+        found = 1 if mod is not None else 0
+        readable = 1 if isinstance(observed, str) else 0
+        if not vfsverify.identity_allowed(found, exact, readable):
+            raise ValueError(i18n.t('err.noSuchMod', mod=name))
+
     def analyze_paths(self, body):
         paths = vfsverify.requested_paths(body, self.limit('vfsVerifyPathLimit'))
         name = body.get('name')
@@ -452,6 +461,7 @@ class Reader(Domain):
 
         def collect():
             self.ctx.expected(body)
+            self._exact_target(name)
             before = dict(self.native_identity(name, include_order=True), bridgeMutation=epoch)
             if before['target'] is None:
                 raise ValueError(i18n.t('err.noSuchMod', mod=name))

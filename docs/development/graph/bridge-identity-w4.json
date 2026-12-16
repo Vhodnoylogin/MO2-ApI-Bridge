@@ -1,0 +1,290 @@
+{
+  "architecture": {
+    "edges": [
+      {
+        "relation": "addresses",
+        "source_id": "bridge-identity-allow",
+        "target_id": "bridge-selected-identity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "bridge-identity-api",
+        "target_id": "bridge-selected-identity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "bridge-identity-collect",
+        "target_id": "bridge-selected-identity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "bridge-identity-reader",
+        "target_id": "bridge-selected-identity"
+      },
+      {
+        "relation": "addresses",
+        "source_id": "bridge-identity-resolve",
+        "target_id": "bridge-selected-identity"
+      },
+      {
+        "relation": "allocates",
+        "source_id": "bridge-selected-identity",
+        "target_id": "bridge-identity-design"
+      },
+      {
+        "relation": "calls",
+        "source_id": "bridge-identity-collect",
+        "target_id": "bridge-identity-resolve"
+      },
+      {
+        "relation": "calls",
+        "source_id": "bridge-identity-resolve",
+        "target_id": "bridge-identity-allow"
+      },
+      {
+        "relation": "contains-function",
+        "source_id": "bridge-identity-reader",
+        "target_id": "bridge-identity-allow"
+      },
+      {
+        "relation": "contains-function",
+        "source_id": "bridge-identity-reader",
+        "target_id": "bridge-identity-collect"
+      },
+      {
+        "relation": "contains-function",
+        "source_id": "bridge-identity-reader",
+        "target_id": "bridge-identity-resolve"
+      },
+      {
+        "relation": "declares",
+        "source_id": "mo2-api-bridge",
+        "target_id": "bridge-selected-identity"
+      },
+      {
+        "relation": "decomposes-into",
+        "source_id": "bridge-identity-design",
+        "target_id": "bridge-identity-reader"
+      },
+      {
+        "relation": "designed-as",
+        "source_id": "mo2-api-bridge",
+        "target_id": "bridge-identity-design"
+      },
+      {
+        "relation": "exposes-contract",
+        "source_id": "bridge-identity-reader",
+        "target_id": "bridge-identity-api"
+      },
+      {
+        "relation": "implements-contract",
+        "source_id": "bridge-identity-allow",
+        "target_id": "bridge-identity-api"
+      },
+      {
+        "relation": "implements-contract",
+        "source_id": "bridge-identity-collect",
+        "target_id": "bridge-identity-api"
+      },
+      {
+        "relation": "implements-contract",
+        "source_id": "bridge-identity-resolve",
+        "target_id": "bridge-identity-api"
+      }
+    ],
+    "judgments": [
+      {
+        "id": "bridge-identity-collect-law",
+        "node": "bridge-identity-collect",
+        "premises": [
+          "bridge-identity-resolve-law"
+        ]
+      },
+      {
+        "id": "bridge-identity-contract-law",
+        "node": "bridge-identity-api",
+        "premises": [
+          "bridge-identity-collect-law"
+        ]
+      },
+      {
+        "id": "bridge-identity-filter-law",
+        "node": "bridge-identity-allow",
+        "premises": [
+          "admit",
+          "exclude"
+        ]
+      },
+      {
+        "id": "bridge-identity-law",
+        "node": "bridge-selected-identity",
+        "obligation": "bridge-selected-identity-check",
+        "premises": [
+          "bridge-identity-contract-law"
+        ]
+      },
+      {
+        "id": "bridge-identity-resolve-law",
+        "node": "bridge-identity-resolve",
+        "premises": [
+          "bridge-identity-filter-law"
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "id": "bridge-identity-allow",
+        "kind": "function",
+        "locator": {
+          "path": "src/main/plugin_mo2aibridge/vfsverify.py",
+          "symbol": "identity_allowed"
+        },
+        "title": "Decide identity admission"
+      },
+      {
+        "id": "bridge-identity-api",
+        "kind": "module-contract",
+        "title": "Admit only exact readable targets"
+      },
+      {
+        "id": "bridge-identity-collect",
+        "kind": "function",
+        "locator": {
+          "path": "src/main/plugin_mo2aibridge/reading.py",
+          "symbol": "Reader.analyze_paths"
+        },
+        "title": "Collect the selected paths"
+      },
+      {
+        "id": "bridge-identity-design",
+        "kind": "architecture",
+        "title": "Reject unresolved or aliased names"
+      },
+      {
+        "id": "bridge-identity-reader",
+        "kind": "module",
+        "title": "Read the native mod on Qt"
+      },
+      {
+        "id": "bridge-identity-resolve",
+        "kind": "function",
+        "locator": {
+          "path": "src/main/plugin_mo2aibridge/reading.py",
+          "symbol": "Reader._exact_target"
+        },
+        "title": "Check the native canonical name"
+      },
+      {
+        "entry": "bridge-selected-identity",
+        "id": "bridge-selected-identity",
+        "kind": "requirement",
+        "title": "Exact canonical identity before native origins"
+      },
+      {
+        "id": "mo2-api-bridge",
+        "kind": "product",
+        "title": "MO2 API Bridge"
+      }
+    ],
+    "product": "mo2-api-bridge"
+  },
+  "base": "63554302a82b4ec3e379e43174dd8129d9c17f9a",
+  "features": [
+    "mo2-api-bridge-mod-inventory"
+  ],
+  "graph": {
+    "edges": [],
+    "nodes": [
+      {
+        "id": "mo2-api-bridge",
+        "kind": "product"
+      },
+      {
+        "id": "mo2-api-bridge-mod-inventory",
+        "kind": "feature"
+      }
+    ],
+    "removeEdges": []
+  },
+  "id": "bridge-identity-w4",
+  "implementationPaths": [
+    "src/main/plugin_mo2aibridge/reading.py",
+    "src/main/plugin_mo2aibridge/vfsverify.py",
+    "src/test/test_bridge_identity.py"
+  ],
+  "obligations": [
+    "bridge-selected-identity-check"
+  ],
+  "planSha256": "08c55cc360d6b9d92bf6e2dcf8466dec083020e7b2b4e0b72bdd2b87e37c60f0",
+  "product": "mo2-api-bridge",
+  "proofSha256": "b36b6a53a725ac0bc837a4e72235fa380675108d2e1752da25763a4d58af448c",
+  "requirements": [
+    "bridge-selected-identity"
+  ],
+  "tests": {
+    "edges": [
+      {
+        "relation": "declares-test",
+        "source_id": "mo2-api-bridge",
+        "target_id": "bridge-identity-test"
+      },
+      {
+        "relation": "tests-function",
+        "source_id": "bridge-identity-test",
+        "target_id": "bridge-identity-allow"
+      },
+      {
+        "relation": "verifies",
+        "source_id": "bridge-identity-test",
+        "target_id": "bridge-selected-identity"
+      }
+    ],
+    "nodes": [
+      {
+        "binding": {
+          "assertionLines": [
+            5,
+            7,
+            9,
+            11,
+            13,
+            15,
+            17,
+            19,
+            21,
+            23,
+            25
+          ],
+          "controlSourceSha256": [
+            "7ae7c952cc854c576e685ea97dd1184559674d02bd8ec45b5ab87768a859d6c8",
+            "938259541ebce777d2bb15404358deb521469a642fbc0025645237b6e4561119",
+            "f93d2aeee81fc79899510b9235a427340f9eba02484fd5f98062d8b690070611",
+            "14fd6a90a1adeb558d425f374a59e90da4fa86358c6fda7cec9fd02c800b9dc2",
+            "2c73cc52d5edf39757cb246cb48b5c18de53e0b46d114eef572d098af2d5a8c0",
+            "6b25afbc741bd805bbb697f751c73312773730588d2d87393a7ffb8950e8ce1d",
+            "a93e61b1d42900032458aa0cfeeebcf19c5c5710d01a05061cb00dacb786b43c",
+            "9d5b9494278fff5afb7c2ae9730a404dbbcc3a8a285f6aa09f6edfade95603b5",
+            "2ecb48e05535bf83b90cd85b0f1101f5cdca60bfd87bd436a7d93fedd621b848",
+            "4f4b82dfafabb8cedc07449488b8ec1f554739da014e858378e7d8c5f509c752",
+            "f8bd8a3bca9953b4322c2383a047400cfe29ff7ce660e6959b9992e6a3736d8b"
+          ],
+          "definitionSha256": "85081779241a73c7698c255cb71b630d7329a78f680d18ebcc06b02b0714ece6",
+          "functionSource": {
+            "path": "src/main/plugin_mo2aibridge/vfsverify.py",
+            "sha256": "308cf162efe02f42d383f11c3a8c52680985931e90c8137e709700933727a003",
+            "symbol": "identity_allowed"
+          },
+          "testSource": {
+            "path": "src/test/test_bridge_identity.py",
+            "sha256": "baefdcd3cd71cc8749836f0bec4a13cc52d8b499adf7dea67c78ade3270ed48c",
+            "symbol": "test_bridge_identity"
+          }
+        },
+        "id": "bridge-identity-test",
+        "kind": "test",
+        "obligation": "bridge-selected-identity-check"
+      }
+    ]
+  },
+  "version": 3
+}
