@@ -1364,6 +1364,11 @@
       "relation": "reports",
       "source_id": "bridge-peer-controls-20261215",
       "target_id": "bridge-unrelated-peer-reversal-20261215"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "task-94937ee572a64171abf591aa628c1b13-bdbdbbd0",
+      "target_id": "mo2-api-bridge-mod-inventory"
     }
   ],
   "nodes": [
@@ -2777,6 +2782,16 @@
       "payload": {
         "title": "An unrelated change must suppress a target-only inverse. An unreadable peer cannot establish that no change occurred.",
         "state": "resolved"
+      }
+    },
+    {
+      "id": "task-94937ee572a64171abf591aa628c1b13-bdbdbbd0",
+      "kind": "observation",
+      "payload": {
+        "title": "Proposal only: add read-only POST /analyze/paths for one mod and a bounded list of relative paths. Return per-path providers, membership, winner and explicit unknowns with before/after profile identity. Reject traversal and stale identity. No full inventory claim or changes. Reviewed 28 Python files (9366 lines). Next: validate parity and Qt cost for bounded samples before refactoring.",
+        "commit": "cf4620f825c30126dbc0a1388b993b3a4e91beae",
+        "artifact": "33c7abef3371065a1ef7b414df35f4aa2e53d9c05d66ec6d677b3bb3dd82fc37",
+        "locator": "workspace/task-94937ee572a64171abf591aa628c1b13"
       }
     }
   ],
