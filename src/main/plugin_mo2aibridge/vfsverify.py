@@ -62,6 +62,41 @@ def requested_paths(body, limit):
     return paths
 
 
+def loose_member(root, path):
+    """Stat a validated relative path. An inaccessible mod root is not an empty mod."""
+    if not root or not os.path.isabs(root):
+        return None
+    try:
+        entry = os.lstat(root)
+        for part in path.split('/'):
+            if not stat.S_ISDIR(entry.st_mode) or _redirected(entry):
+                return None
+            root = os.path.join(root, part)
+            try:
+                entry = os.lstat(root)
+            except FileNotFoundError:
+                return False
+        return None if _redirected(entry) else stat.S_ISREG(entry.st_mode)
+    except (OSError, ValueError):
+        return None
+
+
+def _redirected(entry):
+    return (stat.S_ISLNK(entry.st_mode) or
+            getattr(entry, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def path_observation(path, name, origins, member, reason=None):
+    """Absence is known. A changed snapshot invalidates both independent channels."""
+    if reason:
+        origins = member = None
+    known = origins is not None and member is not None
+    return {'path': path, 'status': reason or ('ok' if known else 'unknown'),
+            'looseMember': member, 'origins': origins,
+            'provider': name in origins if origins is not None else None,
+            'winner': origins[0] if origins else None}
+
+
 def file_row(path, status):
     return {'path': path, 'status': status, 'winner': None, 'origins': None,
             'real': None, 'archive': None, 'sha256': None}

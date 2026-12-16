@@ -98,6 +98,7 @@ class Services(object):
                     'qtModalInspection': True,
                     'launchOperationEvidence': True,
                     'vfsBatchVerification': True,
+                    'modPathAnalysis': True,
                     'expectedTargets': ['expectedServerBootId', 'expectedInstance', 'expectedProfile'],
                     'snapshotAtomic': False, 'externalWritersTracked': False},
                 'mutation': self.ctx.mutations.snapshot()}
@@ -176,3 +177,4 @@ class Services(object):
     mods_remove = Endpoint('/mods/remove', 'modops.mods_remove', post=True)
 
     vfs_verify = Endpoint('/vfs/verify', 'reader.vfs_verify', post=True, fresh=True)
+    analyze_paths = Endpoint('/analyze/paths', 'reader.analyze_paths', post=True, fresh=True)

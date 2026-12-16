@@ -52,7 +52,7 @@ GET_ROUTES = ['/ping', '/api', '/mods', '/mod', '/analyze', '/profiles', '/plugi
               '/origins', '/resolve', '/dirs', '/procs', '/windows', '/windows/modals', '/updates',
               '/session', '/operations', '/profiles/capabilities']
 POST_ROUTES = ['/refresh', '/install', '/install/preview', '/install/verify', '/toggle', '/plugins/state', '/plugins/order',
-               '/vfsexport', '/vfs/verify', '/run', '/window', '/mods/priority', '/mods/rename',
+               '/vfsexport', '/vfs/verify', '/analyze/paths', '/run', '/window', '/mods/priority', '/mods/rename',
                '/mods/remove', '/profiles/rename', '/profiles/clone', '/profiles/select', '/profiles/local']
 # Routes that must refuse while MO2 is busy (README, "While the game is running")
 MUTATING = ['/refresh', '/install', '/toggle', '/run', '/plugins/state', '/plugins/order',

@@ -442,6 +442,45 @@ class Reader(Domain):
 
         return self.run_main(lambda: {'path': p, 'real': self.o.resolvePath(p)})
 
+    def analyze_paths(self, body):
+        paths = vfsverify.requested_paths(body, self.limit('vfsVerifyPathLimit'))
+        name = body.get('name')
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(i18n.t('err.needName'))
+        distinct = tuple(dict.fromkeys(paths))
+        epoch = self.ctx.mutations.observation()
+
+        def collect():
+            self.ctx.expected(body)
+            before = dict(self.native_identity(name, include_order=True), bridgeMutation=epoch)
+            if before['target'] is None:
+                raise ValueError(i18n.t('err.noSuchMod', mod=name))
+            if epoch['active']:
+                return before, {}
+            return before, {p: safe(lambda: list(self.o.getFileOrigins(p))) for p in distinct}
+
+        before = after = reason = None
+        origins, members = {}, {}
+        try:
+            before, origins = self.run_main(collect)
+            if epoch['active']:
+                reason = 'bridge-mutation-active'
+            else:
+                root = before['target']['path']
+                members = {path: vfsverify.loose_member(root, path) for path in distinct}
+                after = self.run_main(lambda: self.native_identity(name, include_order=True))
+                after['bridgeMutation'] = self.ctx.mutations.observation()
+                if before != after:
+                    reason = 'snapshot-diverged'
+        except operations.JobPending:
+            reason = 'native-sampling-timeout'
+        snapshot = self.snapshot_evidence({'before': before, 'after': after})
+        rows = {path: vfsverify.path_observation(path, name, origins.get(path), members.get(path), reason)
+                for path in distinct}
+        return {'mod': name, 'count': len(paths), 'snapshot': snapshot,
+                'complete': all(row['status'] == 'ok' for row in rows.values()),
+                'files': [rows[path] for path in paths]}
+
     def _vfs_profile_state(self):
         profile, pl = self.o.profile(), self.o.pluginList()
         plugins = [(name, bool(pl.state(name) & mobase.PluginState.ACTIVE),

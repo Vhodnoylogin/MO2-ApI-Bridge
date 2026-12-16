@@ -222,6 +222,7 @@ The token is supplied by the wrapper and omitted below for brevity.
 | `/plugins/state` | `set`, `apply`, optional `cascade`, `expectedStates`, `expectedPluginsSha256` | enable or disable plugins in bulk |
 | `/plugins/order` | `order`, `apply` | set full priority order, persist native lists and await verified refresh |
 | `/vfs/verify` | `paths`, optional target conditions | read-only batch winners and physical file hashes |
+| `/analyze/paths` | `name`, `paths`, optional target conditions | selected mod files and active VFS providers |
 | `/vfsexport` | `outDir`, `timeout`, `legacyWalk` | dump the entire virtual `Data` to CSV |
 | `/run` | `binary`, `args`, `cwd`, `wait` | launch a tool **inside the VFS**; **irreversible**, see below |
 | `/window` | `hwnd`, `action`, `button` | `close`, or `click` by button caption |
@@ -491,6 +492,32 @@ The native getter snapshot and disk metadata read are not atomic. Replacing payl
 installer choices while keeping the same metadata cannot be detected by this status.
 
 ---
+
+## Selected files — `POST /analyze/paths`
+
+Check `/session` for `capabilities.modPathAnalysis`. Send the exact installed mod name
+and Data-relative paths with the usual token. For example
+
+```json
+{"name":"Alpha Mod","paths":["meshes/shared.nif","textures/alpha.dds"]}
+```
+
+The same path rules as `/vfs/verify` apply (1–128 by default, 1024 UTF-8 bytes per
+path). Optional `expectedProfile`, `expectedInstance` and `expectedServerBootId`
+reject stale requests. Invalid paths and missing mods return HTTP 400.
+
+`files` preserves order and duplicates with slash-normalized paths. `looseMember`
+means a regular file in this mod's directory, including inactive mods. Reparse
+points give unknown membership. `origins` lists active VFS providers in priority
+order, `winner` is the first or null and `provider` says whether this mod is
+listed. Archive contributions can be visible without a loose file.
+An empty list or false is known. A failed observation yields null in the affected
+fields and status `unknown`. `complete` requires every requested row to be `ok`.
+Profile, target, mod order or Bridge mutation drift invalidates all rows.
+Other statuses are `snapshot-diverged`, `bridge-mutation-active` and
+`native-sampling-timeout`. See `snapshot.observations` for the sampled boundaries.
+This fresh read scans no file tree, hashes no payload and makes no atomicity
+guarantee. It samples providers once per distinct path.
 
 ## One-call analysis — `/analyze?name=…&conflicts=1&limit=80`
 
@@ -1234,7 +1261,7 @@ do not mutate the MO2 setup and do not promise those target preconditions.
 HTTP 202 is a pending outcome, not a failure or permission to launch again. Poll
 `GET /operations?id=<operation.id>` until `terminal: true`, then inspect `httpStatus` and
 `result`. POST requests are tracked even without a retry key, apart from the
-fresh read-only `/vfs/verify` route. Operation IDs include the server boot.
+fresh reads `/vfs/verify` and `/analyze/paths`. Operation IDs include the server boot.
 The registry retains up to `operationLimit` outcomes (default 4096), including retained
 old-boot outcomes described above; completed current-boot records otherwise retire at stop;
 it refuses new work at capacity rather than forgetting a key and allowing a duplicate.

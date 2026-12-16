@@ -47,6 +47,160 @@ class VfsVerification(unittest.TestCase):
     def verify(self, *paths, **expected):
         return self.reader.vfs_verify({'paths': list(paths), **expected})
 
+    def analyze(self, *paths, name='Alpha Mod', **extra):
+        return self.svc.analyze_paths(dict(name=name, paths=list(paths), **extra))
+
+    def test_analysis_preserves_duplicates_and_native_priority(self):
+        with patch('os.walk', side_effect=AssertionError('inventory walk')), \
+                patch.object(self.o, 'getFileOrigins', wraps=self.o.getFileOrigins) as lookup:
+            result = self.analyze(self.path, 'nothing', r'meshes\shared.nif')
+        self.assertTrue(result['complete'])
+        self.assertEqual(lookup.call_count, 2)
+        self.assertEqual(len(result['files']), 3)
+        first, absent, repeated = result['files']
+        self.assertEqual(first, repeated)
+        self.assertEqual(first['winner'], 'Beta Mod')
+        self.assertEqual(first['origins'], ['Beta Mod', 'Alpha Mod'])
+        self.assertTrue(first['looseMember'])
+        self.assertTrue(first['provider'])
+        self.assertEqual(absent, dict(path='nothing', winner=None, origins=[],
+                                      provider=False, looseMember=False, status='ok'))
+
+    def test_inactive_file_is_independent_of_visible_providers(self):
+        row = self.analyze(self.path, name='Delta Mod')['files'][0]
+        self.assertTrue(row['looseMember'])
+        self.assertFalse(row['provider'])
+        self.assertEqual(row['winner'], 'Beta Mod')
+
+    def test_empty_origins_are_known_for_unicode_loose_member(self):
+        path = 'textures/снег.dds'
+        Path(self.fx.path('mods', 'Alpha Mod', path)).write_bytes(b'')
+        row = self.analyze(path)['files'][0]
+        self.assertTrue(row['looseMember'])
+        self.assertEqual(row['origins'], [])
+        self.assertEqual(row['status'], 'ok')
+
+    def test_invalid_analysis_paths_never_reach_qt(self):
+        self.reset_service(vfsVerifyPathLimit=2)
+        for args in [(), ('a', 'b', 'c'), ('../a',), ('C:bad',), (r'\\host\x',),
+                     ('a/../b',), ('a:stream',), ('NUL',), ('я'*513,), ('a.',), (None,)]:
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                self.analyze(*args)
+        self.assertEqual(self.qt_calls, 0)
+
+    def test_expected_identity_is_checked_before_origins(self):
+        with patch.object(self.o, 'getFileOrigins') as lookup:
+            for body in [dict(expectedProfile='Other'), dict(expectedInstance='wrong'),
+                         dict(expectedServerBootId='wrong'), dict(name='Missing')]:
+                with self.subTest(body=body), self.assertRaises(ValueError):
+                    self.analyze(self.path, **body)
+            lookup.assert_not_called()
+
+    def test_analysis_failure_does_not_invent_negative_evidence(self):
+        with patch.object(self.o, 'getFileOrigins', side_effect=[PermissionError(), []]):
+            result = self.analyze(self.path, 'gone')
+        self.assertFalse(result['complete'])
+        row, other = result['files']
+        self.assertIsNone(row['origins'])
+        self.assertIsNone(row['provider'])
+        self.assertTrue(row['looseMember'])
+        self.assertEqual(other['status'], 'ok')
+
+    def test_disk_errors_do_not_deny_membership(self):
+        with patch.object(vfsverify, 'loose_member', return_value=None):
+            result = self.analyze(self.path)
+        self.assertFalse(result['complete'])
+        self.assertIsNone(result['files'][0]['looseMember'])
+        self.assertTrue(result['files'][0]['provider'])
+
+    def test_reparse_point_stops_disk_probe(self):
+        import stat
+        link = SimpleNamespace(st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                               st_mode=stat.S_IFDIR)
+        root = self.fx.root
+        with patch('os.lstat', side_effect=[os.stat(root), link, os.stat(__file__)]) as probe:
+            self.assertIsNone(vfsverify.loose_member(root, 'meshes/x.nif'))
+        self.assertEqual(probe.call_count, 2)
+
+    def test_drift_invalidates_whole_batch(self):
+        def drift(_):
+            self.o._profile = 'Second'
+            return ['Alpha Mod']
+        with patch.object(self.o, 'getFileOrigins', side_effect=drift):
+            result = self.analyze(self.path, 'gone')
+        self.assertFalse(result['complete'])
+        self.assertEqual(result['snapshot']['state'], 'diverged')
+        for row in result['files']:
+            self.assertTrue(all(row[k] is None for k in ('winner', 'origins', 'provider', 'looseMember')))
+
+    def test_intervening_lease_invalidates_analysis(self):
+        def mutation(*args):
+            self.svc.ctx.mutations.acquire('test', self.svc.ctx.boot_id).release()
+            return True
+        with patch.object(vfsverify, 'loose_member', side_effect=mutation):
+            self.assertFalse(self.analyze(self.path)['complete'])
+
+    def test_fresh_read_has_no_operation_receipt(self):
+        import json
+        import urllib.request
+        from urllib.error import HTTPError
+        runtime = importlib.import_module(common.NAME + '.runtime')
+        get, post, fresh = self.svc.routes()
+        store = self.svc.ctx.operations
+        srv, _ = runtime.serve(0, runtime.make_handler('offline', get, post, store, fresh))
+        try:
+            url = 'http://127.0.0.1:%d/analyze/paths' % srv.server_address[1]
+            def request(token):
+                raw = json.dumps(dict(name='Alpha Mod', paths=[self.path])).encode()
+                req = urllib.request.Request(url, data=raw, headers={'X-Token': token})
+                with urllib.request.urlopen(req, timeout=5) as response:
+                    return json.load(response)
+            with self.assertRaises(HTTPError) as denied:
+                request('wrong')
+            self.assertEqual(denied.exception.code, 403)
+            with patch.object(self.o, 'getFileOrigins', side_effect=[['Beta Mod'], []]):
+                self.assertEqual(request('offline')['files'][0]['winner'], 'Beta Mod')
+                self.assertIsNone(request('offline')['files'][0]['winner'])
+            self.assertFalse(store.records)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_active_lease_prevents_path_probes(self):
+        lease = self.svc.ctx.mutations.acquire('test', self.svc.ctx.boot_id)
+        try:
+            with patch.object(self.o, 'getFileOrigins') as lookup, patch.object(vfsverify, 'loose_member') as disk:
+                result = self.analyze(self.path)
+                lookup.assert_not_called()
+                disk.assert_not_called()
+            self.assertFalse(result['complete'])
+            self.assertEqual(result['files'][0]['status'], 'bridge-mutation-active')
+        finally:
+            lease.release()
+
+    def test_path_timeout_withholds_partial_observations(self):
+        def delayed(fn):
+            if self.qt_calls:
+                raise operations.JobPending(SimpleNamespace())
+            return self.run_main(fn)
+        with patch.object(self.reader, 'run_main', side_effect=delayed):
+            result = self.analyze(self.path)
+        self.assertFalse(result['complete'])
+        self.assertIsNone(result['files'][0]['winner'])
+        self.assertEqual(result['files'][0]['status'], 'native-sampling-timeout')
+
+    def test_path_classifier_truth_table(self):
+        for reason in (None, 'snapshot-diverged'):
+            for origins in (None, [], ['A'], ['B', 'A']):
+                for member in (None, False, True):
+                    with self.subTest(reason=reason, origins=origins, member=member):
+                        row = vfsverify.path_observation('p', 'A', origins, member, reason)
+                        self.assertEqual(row['status'] == 'ok',
+                                         reason is None and origins is not None and member is not None)
+                        self.assertEqual(row['winner'], origins[0] if origins and not reason else None)
+                        self.assertIs(row['looseMember'], None if reason else member)
+
+
     def test_batch_preserves_order_and_matches_single_reads(self):
         single_origins = self.svc.origins({'path': [self.path]})['origins']
         single_resolve = self.svc.resolve({'path': [self.path]})['real']
