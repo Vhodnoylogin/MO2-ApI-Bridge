@@ -1419,6 +1419,11 @@
       "relation": "observed-on",
       "source_id": "task-1c126d561a984a47b3e012dc698ffa9f-bdbdbbd0",
       "target_id": "mo2-api-bridge-mod-inventory"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "task-fdfda37d30aa4a359d610a6dd6431683-bdbdbbd0",
+      "target_id": "mo2-api-bridge-mod-inventory"
     }
   ],
   "nodes": [
@@ -2908,6 +2913,16 @@
         "commit": "b2438721cf1c5f1ba99324c2f017e7240a1b1de9",
         "artifact": "429aece98c66b4a655eb732f838797d8fc60c4a93a0561001d631c14450b7ff2",
         "locator": "workspace/task-1c126d561a984a47b3e012dc698ffa9f"
+      }
+    },
+    {
+      "id": "task-fdfda37d30aa4a359d610a6dd6431683-bdbdbbd0",
+      "kind": "observation",
+      "payload": {
+        "title": "Planning only. Six corrections traced to decision 3373098153514000004 and registered 23870db171ceb19ad36bfa955dfad30333759517. Identity admitted and verified at fa9bac9ef4be6ab5f2dcb90237655336ab8faf96. Five model preflights in f882c3ab1ad3e2c147210ac377a4ca7b00d5d2e8. Qt admission blocked by absent model in approved inputs. Other four admissions unattempted. Next obtain model authority and recheck each current parent. No release.",
+        "commit": "fa9bac9ef4be6ab5f2dcb90237655336ab8faf96",
+        "artifact": "377213ef2769b2dadb2b1c6285d4081046e1ddec09a6315aa550a45fb90ff982",
+        "locator": "workspace/task-fdfda37d30aa4a359d610a6dd6431683"
       }
     }
   ],
