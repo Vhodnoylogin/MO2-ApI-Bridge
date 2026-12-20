@@ -1424,6 +1424,11 @@
       "relation": "observed-on",
       "source_id": "task-fdfda37d30aa4a359d610a6dd6431683-bdbdbbd0",
       "target_id": "mo2-api-bridge-mod-inventory"
+    },
+    {
+      "relation": "observed-on",
+      "source_id": "task-797446f5e926454aa7a668869a231582-bdbdbbd0",
+      "target_id": "mo2-api-bridge-mod-activation"
     }
   ],
   "nodes": [
@@ -2923,6 +2928,16 @@
         "commit": "fa9bac9ef4be6ab5f2dcb90237655336ab8faf96",
         "artifact": "377213ef2769b2dadb2b1c6285d4081046e1ddec09a6315aa550a45fb90ff982",
         "locator": "workspace/task-fdfda37d30aa4a359d610a6dd6431683"
+      }
+    },
+    {
+      "id": "task-797446f5e926454aa7a668869a231582-bdbdbbd0",
+      "kind": "observation",
+      "payload": {
+        "title": "Proposed 19 feature links and 57 W4 evidence contracts. Lean and Z3 checked abstract gates only. Review knowledge/product-plans/w4-coverage-1220/README.md before historical reconciliation and product model binding. No authority change.",
+        "commit": "054dc360e18c730326fdab62f34dbaf82a823ddb",
+        "artifact": "7f42eaeea8bc62fea93aabbcff89a6d62bf74bae37d8f1a94ded4043f538b2c9",
+        "locator": "workspace/task-797446f5e926454aa7a668869a231582"
       }
     }
   ],
