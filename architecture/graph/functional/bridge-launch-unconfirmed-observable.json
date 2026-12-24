@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "requirement": "bridge-launch-unconfirmed",
+  "obligation": "bridge-launch-unconfirmed-replay",
+  "observable": "A valid admitted tracked native cancellation produces HTTP 200, nativeStartUnconfirmed, a terminal refusal and no confirmed process or game outcome. Poll and exact retained replay agree and the native launch is attempted once.",
+  "entrypoints": [
+    {
+      "repository": "https://github.com/Vhodnoylogin/MO2-ApI-Bridge",
+      "locator": "HTTP POST /run; GET /operations?id={operationRecordId}"
+    }
+  ],
+  "assumptions": "(declare-const usableHandle Bool)\n(declare-const started Bool)\n(declare-const applied Bool)\n(declare-const refused Bool)\n(declare-const processKnown Bool)\n(declare-const gameOutcomeKnown Bool)\n(declare-const retainedExactReplay Bool)\n(declare-const sameTerminalResult Bool)\n(declare-const nativeCalls Int)\n(assert (>= nativeCalls 0))\n(assert (not usableHandle))",
+  "approved": "(and (not started) (not applied) refused (not processKnown) (not gameOutcomeKnown) (=> retainedExactReplay (and sameTerminalResult (= nativeCalls 1))))",
+  "witness": "(and retainedExactReplay (not started) (not applied) refused (not processKnown) (not gameOutcomeKnown) sameTerminalResult (= nativeCalls 1))"
+}

@@ -1,6 +1,6 @@
 # MO2 ApI Bridge
 
-Ветка `develop` содержит кандидата 2.3.9. Bridge проверяет зависимости перед сохранением и при повторном чтении, умеет отключать зависимые плагины по запросу и сохраняет исходный файл для восстановления. [Описание API](src/main/plugin_mo2aibridge/README.ru.md)
+Ветка `develop` содержит кандидата 2.3.9. Bridge проверяет зависимости перед сохранением и при повторном чтении, умеет отключать зависимые плагины по запросу и сохраняет исходный файл для восстановления. [Описание API](development/src/main/plugin_mo2aibridge/README.ru.md)
 
 Версия 2.3.8 сохраняет учёт запуска, пока MO2 создаёт процесс, и выявляет
 изменения сборки через Bridge во время предпросмотра и проверки установки.
@@ -32,8 +32,8 @@ Bridge пишет в журналы предупреждения и ошибки
 Примеры RAR4/RAR5 без сжатия проверены настоящим 7-Zip вне MO2; эти примеры не
 подтверждают штатную установку RAR в MO2 или охват сжатых и solid-архивов RAR.
 
-[English version](README.md) · [Документация API](src/main/plugin_mo2aibridge/README.ru.md)
-· [Проверки](src/test/README.ru.md)
+[English version](README.md) · [Документация API](development/src/main/plugin_mo2aibridge/README.ru.md)
+· [Проверки](development/docs/testing/README.ru.md)
 
 Выборочная штатная установка включается явно и рассчитана на MO2 2.5.2. Вызывающий
 выбирает варианты FOMOD и проверяет рекурсивные требования и совместимость с runtime;
@@ -50,10 +50,13 @@ Bridge исполняет явный выбор и проверяет учёт �
 ## Исходники и выпуск
 
 ```text
-src/main/plugin_mo2aibridge/  рабочий Python-пакет, переводы, инструкции, лицензия MIT
-src/main/pack.py             исходник упаковщика
-src/test/                   исходники проверок и синтетические примеры
-target/                     игнорируемые результаты сборки
+architecture/graph/                       граф, требования, решения и результаты проверок
+architecture/verification/                модели, доказательства и проверка маршрутов
+development/docs/                         документация разработки и проверок
+development/src/main/plugin_mo2aibridge/  рабочий Python-пакет, переводы, инструкции, лицензия MIT
+development/tools/pack.py                 исходник упаковщика
+development/src/test/                     исходники проверок и синтетические примеры
+target/                                   игнорируемые результаты сборки
 ```
 
 Выпущенные исходники и тесты хранятся в `main`, дальнейшая разработка — в одной ветке
@@ -66,7 +69,7 @@ target/                     игнорируемые результаты сбо
 Распаковать архив выпуска в `<MO2>/plugins/`, получив
 `<MO2>/plugins/mo2aibridge/__init__.py`. MO2 выводит имя Python-пакета из установленной
 папки: она должна называться `mo2aibridge`. Копирование всего репозитория плагин не устанавливает.
-При разработке скопировать `src/main/plugin_mo2aibridge/` или создать на неё junction
+При разработке скопировать `development/src/main/plugin_mo2aibridge/` или создать на неё junction
 по указанному пути установки. Перезапустить MO2 для загрузки нового кода.
 
 ## Сборка и проверка
@@ -74,8 +77,8 @@ target/                     игнорируемые результаты сбо
 Из корня репозитория:
 
 ```text
-python src/test/run.py --offline
-python src/main/pack.py
+python development/src/test/run.py --offline
+python development/tools/pack.py
 ```
 
 Упаковщик создаёт `target/release/mo2aibridge-<version>.zip`; другой каталог можно передать
@@ -85,9 +88,11 @@ python src/main/pack.py
 храните вне Git и архива.
 
 Автономные проверки не обращаются к менеджеру владельца. Дополнительные Qt-проверки
-требуют PyQt6. `python src/test/run.py` запускать только с предназначенной для проверки
+требуют PyQt6. `python development/src/test/run.py` запускать только с предназначенной для проверки
 тестовой MO2: живые наборы могут менять её временные данные. Пропуск набора не означает
 проверку работы плагина в MO2. `MO2AIBRIDGE_LANG=ru` включает русский вывод проверок.
 
 Репозиторий: [Vhodnoylogin/MO2-ApI-Bridge](https://github.com/Vhodnoylogin/MO2-ApI-Bridge).
 Разработано при участии [Codex (OpenAI)](https://github.com/codex).
+
+[Инженерные заметки](development/docs/engineering.md) · [Архитектура и история](architecture/README.md)

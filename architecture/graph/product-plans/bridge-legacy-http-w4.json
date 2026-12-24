@@ -1,0 +1,310 @@
+{
+  "version": 4,
+  "id": "bridge-legacy-http-w4",
+  "product": "mo2-api-bridge",
+  "summary": "Bind final compatibility checks to the frozen 36 HTTP routes and the selected-path extension.",
+  "features": [
+    "mo2-api-bridge-operation-replay"
+  ],
+  "decisions": [
+    3373098153514000004
+  ],
+  "requirements": [
+    "bridge-legacy-http"
+  ],
+  "impact": {
+    "nodes": [],
+    "edges": [],
+    "removeEdges": []
+  },
+  "models": [
+    {
+      "obligation": "bridge-legacy-http-check",
+      "contract": "knowledge/functional/bridge-legacy-http-w4.json",
+      "candidate": "knowledge/functional/bridge-legacy-http-w4-candidate.smt2",
+      "negative": "knowledge/functional/bridge-legacy-http-w4-negative.smt2",
+      "evidence": [
+        "knowledge/functional/bridge-six-w4.md"
+      ]
+    }
+  ],
+  "architecture": {
+    "model": "knowledge/product-architecture/bridge-legacy-http-w4.json",
+    "proofs": "knowledge/product-architecture/bridge-legacy-http-w4-proofs.json",
+    "topology": {
+      "product": "mo2-api-bridge",
+      "nodes": [
+        {
+          "id": "bridge-legacy-http",
+          "kind": "requirement",
+          "entry": "bridge-legacy-http",
+          "title": "Bind final compatibility checks to the frozen 36 HTTP routes and the selected-path extension."
+        },
+        {
+          "id": "bridge-legacy-http-allow",
+          "kind": "function",
+          "locator": {
+            "path": "src/test/bridge_http_trace.py",
+            "symbol": "compatibility_passes"
+          },
+          "title": "Evaluate legacy-http flags"
+        },
+        {
+          "id": "bridge-legacy-http-api",
+          "kind": "module-contract",
+          "title": "Require all 36 original method and handler bindings, original authentication and replay classes, and matching prior request and response behavior. Keep the added endpoint a fresh read."
+        },
+        {
+          "id": "bridge-legacy-http-design",
+          "kind": "architecture",
+          "title": "Bind final compatibility checks to the frozen 36 HTTP routes and the selected-path extension."
+        },
+        {
+          "id": "bridge-legacy-http-reader",
+          "kind": "module",
+          "title": "Collect and assess legacy-http observations"
+        },
+        {
+          "id": "bridge-legacy-http-source-1",
+          "kind": "function",
+          "locator": {
+            "path": "src/test/bridge_http_trace.py",
+            "symbol": "compare_routes"
+          },
+          "title": "compare_routes contributes to legacy-http evidence"
+        },
+        {
+          "id": "mo2-api-bridge",
+          "kind": "product",
+          "title": "MO2 API Bridge"
+        }
+      ],
+      "edges": [
+        {
+          "source_id": "bridge-legacy-http-allow",
+          "relation": "addresses",
+          "target_id": "bridge-legacy-http"
+        },
+        {
+          "source_id": "bridge-legacy-http-api",
+          "relation": "addresses",
+          "target_id": "bridge-legacy-http"
+        },
+        {
+          "source_id": "bridge-legacy-http-reader",
+          "relation": "addresses",
+          "target_id": "bridge-legacy-http"
+        },
+        {
+          "source_id": "bridge-legacy-http-source-1",
+          "relation": "addresses",
+          "target_id": "bridge-legacy-http"
+        },
+        {
+          "source_id": "bridge-legacy-http",
+          "relation": "allocates",
+          "target_id": "bridge-legacy-http-design"
+        },
+        {
+          "source_id": "bridge-legacy-http-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-legacy-http-allow"
+        },
+        {
+          "source_id": "bridge-legacy-http-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-legacy-http-source-1"
+        },
+        {
+          "source_id": "mo2-api-bridge",
+          "relation": "declares",
+          "target_id": "bridge-legacy-http"
+        },
+        {
+          "source_id": "bridge-legacy-http-design",
+          "relation": "decomposes-into",
+          "target_id": "bridge-legacy-http-reader"
+        },
+        {
+          "source_id": "mo2-api-bridge",
+          "relation": "designed-as",
+          "target_id": "bridge-legacy-http-design"
+        },
+        {
+          "source_id": "bridge-legacy-http-reader",
+          "relation": "exposes-contract",
+          "target_id": "bridge-legacy-http-api"
+        },
+        {
+          "source_id": "bridge-legacy-http-allow",
+          "relation": "implements-contract",
+          "target_id": "bridge-legacy-http-api"
+        },
+        {
+          "source_id": "bridge-legacy-http-source-1",
+          "relation": "implements-contract",
+          "target_id": "bridge-legacy-http-api"
+        }
+      ],
+      "judgments": [
+        {
+          "id": "bridge-legacy-http-contract-law",
+          "node": "bridge-legacy-http-api",
+          "premises": [
+            "bridge-legacy-http-filter-law"
+          ]
+        },
+        {
+          "id": "bridge-legacy-http-filter-law",
+          "node": "bridge-legacy-http-allow",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        },
+        {
+          "id": "bridge-legacy-http-law",
+          "node": "bridge-legacy-http",
+          "premises": [
+            "bridge-legacy-http-contract-law"
+          ],
+          "obligation": "bridge-legacy-http-check"
+        },
+        {
+          "id": "bridge-legacy-http-source-1-law",
+          "node": "bridge-legacy-http-source-1",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "id": "bridge-legacy-http-test",
+      "locator": {
+        "path": "src/test/test_bridge_legacy_http.py",
+        "symbol": "test_bridge_legacy_http"
+      },
+      "functions": [
+        "bridge-legacy-http-allow"
+      ],
+      "target": "bridge-legacy-http",
+      "obligation": "bridge-legacy-http-check",
+      "efficacy": {
+        "profile": "python-integer-oracle-v1",
+        "cases": [
+          {
+            "args": [
+              0,
+              0,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              0,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              1,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              1,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              0,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              0,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              1
+            ],
+            "expected": 1,
+            "violating": 0
+          },
+          {
+            "args": [
+              2,
+              1,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              2,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              2
+            ],
+            "expected": 0,
+            "violating": 1
+          }
+        ]
+      }
+    }
+  ],
+  "productAcceptance": {
+    "status": "required",
+    "scenario": "Bind final compatibility checks to the frozen 36 HTTP routes and the selected-path extension.",
+    "criteria": [
+      "Use an import-safe compatibility probe. Compare handler targets with b3cfd485b166885d299ca29ee748a603db37fd5d, all original methods, guards, replay and authentication. Keep POST /analyze/paths fresh. Run offline suites, 37 unauthenticated requests and safe positive and refusal probes, deterministic mock launch and Nexus controls, real MO2 conflict and profile races, window latency and equivalent projections. No game or release. Explicitly report untested effects.",
+      "Derive each flag from independent observations. Exercise each missing condition and require the modeled verdict to control the real result. Compare the original 36 bindings and preserve exact identity refusal, run offline regressions and isolated MO2 checks. Record unknown and skipped states. No game or publication."
+    ]
+  }
+}

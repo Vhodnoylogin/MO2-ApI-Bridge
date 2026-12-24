@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "admission": "⟨fun h => rfl, fun h => Bool.noConfusion h⟩",
+  "derivations": {
+    "bridge-legacy-http-filter-law": "fun yes no => ⟨fun h => Eq.symm (yes h), fun h => Eq.symm (no h)⟩",
+    "bridge-legacy-http-contract-law": "fun step b h => Or.elim (Or.symm (Bool.eq_false_or_eq_true b)) (fun no => Eq.trans (And.right step (Eq.trans h no)) (Eq.symm (congrArg (fun x => cond x 1 0) no))) (fun yes => Eq.trans (And.left step (Eq.trans h yes)) (Eq.symm (congrArg (fun x => cond x 1 0) yes)))",
+    "bridge-legacy-http-law": "fun select => select (Bool.and (Nat.beq mapping 1) (Bool.and (Nat.beq guards 1) (Nat.beq behavior 1))) rfl",
+    "bridge-legacy-http-source-1-law": "fun yes no => ⟨fun h => Eq.symm (yes h), fun h => Eq.symm (no h)⟩"
+  },
+  "counterexamples": {
+    "bridge-legacy-http-law": "⟨True.intro, rfl, fun broken => Bool.noConfusion (congrArg (fun x => Nat.beq x 1) broken)⟩"
+  },
+  "domains": {
+    "bridge-legacy-http-law": {
+      "covers": "fun s c r domain => Bool.eq_false_or_eq_true (Bool.and (Nat.beq r 1) (Bool.and (Nat.beq c 1) (Nat.beq s 1)))",
+      "reachable": {
+        "allow": "⟨True.intro, rfl⟩",
+        "deny": "⟨True.intro, rfl⟩"
+      },
+      "total": {
+        "allow": "fun s c r domain chosen => ⟨cond (Bool.and (Nat.beq r 1) (Bool.and (Nat.beq c 1) (Nat.beq s 1))) 1 0, (fun h => Eq.symm (congrArg (fun x => cond x 1 0) h)), (fun h => Eq.symm (congrArg (fun x => cond x 1 0) h)), rfl, congrArg (fun x => cond x 1 0) chosen⟩",
+        "deny": "fun s c r domain chosen => ⟨cond (Bool.and (Nat.beq r 1) (Bool.and (Nat.beq c 1) (Nat.beq s 1))) 1 0, (fun h => Eq.symm (congrArg (fun x => cond x 1 0) h)), (fun h => Eq.symm (congrArg (fun x => cond x 1 0) h)), rfl, congrArg (fun x => cond x 1 0) chosen⟩"
+      }
+    }
+  }
+}

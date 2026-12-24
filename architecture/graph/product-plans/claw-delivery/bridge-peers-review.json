@@ -1,0 +1,5 @@
+{
+  "review": "Independent pre-model reproduction",
+  "case": "A setter can disable an unrelated plugin after sampling. A target-only inverse leaves it disabled. Require complete samples and unknown if a peer becomes unreadable.",
+  "scope": "bridge-recovery"
+}

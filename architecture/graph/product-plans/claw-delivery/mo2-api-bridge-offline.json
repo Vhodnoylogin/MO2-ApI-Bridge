@@ -1,0 +1,20 @@
+{
+  "product": "mo2-api-bridge",
+  "commit": "1c6864a450199e900c461008cddae29d78c07168",
+  "snapshot": "84ad3875f680f5dd0682688e4436371e36194932",
+  "observation": "bridge-peer-controls-20261215",
+  "disposition": "tested-offline",
+  "results": "Complete native peer samples and uncertain state controls passed 35 offline suites. Four live suites skipped. Rebuilt 2.3.9 has 56 members. No live install.",
+  "limitations": "Peer-state controls passed. The changed ZIP needs independent native MO2 verification.",
+  "sourceChecks": [
+    "python -B src/test/run.py --offline",
+    "python -B src/main/pack.py"
+  ],
+  "evidenceHashes": {
+    "qt-verification.json": "4e0b13371bc63f0a9d858436923e81456957bca7e545f1704287e97f98e31163",
+    "verified.json": "41af32ccfe5a56affed11eb5f62392df2a03822d43001b9d4a014a825d79097b",
+    "packaged-controls.json": "0b7b279dbda86116c55a4b679bb68bccef2868919e7cfc0404d59ebcdb909c87",
+    "offline-qt.log": "a87a05c7b91a61315a9ab5a01b90de8894eddf5badc68b6d7949628db073d408",
+    "mo2aibridge-2.3.9.zip": "e727edd6740e1a7112bf4a308a95b32c9ecb67c0e80f27382aab7b145e3da5da"
+  }
+}

@@ -1,0 +1,169 @@
+{
+  "status": "preflight only",
+  "dolt": "a8ai08u0f26p6gf726rs336udipvd7ck",
+  "scope": "9be2d735a589a4e101e2d350d1f010fb5382b6a864deae6c38fff09b8b062ece",
+  "result": {
+    "architecture": {
+      "method": "lean-kernel",
+      "status": "proved-model",
+      "leanVersion": "4.29.1",
+      "sourceSha256": "cdca7a7bbae6db0ff0dd4a16c276c260aec121101b4701016fe0f6d27e405c29",
+      "modelSha256": "f33b3ef8d7418d357cd3713cfc870d980504254dd66dca0f47ca129df32673d9",
+      "proofsSha256": "53dcd474f4a237f8d1b31fb74bccf042d3756945fcaed7ae6acf881ea2746d89",
+      "admission": "proved",
+      "judgments": [
+        "bridge-replace-oracle-contract-law",
+        "bridge-replace-oracle-filter-law",
+        "bridge-replace-oracle-law",
+        "bridge-replace-oracle-source-1-law",
+        "bridge-replace-oracle-source-2-law",
+        "bridge-replace-oracle-source-3-law",
+        "bridge-replace-oracle-source-4-law"
+      ],
+      "negativeControls": [
+        "bridge-replace-oracle-law"
+      ],
+      "compositions": [
+        "bridge-replace-oracle-law"
+      ],
+      "coverage": [
+        {
+          "id": "bridge-replace-oracle",
+          "node": "bridge-replace-oracle",
+          "status": "modeled",
+          "obligations": [
+            {
+              "id": "bridge-replace-oracle-check",
+              "classes": [
+                "allow",
+                "deny"
+              ],
+              "status": "proved-model"
+            }
+          ]
+        }
+      ],
+      "domainTheorems": [
+        "covers:bridge-replace-oracle-law",
+        "reachable:bridge-replace-oracle-law:allow",
+        "reachable:bridge-replace-oracle-law:deny",
+        "total:bridge-replace-oracle-law:allow",
+        "total:bridge-replace-oracle-law:deny"
+      ],
+      "leanExecutableSha256": "ab2545b2704f9d7845aa2bb1f410c6a7f28f04eb85e3708b4e82a4376b5e7fbb",
+      "axioms": {
+        "admission": [],
+        "bridge-replace-oracle-filter-law": [],
+        "bridge-replace-oracle-source-1-law": [],
+        "bridge-replace-oracle-source-2-law": [],
+        "bridge-replace-oracle-source-3-law": [],
+        "bridge-replace-oracle-source-4-law": [],
+        "bridge-replace-oracle-contract-law": [],
+        "bridge-replace-oracle-law": [],
+        "reachable:bridge-replace-oracle-law:allow": [],
+        "total:bridge-replace-oracle-law:allow": [],
+        "reachable:bridge-replace-oracle-law:deny": [],
+        "total:bridge-replace-oracle-law:deny": [],
+        "covers:bridge-replace-oracle-law": [],
+        "negative:bridge-replace-oracle-law": [],
+        "composed:bridge-replace-oracle-law": []
+      }
+    },
+    "testProofs": {
+      "bridge-replace-oracle-test": {
+        "version": 1,
+        "method": "lean-kernel",
+        "profile": "python-integer-oracle-v1",
+        "status": "proved-model",
+        "test": "bridge-replace-oracle-test",
+        "definitionSha256": "f102d86fca2618db32ad0d27a593e5a37324c09e46bd75dc8d65dd0ce18e6662",
+        "modelSha256": "f33b3ef8d7418d357cd3713cfc870d980504254dd66dca0f47ca129df32673d9",
+        "leanVersion": "4.29.1",
+        "sourceSha256": "a373b84562a362207ed9bc571d45dc12d99416f479bd13b3e0247c246978d390",
+        "theorems": [
+          "agpkTestCase0",
+          "agpkTestCase1",
+          "agpkTestCase2",
+          "agpkTestCase3",
+          "agpkTestCase4",
+          "agpkTestCase5",
+          "agpkTestCase6",
+          "agpkTestCase7",
+          "agpkTestCase8",
+          "agpkTestCase9",
+          "agpkTestCase10"
+        ],
+        "axioms": [],
+        "leanExecutableSha256": "ab2545b2704f9d7845aa2bb1f410c6a7f28f04eb85e3708b4e82a4376b5e7fbb"
+      }
+    },
+    "checks": [
+      {
+        "obligation": "bridge-replace-oracle-check",
+        "candidate": {
+          "status": "covers",
+          "solverVersion": "4.16.0",
+          "inputs": {
+            "assumptions": "23d0e3742146c75851226db3dfe589182a279fa1fc0a8beeb32e1b1fc255dc98",
+            "approved": "9c6a18694c9003599bb16fb48876bce1d1b222d652d62aba26ba24253cf8ffe3",
+            "candidate": "bb912f37fe56e38f59295cecae4b56c755f211f1a5c1f2c6f5b32567af8e854c",
+            "witness": "c2ac661db4625f2b23e72cae0963878985bee97e13e4b6fa0b5b57bab30c4475"
+          },
+          "checks": {
+            "domain": {
+              "status": "sat"
+            },
+            "witness": {
+              "status": "sat"
+            },
+            "sensitivity": {
+              "status": "sat"
+            },
+            "weakness": {
+              "status": "unsat"
+            }
+          },
+          "tools": {
+            "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+            "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+            "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+            "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+            "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+          }
+        },
+        "negative": {
+          "status": "weaker",
+          "solverVersion": "4.16.0",
+          "inputs": {
+            "assumptions": "23d0e3742146c75851226db3dfe589182a279fa1fc0a8beeb32e1b1fc255dc98",
+            "approved": "9c6a18694c9003599bb16fb48876bce1d1b222d652d62aba26ba24253cf8ffe3",
+            "candidate": "3c3d275bee475e8e022cac13a283056ba3cbf4ebcd3b68d10225f89d43edb10f",
+            "witness": "c2ac661db4625f2b23e72cae0963878985bee97e13e4b6fa0b5b57bab30c4475"
+          },
+          "checks": {
+            "domain": {
+              "status": "sat"
+            },
+            "witness": {
+              "status": "sat"
+            },
+            "sensitivity": {
+              "status": "sat"
+            },
+            "weakness": {
+              "status": "sat",
+              "counterexample": "[refusal = 1, confirmed = 0, cleanup = 1, result = 1]"
+            }
+          },
+          "tools": {
+            "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+            "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+            "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+            "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+            "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+          }
+        }
+      }
+    ]
+  }
+}

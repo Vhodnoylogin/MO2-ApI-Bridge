@@ -1,0 +1,165 @@
+{
+  "status": "preflight only",
+  "dolt": "a8ai08u0f26p6gf726rs336udipvd7ck",
+  "scope": "46c622f8dc8d12bfe8559529bbea4b75c06cbbd3c21e9cb5ec72251942bc8273",
+  "result": {
+    "architecture": {
+      "method": "lean-kernel",
+      "status": "proved-model",
+      "leanVersion": "4.29.1",
+      "sourceSha256": "fcfa04df6f653d6dbc727b1fd55cc974b2393a9f1dcf18952fb7466e31e5b72a",
+      "modelSha256": "ce22b3e9857a213c53bf4da99f940a21c9e7716b644fbd1057b091200ee475b7",
+      "proofsSha256": "918a8a4ba0a9fce12c05d07d84ac723009800fedd88ea8e2931e549017ffba0e",
+      "admission": "proved",
+      "judgments": [
+        "bridge-path-ancestry-contract-law",
+        "bridge-path-ancestry-filter-law",
+        "bridge-path-ancestry-law",
+        "bridge-path-ancestry-source-1-law",
+        "bridge-path-ancestry-source-2-law"
+      ],
+      "negativeControls": [
+        "bridge-path-ancestry-law"
+      ],
+      "compositions": [
+        "bridge-path-ancestry-law"
+      ],
+      "coverage": [
+        {
+          "id": "bridge-path-ancestry",
+          "node": "bridge-path-ancestry",
+          "status": "modeled",
+          "obligations": [
+            {
+              "id": "bridge-path-ancestry-check",
+              "classes": [
+                "allow",
+                "deny"
+              ],
+              "status": "proved-model"
+            }
+          ]
+        }
+      ],
+      "domainTheorems": [
+        "covers:bridge-path-ancestry-law",
+        "reachable:bridge-path-ancestry-law:allow",
+        "reachable:bridge-path-ancestry-law:deny",
+        "total:bridge-path-ancestry-law:allow",
+        "total:bridge-path-ancestry-law:deny"
+      ],
+      "leanExecutableSha256": "ab2545b2704f9d7845aa2bb1f410c6a7f28f04eb85e3708b4e82a4376b5e7fbb",
+      "axioms": {
+        "admission": [],
+        "bridge-path-ancestry-filter-law": [],
+        "bridge-path-ancestry-source-1-law": [],
+        "bridge-path-ancestry-source-2-law": [],
+        "bridge-path-ancestry-contract-law": [],
+        "bridge-path-ancestry-law": [],
+        "reachable:bridge-path-ancestry-law:allow": [],
+        "total:bridge-path-ancestry-law:allow": [],
+        "reachable:bridge-path-ancestry-law:deny": [],
+        "total:bridge-path-ancestry-law:deny": [],
+        "covers:bridge-path-ancestry-law": [],
+        "negative:bridge-path-ancestry-law": [],
+        "composed:bridge-path-ancestry-law": []
+      }
+    },
+    "testProofs": {
+      "bridge-path-ancestry-test": {
+        "version": 1,
+        "method": "lean-kernel",
+        "profile": "python-integer-oracle-v1",
+        "status": "proved-model",
+        "test": "bridge-path-ancestry-test",
+        "definitionSha256": "1b815a93607690d46167a18ac7a5147cd9dd4ad292eac4210310cd419590f409",
+        "modelSha256": "ce22b3e9857a213c53bf4da99f940a21c9e7716b644fbd1057b091200ee475b7",
+        "leanVersion": "4.29.1",
+        "sourceSha256": "9209a1cc6d926d8a71b626a4f09b90ff4d167c7a90a7b5b10e11a46f103c3b20",
+        "theorems": [
+          "agpkTestCase0",
+          "agpkTestCase1",
+          "agpkTestCase2",
+          "agpkTestCase3",
+          "agpkTestCase4",
+          "agpkTestCase5",
+          "agpkTestCase6",
+          "agpkTestCase7",
+          "agpkTestCase8",
+          "agpkTestCase9",
+          "agpkTestCase10"
+        ],
+        "axioms": [],
+        "leanExecutableSha256": "ab2545b2704f9d7845aa2bb1f410c6a7f28f04eb85e3708b4e82a4376b5e7fbb"
+      }
+    },
+    "checks": [
+      {
+        "obligation": "bridge-path-ancestry-check",
+        "candidate": {
+          "status": "covers",
+          "solverVersion": "4.16.0",
+          "inputs": {
+            "assumptions": "13104e5ea3bd883d3dd1a6e9b84b73dd6410371bf41fc0c64934c82d7caaa89c",
+            "approved": "fdcf91307f982bb8ee983ff6269b47950fb3428d9eef7b575a40693d8b6b3d41",
+            "candidate": "c87f2a7606c7d234ef02a30dd7cba235b980f9b59e9e3b3af1f62425ab9cbc02",
+            "witness": "e92aaf036fb6de01bfeaa04b8adfd1238dc5bc8edc5e00cd1d64739682b5a8d8"
+          },
+          "checks": {
+            "domain": {
+              "status": "sat"
+            },
+            "witness": {
+              "status": "sat"
+            },
+            "sensitivity": {
+              "status": "sat"
+            },
+            "weakness": {
+              "status": "unsat"
+            }
+          },
+          "tools": {
+            "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+            "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+            "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+            "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+            "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+          }
+        },
+        "negative": {
+          "status": "weaker",
+          "solverVersion": "4.16.0",
+          "inputs": {
+            "assumptions": "13104e5ea3bd883d3dd1a6e9b84b73dd6410371bf41fc0c64934c82d7caaa89c",
+            "approved": "fdcf91307f982bb8ee983ff6269b47950fb3428d9eef7b575a40693d8b6b3d41",
+            "candidate": "feb6da1c828a8c45d803086b660100e93a4920358ffe53cdb7c0db04f111fd3f",
+            "witness": "e92aaf036fb6de01bfeaa04b8adfd1238dc5bc8edc5e00cd1d64739682b5a8d8"
+          },
+          "checks": {
+            "domain": {
+              "status": "sat"
+            },
+            "witness": {
+              "status": "sat"
+            },
+            "sensitivity": {
+              "status": "sat"
+            },
+            "weakness": {
+              "status": "sat",
+              "counterexample": "[descendants = 1, ancestors = 0, root = 1, result = 1]"
+            }
+          },
+          "tools": {
+            "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+            "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+            "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+            "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+            "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+          }
+        }
+      }
+    ]
+  }
+}

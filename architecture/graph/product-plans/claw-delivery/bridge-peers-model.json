@@ -1,0 +1,293 @@
+{
+  "version": 2,
+  "product": "mo2-api-bridge",
+  "parameters": {
+    "a_unchangedPeers": "Bool",
+    "b_targetsMatch": "Bool",
+    "c_freshDiskAndMasters": "Bool",
+    "valid": "Bool",
+    "accepted": "Bool"
+  },
+  "inputParameters": [
+    "a_unchangedPeers",
+    "b_targetsMatch",
+    "c_freshDiskAndMasters"
+  ],
+  "lean": {
+    "version": "4.29.1",
+    "proofIdentifiers": [
+      "Bool.true",
+      "Bool.false",
+      "Bool.noConfusion",
+      "Bool.and",
+      "Bool.and_eq_true_iff",
+      "Bool.eq_false_or_eq_true",
+      "Iff.mp",
+      "And.left",
+      "And.right",
+      "Eq.symm",
+      "Eq.trans",
+      "Or.symm",
+      "True.intro",
+      "rfl"
+    ],
+    "allowedAxioms": [
+      "propext"
+    ]
+  },
+  "assumptions": [
+    {
+      "id": "admit-input",
+      "scope": "component",
+      "claim": "valid = Bool.and a_unchangedPeers b_targetsMatch",
+      "rationale": "Sample all known activations. Require targets to match and the complement to remain unchanged."
+    },
+    {
+      "id": "final-check",
+      "scope": "component",
+      "claim": "accepted = Bool.and valid c_freshDiskAndMasters",
+      "rationale": "Success requires the observed target file and dependency checks after sampling native state again."
+    }
+  ],
+  "witness": {
+    "a_unchangedPeers": "true",
+    "b_targetsMatch": "true",
+    "c_freshDiskAndMasters": "true",
+    "valid": "true",
+    "accepted": "true"
+  },
+  "nodes": [
+    {
+      "id": "mo2-api-bridge",
+      "kind": "product",
+      "title": "mo2-api-bridge"
+    },
+    {
+      "id": "bridge-peers-requirement",
+      "kind": "requirement",
+      "title": "No success when a setter or persistence changed an unrelated plugin",
+      "entry": "bridge-peers-requirement"
+    },
+    {
+      "id": "bridge-peers-architecture",
+      "kind": "architecture",
+      "title": "Separate validation from acceptance"
+    },
+    {
+      "id": "bridge-peers-validate",
+      "kind": "module",
+      "title": "validate bridge-peers"
+    },
+    {
+      "id": "bridge-peers-validate-contract",
+      "kind": "module-contract",
+      "title": "Sample all known activations. Require targets to match and the complement to remain unchanged."
+    },
+    {
+      "id": "bridge-peers-validate-function",
+      "kind": "function",
+      "title": "LoadOrder._apply_plugin_states",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/loadorder.py",
+        "symbol": "LoadOrder._apply_plugin_states"
+      }
+    },
+    {
+      "id": "bridge-peers-publish",
+      "kind": "module",
+      "title": "publish bridge-peers"
+    },
+    {
+      "id": "bridge-peers-publish-contract",
+      "kind": "module-contract",
+      "title": "Success requires the observed target file and dependency checks after sampling native state again."
+    },
+    {
+      "id": "bridge-peers-publish-function",
+      "kind": "function",
+      "title": "LoadOrder.plugins_state",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/loadorder.py",
+        "symbol": "LoadOrder.plugins_state"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source_id": "mo2-api-bridge",
+      "relation": "declares",
+      "target_id": "bridge-peers-requirement"
+    },
+    {
+      "source_id": "mo2-api-bridge",
+      "relation": "designed-as",
+      "target_id": "bridge-peers-architecture"
+    },
+    {
+      "source_id": "bridge-peers-requirement",
+      "relation": "allocates",
+      "target_id": "bridge-peers-architecture"
+    },
+    {
+      "source_id": "bridge-peers-architecture",
+      "relation": "decomposes-into",
+      "target_id": "bridge-peers-validate"
+    },
+    {
+      "source_id": "bridge-peers-validate",
+      "relation": "exposes-contract",
+      "target_id": "bridge-peers-validate-contract"
+    },
+    {
+      "source_id": "bridge-peers-validate",
+      "relation": "contains-function",
+      "target_id": "bridge-peers-validate-function"
+    },
+    {
+      "source_id": "bridge-peers-validate-function",
+      "relation": "implements-contract",
+      "target_id": "bridge-peers-validate-contract"
+    },
+    {
+      "source_id": "bridge-peers-validate",
+      "relation": "addresses",
+      "target_id": "bridge-peers-requirement"
+    },
+    {
+      "source_id": "bridge-peers-validate-contract",
+      "relation": "addresses",
+      "target_id": "bridge-peers-requirement"
+    },
+    {
+      "source_id": "bridge-peers-validate-function",
+      "relation": "addresses",
+      "target_id": "bridge-peers-requirement"
+    },
+    {
+      "source_id": "bridge-peers-architecture",
+      "relation": "decomposes-into",
+      "target_id": "bridge-peers-publish"
+    },
+    {
+      "source_id": "bridge-peers-publish",
+      "relation": "exposes-contract",
+      "target_id": "bridge-peers-publish-contract"
+    },
+    {
+      "source_id": "bridge-peers-publish",
+      "relation": "contains-function",
+      "target_id": "bridge-peers-publish-function"
+    },
+    {
+      "source_id": "bridge-peers-publish-function",
+      "relation": "implements-contract",
+      "target_id": "bridge-peers-publish-contract"
+    },
+    {
+      "source_id": "bridge-peers-publish",
+      "relation": "addresses",
+      "target_id": "bridge-peers-requirement"
+    },
+    {
+      "source_id": "bridge-peers-publish-contract",
+      "relation": "addresses",
+      "target_id": "bridge-peers-requirement"
+    },
+    {
+      "source_id": "bridge-peers-publish-function",
+      "relation": "addresses",
+      "target_id": "bridge-peers-requirement"
+    },
+    {
+      "source_id": "bridge-peers-publish",
+      "relation": "uses-module",
+      "target_id": "bridge-peers-validate"
+    },
+    {
+      "source_id": "bridge-peers-publish-function",
+      "relation": "calls",
+      "target_id": "bridge-peers-validate-function"
+    }
+  ],
+  "judgments": [
+    {
+      "id": "validation-law",
+      "node": "bridge-peers-validate-function",
+      "claim": "Bool.and a_unchangedPeers b_targetsMatch = valid",
+      "premises": [
+        "admit-input"
+      ]
+    },
+    {
+      "id": "publish-law",
+      "node": "bridge-peers-publish-function",
+      "claim": "Bool.and valid c_freshDiskAndMasters = accepted",
+      "premises": [
+        "final-check"
+      ]
+    },
+    {
+      "id": "input-safety",
+      "node": "bridge-peers-validate-contract",
+      "claim": "valid = Bool.true → a_unchangedPeers = Bool.true ∧ b_targetsMatch = Bool.true",
+      "premises": [
+        "validation-law"
+      ]
+    },
+    {
+      "id": "result-safety",
+      "node": "bridge-peers-publish-contract",
+      "claim": "accepted = Bool.true → valid = Bool.true ∧ c_freshDiskAndMasters = Bool.true",
+      "premises": [
+        "publish-law"
+      ]
+    },
+    {
+      "id": "commit-safety",
+      "node": "bridge-peers-requirement",
+      "claim": "accepted = Bool.true → (a_unchangedPeers = Bool.true ∧ b_targetsMatch = Bool.true) ∧ c_freshDiskAndMasters = Bool.true",
+      "premises": [
+        "input-safety",
+        "result-safety"
+      ],
+      "obligation": "bridge-peers-no-false-success",
+      "domain": {
+        "admissible": "True",
+        "classes": [
+          {
+            "id": "denied",
+            "condition": "Bool.and (Bool.and a_unchangedPeers b_targetsMatch) c_freshDiskAndMasters = Bool.false",
+            "outcome": "accepted = Bool.false",
+            "witness": {
+              "a_unchangedPeers": "true",
+              "b_targetsMatch": "false",
+              "c_freshDiskAndMasters": "true"
+            }
+          },
+          {
+            "id": "permitted",
+            "condition": "Bool.and (Bool.and a_unchangedPeers b_targetsMatch) c_freshDiskAndMasters = Bool.true",
+            "outcome": "accepted = Bool.true",
+            "witness": {
+              "a_unchangedPeers": "true",
+              "b_targetsMatch": "true",
+              "c_freshDiskAndMasters": "true"
+            }
+          }
+        ]
+      },
+      "control": {
+        "drop": "input-safety",
+        "class": "denied",
+        "witness": {
+          "a_unchangedPeers": "true",
+          "b_targetsMatch": "false",
+          "c_freshDiskAndMasters": "true",
+          "valid": "true",
+          "accepted": "true"
+        },
+        "rationale": "Without admission a failed second check could still be reported as success."
+      }
+    }
+  ]
+}

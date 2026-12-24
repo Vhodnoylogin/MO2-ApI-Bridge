@@ -1,0 +1,17 @@
+; Arbitrary fixed member, two independent samples. No assumption about callback behavior.
+(declare-const target Bool)
+(declare-const initial Bool)
+(declare-const desired Bool)
+(declare-const afterSetter Bool)
+(declare-const afterFile Bool)
+(declare-const restored Bool)
+(declare-const matches Bool)
+(assert (= matches (and (=> target (and (= afterSetter desired) (= afterFile desired)))
+                        (=> (not target) (and (= afterSetter initial) (= afterFile initial))))))
+(assert (= restored (ite target initial afterFile)))
+(assert (and
+ (=> matches (and (= restored initial) (= afterSetter afterFile)
+                  (= afterFile (ite target desired initial))))
+ (=> (and (not target) (or (distinct afterSetter initial) (distinct afterFile initial)))
+     (not matches))
+ (=> (and (not target) initial (not afterFile)) (distinct restored initial))))

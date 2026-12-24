@@ -1,0 +1,343 @@
+{
+  "version": 2,
+  "product": "mo2-api-bridge",
+  "parameters": {
+    "refusal": "Nat",
+    "confirmed": "Nat",
+    "cleanup": "Nat",
+    "result": "Nat"
+  },
+  "inputParameters": [
+    "refusal",
+    "confirmed",
+    "cleanup"
+  ],
+  "lean": {
+    "version": "4.29.1",
+    "proofIdentifiers": [
+      "Bool.noConfusion",
+      "Bool.eq_false_or_eq_true",
+      "Bool.and",
+      "Nat.beq",
+      "cond",
+      "Eq.symm",
+      "Eq.trans",
+      "And.left",
+      "And.right",
+      "True.intro",
+      "rfl",
+      "congrArg",
+      "Or.elim",
+      "Or.symm",
+      "refusal",
+      "confirmed",
+      "cleanup"
+    ],
+    "allowedAxioms": []
+  },
+  "witness": {
+    "refusal": "1",
+    "confirmed": "1",
+    "cleanup": "1",
+    "result": "1"
+  },
+  "nodes": [
+    {
+      "id": "mo2-api-bridge",
+      "kind": "product",
+      "title": "MO2 API Bridge"
+    },
+    {
+      "id": "bridge-replace-oracle",
+      "kind": "requirement",
+      "title": "Exercise both refused and authorized replacement in the isolated installation suite.",
+      "entry": "bridge-replace-oracle"
+    },
+    {
+      "id": "bridge-replace-oracle-design",
+      "kind": "architecture",
+      "title": "Exercise both refused and authorized replacement in the isolated installation suite."
+    },
+    {
+      "id": "bridge-replace-oracle-reader",
+      "kind": "module",
+      "title": "Collect and assess replace-oracle observations"
+    },
+    {
+      "id": "bridge-replace-oracle-api",
+      "kind": "module-contract",
+      "title": "Pass the replacement test only with an unchanged refused preimage without the key, exact confirmed replacement including metadata and recycle evidence, and verified cleanup. Use only a disposable owned mod."
+    },
+    {
+      "id": "bridge-replace-oracle-allow",
+      "kind": "function",
+      "title": "Evaluate replace-oracle flags",
+      "locator": {
+        "path": "src/test/test_install_modes.py",
+        "symbol": "replacement_passes"
+      }
+    },
+    {
+      "id": "bridge-replace-oracle-source-1",
+      "kind": "function",
+      "title": "main contributes to replace-oracle evidence",
+      "locator": {
+        "path": "src/test/test_install_modes.py",
+        "symbol": "main"
+      }
+    },
+    {
+      "id": "bridge-replace-oracle-source-2",
+      "kind": "function",
+      "title": "__main__ contributes to replace-oracle evidence",
+      "locator": {
+        "path": "src/test/test_install_modes.py",
+        "symbol": "__main__"
+      }
+    },
+    {
+      "id": "bridge-replace-oracle-source-3",
+      "kind": "function",
+      "title": "make_archive contributes to replace-oracle evidence",
+      "locator": {
+        "path": "src/test/test_install_modes.py",
+        "symbol": "make_archive"
+      }
+    },
+    {
+      "id": "bridge-replace-oracle-source-4",
+      "kind": "function",
+      "title": "files_of contributes to replace-oracle evidence",
+      "locator": {
+        "path": "src/test/test_install_modes.py",
+        "symbol": "files_of"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source_id": "mo2-api-bridge",
+      "relation": "declares",
+      "target_id": "bridge-replace-oracle"
+    },
+    {
+      "source_id": "mo2-api-bridge",
+      "relation": "designed-as",
+      "target_id": "bridge-replace-oracle-design"
+    },
+    {
+      "source_id": "bridge-replace-oracle",
+      "relation": "allocates",
+      "target_id": "bridge-replace-oracle-design"
+    },
+    {
+      "source_id": "bridge-replace-oracle-design",
+      "relation": "decomposes-into",
+      "target_id": "bridge-replace-oracle-reader"
+    },
+    {
+      "source_id": "bridge-replace-oracle-reader",
+      "relation": "exposes-contract",
+      "target_id": "bridge-replace-oracle-api"
+    },
+    {
+      "source_id": "bridge-replace-oracle-reader",
+      "relation": "addresses",
+      "target_id": "bridge-replace-oracle"
+    },
+    {
+      "source_id": "bridge-replace-oracle-api",
+      "relation": "addresses",
+      "target_id": "bridge-replace-oracle"
+    },
+    {
+      "source_id": "bridge-replace-oracle-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-replace-oracle-allow"
+    },
+    {
+      "source_id": "bridge-replace-oracle-allow",
+      "relation": "implements-contract",
+      "target_id": "bridge-replace-oracle-api"
+    },
+    {
+      "source_id": "bridge-replace-oracle-allow",
+      "relation": "addresses",
+      "target_id": "bridge-replace-oracle"
+    },
+    {
+      "source_id": "bridge-replace-oracle-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-replace-oracle-source-1"
+    },
+    {
+      "source_id": "bridge-replace-oracle-source-1",
+      "relation": "addresses",
+      "target_id": "bridge-replace-oracle"
+    },
+    {
+      "source_id": "bridge-replace-oracle-source-1",
+      "relation": "implements-contract",
+      "target_id": "bridge-replace-oracle-api"
+    },
+    {
+      "source_id": "bridge-replace-oracle-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-replace-oracle-source-2"
+    },
+    {
+      "source_id": "bridge-replace-oracle-source-2",
+      "relation": "addresses",
+      "target_id": "bridge-replace-oracle"
+    },
+    {
+      "source_id": "bridge-replace-oracle-source-2",
+      "relation": "implements-contract",
+      "target_id": "bridge-replace-oracle-api"
+    },
+    {
+      "source_id": "bridge-replace-oracle-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-replace-oracle-source-3"
+    },
+    {
+      "source_id": "bridge-replace-oracle-source-3",
+      "relation": "addresses",
+      "target_id": "bridge-replace-oracle"
+    },
+    {
+      "source_id": "bridge-replace-oracle-source-3",
+      "relation": "implements-contract",
+      "target_id": "bridge-replace-oracle-api"
+    },
+    {
+      "source_id": "bridge-replace-oracle-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-replace-oracle-source-4"
+    },
+    {
+      "source_id": "bridge-replace-oracle-source-4",
+      "relation": "addresses",
+      "target_id": "bridge-replace-oracle"
+    },
+    {
+      "source_id": "bridge-replace-oracle-source-4",
+      "relation": "implements-contract",
+      "target_id": "bridge-replace-oracle-api"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "admit",
+      "scope": "component",
+      "claim": "Bool.and (Nat.beq refusal 1) (Bool.and (Nat.beq confirmed 1) (Nat.beq cleanup 1)) = Bool.true → 1 = result",
+      "rationale": "Conditional verdict for the complete observation of refusal, confirmed, cleanup. Establish actual component observations independently during acceptance."
+    },
+    {
+      "id": "exclude",
+      "scope": "component",
+      "claim": "Bool.and (Nat.beq refusal 1) (Bool.and (Nat.beq confirmed 1) (Nat.beq cleanup 1)) = Bool.false → 0 = result",
+      "rationale": "Conditional verdict for the complete observation of refusal, confirmed, cleanup. Establish actual component observations independently during acceptance."
+    }
+  ],
+  "judgments": [
+    {
+      "id": "bridge-replace-oracle-filter-law",
+      "node": "bridge-replace-oracle-allow",
+      "claim": "(Bool.and (Nat.beq refusal 1) (Bool.and (Nat.beq confirmed 1) (Nat.beq cleanup 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq refusal 1) (Bool.and (Nat.beq confirmed 1) (Nat.beq cleanup 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    },
+    {
+      "id": "bridge-replace-oracle-contract-law",
+      "node": "bridge-replace-oracle-api",
+      "claim": "∀ flag : Bool, Bool.and (Nat.beq refusal 1) (Bool.and (Nat.beq confirmed 1) (Nat.beq cleanup 1)) = flag → result = cond flag 1 0",
+      "premises": [
+        "bridge-replace-oracle-filter-law"
+      ]
+    },
+    {
+      "id": "bridge-replace-oracle-law",
+      "node": "bridge-replace-oracle",
+      "claim": "result = cond (Bool.and (Nat.beq refusal 1) (Bool.and (Nat.beq confirmed 1) (Nat.beq cleanup 1))) 1 0",
+      "premises": [
+        "bridge-replace-oracle-contract-law"
+      ],
+      "obligation": "bridge-replace-oracle-check",
+      "domain": {
+        "admissible": "True",
+        "classes": [
+          {
+            "id": "deny",
+            "condition": "Bool.and (Nat.beq refusal 1) (Bool.and (Nat.beq confirmed 1) (Nat.beq cleanup 1)) = Bool.false",
+            "outcome": "result = 0",
+            "witness": {
+              "refusal": "1",
+              "confirmed": "0",
+              "cleanup": "1"
+            }
+          },
+          {
+            "id": "allow",
+            "condition": "Bool.and (Nat.beq refusal 1) (Bool.and (Nat.beq confirmed 1) (Nat.beq cleanup 1)) = Bool.true",
+            "outcome": "result = 1",
+            "witness": {
+              "refusal": "1",
+              "confirmed": "1",
+              "cleanup": "1"
+            }
+          }
+        ]
+      },
+      "control": {
+        "class": "deny",
+        "drop": "bridge-replace-oracle-contract-law",
+        "witness": {
+          "refusal": "1",
+          "confirmed": "0",
+          "cleanup": "1",
+          "result": "1"
+        },
+        "rationale": "Omitting the confirmed check would accept a case violating the observable."
+      }
+    },
+    {
+      "id": "bridge-replace-oracle-source-1-law",
+      "node": "bridge-replace-oracle-source-1",
+      "claim": "(Bool.and (Nat.beq refusal 1) (Bool.and (Nat.beq confirmed 1) (Nat.beq cleanup 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq refusal 1) (Bool.and (Nat.beq confirmed 1) (Nat.beq cleanup 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    },
+    {
+      "id": "bridge-replace-oracle-source-2-law",
+      "node": "bridge-replace-oracle-source-2",
+      "claim": "(Bool.and (Nat.beq refusal 1) (Bool.and (Nat.beq confirmed 1) (Nat.beq cleanup 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq refusal 1) (Bool.and (Nat.beq confirmed 1) (Nat.beq cleanup 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    },
+    {
+      "id": "bridge-replace-oracle-source-3-law",
+      "node": "bridge-replace-oracle-source-3",
+      "claim": "(Bool.and (Nat.beq refusal 1) (Bool.and (Nat.beq confirmed 1) (Nat.beq cleanup 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq refusal 1) (Bool.and (Nat.beq confirmed 1) (Nat.beq cleanup 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    },
+    {
+      "id": "bridge-replace-oracle-source-4-law",
+      "node": "bridge-replace-oracle-source-4",
+      "claim": "(Bool.and (Nat.beq refusal 1) (Bool.and (Nat.beq confirmed 1) (Nat.beq cleanup 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq refusal 1) (Bool.and (Nat.beq confirmed 1) (Nat.beq cleanup 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    }
+  ]
+}

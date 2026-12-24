@@ -1,0 +1,277 @@
+{
+  "version": 2,
+  "product": "mo2-api-bridge",
+  "parameters": {
+    "root": "Nat",
+    "ancestors": "Nat",
+    "descendants": "Nat",
+    "result": "Nat"
+  },
+  "inputParameters": [
+    "root",
+    "ancestors",
+    "descendants"
+  ],
+  "lean": {
+    "version": "4.29.1",
+    "proofIdentifiers": [
+      "Bool.noConfusion",
+      "Bool.eq_false_or_eq_true",
+      "Bool.and",
+      "Nat.beq",
+      "cond",
+      "Eq.symm",
+      "Eq.trans",
+      "And.left",
+      "And.right",
+      "True.intro",
+      "rfl",
+      "congrArg",
+      "Or.elim",
+      "Or.symm",
+      "root",
+      "ancestors",
+      "descendants"
+    ],
+    "allowedAxioms": []
+  },
+  "witness": {
+    "root": "1",
+    "ancestors": "1",
+    "descendants": "1",
+    "result": "1"
+  },
+  "nodes": [
+    {
+      "id": "mo2-api-bridge",
+      "kind": "product",
+      "title": "MO2 API Bridge"
+    },
+    {
+      "id": "bridge-path-ancestry",
+      "kind": "requirement",
+      "title": "Verify the full trusted path chain before reporting physical membership.",
+      "entry": "bridge-path-ancestry"
+    },
+    {
+      "id": "bridge-path-ancestry-design",
+      "kind": "architecture",
+      "title": "Verify the full trusted path chain before reporting physical membership."
+    },
+    {
+      "id": "bridge-path-ancestry-reader",
+      "kind": "module",
+      "title": "Collect and assess path-ancestry observations"
+    },
+    {
+      "id": "bridge-path-ancestry-api",
+      "kind": "module-contract",
+      "title": "Permit a definitive disk verdict only under an absolute trusted mod root with verified unredirected ancestors and a safe descendant walk. Missing under a known parent is false. Unreadable or redirected ancestry is unknown."
+    },
+    {
+      "id": "bridge-path-ancestry-allow",
+      "kind": "function",
+      "title": "Evaluate path-ancestry flags",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/vfsverify.py",
+        "symbol": "trusted_walk"
+      }
+    },
+    {
+      "id": "bridge-path-ancestry-source-1",
+      "kind": "function",
+      "title": "loose_member contributes to path-ancestry evidence",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/vfsverify.py",
+        "symbol": "loose_member"
+      }
+    },
+    {
+      "id": "bridge-path-ancestry-source-2",
+      "kind": "function",
+      "title": "_trusted_root contributes to path-ancestry evidence",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/vfsverify.py",
+        "symbol": "_trusted_root"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source_id": "mo2-api-bridge",
+      "relation": "declares",
+      "target_id": "bridge-path-ancestry"
+    },
+    {
+      "source_id": "mo2-api-bridge",
+      "relation": "designed-as",
+      "target_id": "bridge-path-ancestry-design"
+    },
+    {
+      "source_id": "bridge-path-ancestry",
+      "relation": "allocates",
+      "target_id": "bridge-path-ancestry-design"
+    },
+    {
+      "source_id": "bridge-path-ancestry-design",
+      "relation": "decomposes-into",
+      "target_id": "bridge-path-ancestry-reader"
+    },
+    {
+      "source_id": "bridge-path-ancestry-reader",
+      "relation": "exposes-contract",
+      "target_id": "bridge-path-ancestry-api"
+    },
+    {
+      "source_id": "bridge-path-ancestry-reader",
+      "relation": "addresses",
+      "target_id": "bridge-path-ancestry"
+    },
+    {
+      "source_id": "bridge-path-ancestry-api",
+      "relation": "addresses",
+      "target_id": "bridge-path-ancestry"
+    },
+    {
+      "source_id": "bridge-path-ancestry-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-path-ancestry-allow"
+    },
+    {
+      "source_id": "bridge-path-ancestry-allow",
+      "relation": "implements-contract",
+      "target_id": "bridge-path-ancestry-api"
+    },
+    {
+      "source_id": "bridge-path-ancestry-allow",
+      "relation": "addresses",
+      "target_id": "bridge-path-ancestry"
+    },
+    {
+      "source_id": "bridge-path-ancestry-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-path-ancestry-source-1"
+    },
+    {
+      "source_id": "bridge-path-ancestry-source-1",
+      "relation": "addresses",
+      "target_id": "bridge-path-ancestry"
+    },
+    {
+      "source_id": "bridge-path-ancestry-source-1",
+      "relation": "implements-contract",
+      "target_id": "bridge-path-ancestry-api"
+    },
+    {
+      "source_id": "bridge-path-ancestry-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-path-ancestry-source-2"
+    },
+    {
+      "source_id": "bridge-path-ancestry-source-2",
+      "relation": "addresses",
+      "target_id": "bridge-path-ancestry"
+    },
+    {
+      "source_id": "bridge-path-ancestry-source-2",
+      "relation": "implements-contract",
+      "target_id": "bridge-path-ancestry-api"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "admit",
+      "scope": "component",
+      "claim": "Bool.and (Nat.beq root 1) (Bool.and (Nat.beq ancestors 1) (Nat.beq descendants 1)) = Bool.true → 1 = result",
+      "rationale": "Conditional verdict for the complete observation of root, ancestors, descendants. Establish actual component observations independently during acceptance."
+    },
+    {
+      "id": "exclude",
+      "scope": "component",
+      "claim": "Bool.and (Nat.beq root 1) (Bool.and (Nat.beq ancestors 1) (Nat.beq descendants 1)) = Bool.false → 0 = result",
+      "rationale": "Conditional verdict for the complete observation of root, ancestors, descendants. Establish actual component observations independently during acceptance."
+    }
+  ],
+  "judgments": [
+    {
+      "id": "bridge-path-ancestry-filter-law",
+      "node": "bridge-path-ancestry-allow",
+      "claim": "(Bool.and (Nat.beq root 1) (Bool.and (Nat.beq ancestors 1) (Nat.beq descendants 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq root 1) (Bool.and (Nat.beq ancestors 1) (Nat.beq descendants 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    },
+    {
+      "id": "bridge-path-ancestry-contract-law",
+      "node": "bridge-path-ancestry-api",
+      "claim": "∀ flag : Bool, Bool.and (Nat.beq root 1) (Bool.and (Nat.beq ancestors 1) (Nat.beq descendants 1)) = flag → result = cond flag 1 0",
+      "premises": [
+        "bridge-path-ancestry-filter-law"
+      ]
+    },
+    {
+      "id": "bridge-path-ancestry-law",
+      "node": "bridge-path-ancestry",
+      "claim": "result = cond (Bool.and (Nat.beq root 1) (Bool.and (Nat.beq ancestors 1) (Nat.beq descendants 1))) 1 0",
+      "premises": [
+        "bridge-path-ancestry-contract-law"
+      ],
+      "obligation": "bridge-path-ancestry-check",
+      "domain": {
+        "admissible": "True",
+        "classes": [
+          {
+            "id": "deny",
+            "condition": "Bool.and (Nat.beq root 1) (Bool.and (Nat.beq ancestors 1) (Nat.beq descendants 1)) = Bool.false",
+            "outcome": "result = 0",
+            "witness": {
+              "root": "1",
+              "ancestors": "0",
+              "descendants": "1"
+            }
+          },
+          {
+            "id": "allow",
+            "condition": "Bool.and (Nat.beq root 1) (Bool.and (Nat.beq ancestors 1) (Nat.beq descendants 1)) = Bool.true",
+            "outcome": "result = 1",
+            "witness": {
+              "root": "1",
+              "ancestors": "1",
+              "descendants": "1"
+            }
+          }
+        ]
+      },
+      "control": {
+        "class": "deny",
+        "drop": "bridge-path-ancestry-contract-law",
+        "witness": {
+          "root": "1",
+          "ancestors": "0",
+          "descendants": "1",
+          "result": "1"
+        },
+        "rationale": "Omitting the ancestors check would accept a case violating the observable."
+      }
+    },
+    {
+      "id": "bridge-path-ancestry-source-1-law",
+      "node": "bridge-path-ancestry-source-1",
+      "claim": "(Bool.and (Nat.beq root 1) (Bool.and (Nat.beq ancestors 1) (Nat.beq descendants 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq root 1) (Bool.and (Nat.beq ancestors 1) (Nat.beq descendants 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    },
+    {
+      "id": "bridge-path-ancestry-source-2-law",
+      "node": "bridge-path-ancestry-source-2",
+      "claim": "(Bool.and (Nat.beq root 1) (Bool.and (Nat.beq ancestors 1) (Nat.beq descendants 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq root 1) (Bool.and (Nat.beq ancestors 1) (Nat.beq descendants 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    }
+  ]
+}

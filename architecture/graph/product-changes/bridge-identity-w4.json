@@ -1,0 +1,81 @@
+{
+  "version": 4,
+  "id": "bridge-identity-w4",
+  "product": "mo2-api-bridge",
+  "summary": "Reject noncanonical installed names before native selected-path collection.",
+  "features": [
+    "mo2-api-bridge-mod-inventory"
+  ],
+  "commit": "fa9bac9ef4be6ab5f2dcb90237655336ab8faf96",
+  "graph": {
+    "version": 1,
+    "nodes": [],
+    "edges": [],
+    "removeEdges": []
+  },
+  "plan": {
+    "path": "knowledge/product-plans/bridge-identity-w4.json",
+    "sha256": "08c55cc360d6b9d92bf6e2dcf8466dec083020e7b2b4e0b72bdd2b87e37c60f0",
+    "receipt": "knowledge/product-plans/bridge-identity-w4.receipt.json",
+    "receiptSha256": "b36b6a53a725ac0bc837a4e72235fa380675108d2e1752da25763a4d58af448c"
+  },
+  "checks": [
+    {
+      "method": "test",
+      "outcome": "passed",
+      "evidence": [
+        "knowledge/product-evidence/bridge-identity-w4-test.json"
+      ],
+      "evidenceSha256": {
+        "knowledge/product-evidence/bridge-identity-w4-test.json": "ed08d31e614c78f012ec86a1948228b8eb092f4d4aa2fdb77f6e2240c13eac8e"
+      },
+      "execution": {
+        "commit": "fa9bac9ef4be6ab5f2dcb90237655336ab8faf96",
+        "command": [
+          "C:\\Users\\radim\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+          "-I",
+          "-B",
+          "-c",
+          "from pathlib import Path\nimport runpy\nimport sys\nimport traceback\nfrom types import FunctionType\n\ntest_file, test_name, source_file, source_name, source_row, assertion_row = sys.argv[1:]\nroot = Path.cwd()\ntest_path = (root / test_file).resolve()\nsource_path = (root / source_file).resolve()\nsys.path.insert(0, str(root))\ndef check():\n    symbols = runpy.run_path(str(test_path))\n    function = symbols[source_name]\n    if (type(function) is not FunctionType or Path(function.__code__.co_filename).resolve() != source_path\n            or function.__code__.co_firstlineno != int(source_row)):\n        raise RuntimeError('Test did not import the exact targeted function from its snapshot')\n    try:\n        symbols[test_name]()\n    except AssertionError as error:\n        frame = traceback.extract_tb(error.__traceback__)[-1]\n        if (assertion_row != '0' and Path(frame.filename).resolve() == test_path\n                and frame.name == test_name and frame.lineno == int(assertion_row)):\n            print('AGPK_EFFICACY_ASSERTION:' + assertion_row, flush=True)\n            return 86\n        raise\n    print('AGPK_EFFICACY_TEST_COMPLETED', flush=True)\n    return 0\n\n\ntry:\n    exit_code = check()\nexcept SystemExit as error:\n    raise RuntimeError('Product code terminated before test completion') from error\nraise SystemExit(exit_code)\n",
+          "src/test/test_bridge_identity.py",
+          "test_bridge_identity",
+          "src/main/plugin_mo2aibridge/vfsverify.py",
+          "identity_allowed",
+          "65",
+          "0"
+        ],
+        "exitCode": 0,
+        "receipt": "knowledge/product-evidence/bridge-identity-w4-test.json"
+      }
+    }
+  ],
+  "productAcceptance": {
+    "status": "passed",
+    "scenario": "Replay the isolated MO2 2.5.2 identity defect in TestA with Alpha installed after exact managed tests.",
+    "criteria": [
+      "Require HTTP 400 for alpha and absent targets before origin reads. Require exact Alpha to pass. Verify the native name supplies the exact comparison and the proved selector actually controls collection.",
+      "Compare Alpha, Beta, disabled Gamma, missing and unknown files, duplicates and ordered winners. Retain stale profile, instance and mutation protection.",
+      "Run the prior routing oracle for 36 bindings, offline regressions and native reads. Match stable path projections and compare latency on the same fixtures. Preserve raw evidence and restore isolated state."
+    ],
+    "reason": "Exact case now enforced before native origins. 37 bindings including 36 original verified. Isolated MO2 rows and authentication stable. Both sessions closed and recovered. No performance guarantee. See native evidence for limitations.",
+    "commit": "fa9bac9ef4be6ab5f2dcb90237655336ab8faf96",
+    "artifactSha256": "5154b175435060c0f3005a0c9ab3768c34760e6d7b14991a2a061ef18bda9344",
+    "environment": {
+      "platform": "Windows x64",
+      "manager": "MO2 2.5.2 portable Skyrim SE Steam TestA and TestB",
+      "runtime": "Git source files without packaged fingerprint",
+      "fixture": "7e2136f2c3e8f481d62fa9e693d2081789e1de49fd3af21b6207ebd6616d56dc"
+    },
+    "authority": "Owner-approved decision 3373098153514000004 on develop, isolated manager only, no game or publication.",
+    "executionReceipt": "knowledge/product-evidence/bridge-identity-w4-accept2.json",
+    "evidence": {
+      "knowledge/product-evidence/bridge-identity-w4-accept2.json": "045200c641a57dc4265c671a1bebe8c2ec1840024849836457ec628716a870d6",
+      "knowledge/product-evidence/bridge-identity-w4-native.json": "dbe52a0ad7a331329c93a6cd2b6bf02090bb7046935f30fb502e3194407aefb5",
+      "knowledge/product-evidence/bridge-identity-w4-accept.json": "e609d35e98f08c78009410ba27413b2bbb0f29969200da9ef5d520b77b5e5b1a"
+    }
+  },
+  "agentReview": {
+    "path": "knowledge/product-evidence/bridge-identity-w4-review.json",
+    "sha256": "a4378f6a22bc0365fcd71cd11b64980402e266c93f171d947151f0a8aa0e0bf8"
+  }
+}

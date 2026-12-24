@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "requirement": "bridge-activation-readback",
+  "obligation": "bridge-activation-readback-gate",
+  "observable": "Initiate persistence only with known matching native samples in the pinned profile and no setter exception. Classify observed effects, unchanged observations and unknown outcomes separately. Native scheduling and external writers are outside this sampled predicate.",
+  "entrypoints": [
+    {
+      "repository": "https://github.com/Vhodnoylogin/MO2-ApI-Bridge",
+      "locator": "HTTP POST /plugins/state"
+    }
+  ],
+  "assumptions": "(declare-const profileCurrent Bool)\n(declare-const setterRaised Bool)\n(declare-const requested Int)\n(declare-const unknown Int)\n(declare-const mismatches Int)\n(declare-const observedChanges Int)\n(declare-const permitWrite Bool)\n(declare-const effect Int)\n(declare-const reconciliation Bool)\n(assert (> requested 0))\n(assert (and (>= unknown 0) (<= unknown requested)))\n(assert (and (>= mismatches 0) (<= mismatches (- requested unknown))))\n(assert (and (>= observedChanges 0) (<= observedChanges (- requested unknown))))\n(assert (=> (not profileCurrent) (= unknown requested)))",
+  "approved": "(and (= permitWrite (and profileCurrent (not setterRaised) (= unknown 0) (= mismatches 0))) (= (= effect (- 1)) (and (> unknown 0) (= observedChanges 0))) (= (= effect 1) (> observedChanges 0)) (= reconciliation (not (= effect 0))))",
+  "witness": "(and profileCurrent (not setterRaised) (= requested 1) (= unknown 0) (= mismatches 0) (= observedChanges 1) permitWrite (= effect 1) reconciliation)"
+}

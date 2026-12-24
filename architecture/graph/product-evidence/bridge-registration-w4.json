@@ -1,0 +1,430 @@
+{
+  "decision": 3373098153514000004,
+  "entries": [
+    {
+      "id": "bridge-selected-identity",
+      "kind": "requirement",
+      "document": "knowledge/functional/bridge-six-w4.md"
+    },
+    {
+      "id": "bridge-selected-identity-contract",
+      "kind": "contract",
+      "document": "knowledge/functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-selected-identity"
+      ],
+      "sources": [
+        "projects/skyrim-modding/knowledge/functional/bridge-identity-w4.json"
+      ]
+    },
+    {
+      "id": "bridge-selected-identity-check",
+      "kind": "obligation",
+      "document": "knowledge/functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-selected-identity-contract"
+      ]
+    },
+    {
+      "id": "bridge-qt-boundary",
+      "kind": "requirement",
+      "document": "knowledge/functional/bridge-six-w4.md"
+    },
+    {
+      "id": "bridge-qt-boundary-contract",
+      "kind": "contract",
+      "document": "knowledge/functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-qt-boundary"
+      ],
+      "sources": [
+        "projects/skyrim-modding/knowledge/functional/bridge-qt-boundary-w4.json"
+      ]
+    },
+    {
+      "id": "bridge-qt-boundary-check",
+      "kind": "obligation",
+      "document": "knowledge/functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-qt-boundary-contract"
+      ]
+    },
+    {
+      "id": "bridge-path-ancestry",
+      "kind": "requirement",
+      "document": "knowledge/functional/bridge-six-w4.md"
+    },
+    {
+      "id": "bridge-path-ancestry-contract",
+      "kind": "contract",
+      "document": "knowledge/functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-path-ancestry"
+      ],
+      "sources": [
+        "projects/skyrim-modding/knowledge/functional/bridge-path-ancestry-w4.json"
+      ]
+    },
+    {
+      "id": "bridge-path-ancestry-check",
+      "kind": "obligation",
+      "document": "knowledge/functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-path-ancestry-contract"
+      ]
+    },
+    {
+      "id": "bridge-plugin-stability",
+      "kind": "requirement",
+      "document": "knowledge/functional/bridge-six-w4.md"
+    },
+    {
+      "id": "bridge-plugin-stability-contract",
+      "kind": "contract",
+      "document": "knowledge/functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-plugin-stability"
+      ],
+      "sources": [
+        "projects/skyrim-modding/knowledge/functional/bridge-plugin-stability-w4.json"
+      ]
+    },
+    {
+      "id": "bridge-plugin-stability-check",
+      "kind": "obligation",
+      "document": "knowledge/functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-plugin-stability-contract"
+      ]
+    },
+    {
+      "id": "bridge-replace-oracle",
+      "kind": "requirement",
+      "document": "knowledge/functional/bridge-six-w4.md"
+    },
+    {
+      "id": "bridge-replace-oracle-contract",
+      "kind": "contract",
+      "document": "knowledge/functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-replace-oracle"
+      ],
+      "sources": [
+        "projects/skyrim-modding/knowledge/functional/bridge-replace-oracle-w4.json"
+      ]
+    },
+    {
+      "id": "bridge-replace-oracle-check",
+      "kind": "obligation",
+      "document": "knowledge/functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-replace-oracle-contract"
+      ]
+    },
+    {
+      "id": "bridge-legacy-http",
+      "kind": "requirement",
+      "document": "knowledge/functional/bridge-six-w4.md"
+    },
+    {
+      "id": "bridge-legacy-http-contract",
+      "kind": "contract",
+      "document": "knowledge/functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-legacy-http"
+      ],
+      "sources": [
+        "projects/skyrim-modding/knowledge/functional/bridge-legacy-http-w4.json"
+      ]
+    },
+    {
+      "id": "bridge-legacy-http-check",
+      "kind": "obligation",
+      "document": "knowledge/functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-legacy-http-contract"
+      ]
+    }
+  ],
+  "graph": {
+    "version": 1,
+    "nodes": [
+      {
+        "id": "bridge-selected-identity",
+        "kind": "requirement",
+        "payload": {
+          "entry": "bridge-selected-identity"
+        }
+      },
+      {
+        "id": "bridge-selected-identity-check",
+        "kind": "obligation",
+        "payload": {
+          "entry": "bridge-selected-identity-check"
+        }
+      },
+      {
+        "id": "bridge-selected-identity-contract",
+        "kind": "contract",
+        "payload": {
+          "title": "selected-identity decision",
+          "path": "knowledge/functional/bridge-identity-w4.json"
+        }
+      },
+      {
+        "id": "mo2-api-bridge-mod-inventory",
+        "kind": "feature",
+        "payload": {
+          "title": "Read mod cards, inventory, installed information and file conflict evidence",
+          "state": "implemented"
+        }
+      },
+      {
+        "id": "bridge-qt-boundary",
+        "kind": "requirement",
+        "payload": {
+          "entry": "bridge-qt-boundary"
+        }
+      },
+      {
+        "id": "bridge-qt-boundary-check",
+        "kind": "obligation",
+        "payload": {
+          "entry": "bridge-qt-boundary-check"
+        }
+      },
+      {
+        "id": "bridge-qt-boundary-contract",
+        "kind": "contract",
+        "payload": {
+          "title": "qt-boundary decision",
+          "path": "knowledge/functional/bridge-qt-boundary-w4.json"
+        }
+      },
+      {
+        "id": "bridge-path-ancestry",
+        "kind": "requirement",
+        "payload": {
+          "entry": "bridge-path-ancestry"
+        }
+      },
+      {
+        "id": "bridge-path-ancestry-check",
+        "kind": "obligation",
+        "payload": {
+          "entry": "bridge-path-ancestry-check"
+        }
+      },
+      {
+        "id": "bridge-path-ancestry-contract",
+        "kind": "contract",
+        "payload": {
+          "title": "path-ancestry decision",
+          "path": "knowledge/functional/bridge-path-ancestry-w4.json"
+        }
+      },
+      {
+        "id": "mo2-api-bridge-active-profile-vfs",
+        "kind": "feature",
+        "payload": {
+          "title": "Report requested native VFS winners and verified loose-file hashes",
+          "state": "implemented"
+        }
+      },
+      {
+        "id": "bridge-plugin-stability",
+        "kind": "requirement",
+        "payload": {
+          "entry": "bridge-plugin-stability"
+        }
+      },
+      {
+        "id": "bridge-plugin-stability-check",
+        "kind": "obligation",
+        "payload": {
+          "entry": "bridge-plugin-stability-check"
+        }
+      },
+      {
+        "id": "bridge-plugin-stability-contract",
+        "kind": "contract",
+        "payload": {
+          "title": "plugin-stability decision",
+          "path": "knowledge/functional/bridge-plugin-stability-w4.json"
+        }
+      },
+      {
+        "id": "bridge-replace-oracle",
+        "kind": "requirement",
+        "payload": {
+          "entry": "bridge-replace-oracle"
+        }
+      },
+      {
+        "id": "bridge-replace-oracle-check",
+        "kind": "obligation",
+        "payload": {
+          "entry": "bridge-replace-oracle-check"
+        }
+      },
+      {
+        "id": "bridge-replace-oracle-contract",
+        "kind": "contract",
+        "payload": {
+          "title": "replace-oracle decision",
+          "path": "knowledge/functional/bridge-replace-oracle-w4.json"
+        }
+      },
+      {
+        "id": "mo2-api-bridge-archive-install-audit",
+        "kind": "feature",
+        "payload": {
+          "title": "Preview, install and verify archive selections and source accounting",
+          "state": "implemented"
+        }
+      },
+      {
+        "id": "bridge-legacy-http",
+        "kind": "requirement",
+        "payload": {
+          "entry": "bridge-legacy-http"
+        }
+      },
+      {
+        "id": "bridge-legacy-http-check",
+        "kind": "obligation",
+        "payload": {
+          "entry": "bridge-legacy-http-check"
+        }
+      },
+      {
+        "id": "bridge-legacy-http-contract",
+        "kind": "contract",
+        "payload": {
+          "title": "legacy-http decision",
+          "path": "knowledge/functional/bridge-legacy-http-w4.json"
+        }
+      },
+      {
+        "id": "mo2-api-bridge-operation-replay",
+        "kind": "feature",
+        "payload": {
+          "title": "Authenticate loopback requests, correlate changes and replay bounded operation receipts",
+          "state": "implemented"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "source_id": "mo2-api-bridge-mod-inventory",
+        "relation": "belongs-to",
+        "target_id": "mo2-api-bridge"
+      },
+      {
+        "source_id": "bridge-selected-identity",
+        "relation": "specifies",
+        "target_id": "mo2-api-bridge-mod-inventory"
+      },
+      {
+        "source_id": "bridge-selected-identity",
+        "relation": "defines",
+        "target_id": "bridge-selected-identity-contract"
+      },
+      {
+        "source_id": "bridge-selected-identity-contract",
+        "relation": "checked-by",
+        "target_id": "bridge-selected-identity-check"
+      },
+      {
+        "source_id": "bridge-qt-boundary",
+        "relation": "specifies",
+        "target_id": "mo2-api-bridge-mod-inventory"
+      },
+      {
+        "source_id": "bridge-qt-boundary",
+        "relation": "defines",
+        "target_id": "bridge-qt-boundary-contract"
+      },
+      {
+        "source_id": "bridge-qt-boundary-contract",
+        "relation": "checked-by",
+        "target_id": "bridge-qt-boundary-check"
+      },
+      {
+        "source_id": "mo2-api-bridge-active-profile-vfs",
+        "relation": "belongs-to",
+        "target_id": "mo2-api-bridge"
+      },
+      {
+        "source_id": "bridge-path-ancestry",
+        "relation": "specifies",
+        "target_id": "mo2-api-bridge-active-profile-vfs"
+      },
+      {
+        "source_id": "bridge-path-ancestry",
+        "relation": "defines",
+        "target_id": "bridge-path-ancestry-contract"
+      },
+      {
+        "source_id": "bridge-path-ancestry-contract",
+        "relation": "checked-by",
+        "target_id": "bridge-path-ancestry-check"
+      },
+      {
+        "source_id": "bridge-plugin-stability",
+        "relation": "specifies",
+        "target_id": "mo2-api-bridge-active-profile-vfs"
+      },
+      {
+        "source_id": "bridge-plugin-stability",
+        "relation": "defines",
+        "target_id": "bridge-plugin-stability-contract"
+      },
+      {
+        "source_id": "bridge-plugin-stability-contract",
+        "relation": "checked-by",
+        "target_id": "bridge-plugin-stability-check"
+      },
+      {
+        "source_id": "mo2-api-bridge-archive-install-audit",
+        "relation": "belongs-to",
+        "target_id": "mo2-api-bridge"
+      },
+      {
+        "source_id": "bridge-replace-oracle",
+        "relation": "specifies",
+        "target_id": "mo2-api-bridge-archive-install-audit"
+      },
+      {
+        "source_id": "bridge-replace-oracle",
+        "relation": "defines",
+        "target_id": "bridge-replace-oracle-contract"
+      },
+      {
+        "source_id": "bridge-replace-oracle-contract",
+        "relation": "checked-by",
+        "target_id": "bridge-replace-oracle-check"
+      },
+      {
+        "source_id": "mo2-api-bridge-operation-replay",
+        "relation": "belongs-to",
+        "target_id": "mo2-api-bridge"
+      },
+      {
+        "source_id": "bridge-legacy-http",
+        "relation": "specifies",
+        "target_id": "mo2-api-bridge-operation-replay"
+      },
+      {
+        "source_id": "bridge-legacy-http",
+        "relation": "defines",
+        "target_id": "bridge-legacy-http-contract"
+      },
+      {
+        "source_id": "bridge-legacy-http-contract",
+        "relation": "checked-by",
+        "target_id": "bridge-legacy-http-check"
+      }
+    ]
+  }
+}

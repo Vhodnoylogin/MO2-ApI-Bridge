@@ -1,0 +1,9 @@
+{
+  "id": "bridge-recovery",
+  "owner": "mo2-api-bridge",
+  "baseline": "b0201f63a796ecda5ac169bf5020ba21d0d96967",
+  "title": "Retest master dependency preservation and refusal recovery",
+  "acceptance": "Re-read both states after callbacks. Rollback must introduce no missing master. Exercise version and busy controls on the chosen SE executor.",
+  "state": "tested-offline",
+  "next": "Qualify this new build in disposable native MO2. Review busy refusal on both installed SE executors."
+}

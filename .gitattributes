@@ -22,3 +22,6 @@
 # the lines are then run in fragments. Batch files get CRLF, on every machine.
 *.cmd text eol=crlf
 *.bat text eol=crlf
+
+# Keep recorded proof and evidence hashes stable on Windows.
+architecture/** -text whitespace=cr-at-eol

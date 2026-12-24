@@ -1,0 +1,351 @@
+{
+  "version": 4,
+  "id": "bridge-identity-w4",
+  "product": "mo2-api-bridge",
+  "summary": "Reject noncanonical installed names before native selected-path collection.",
+  "features": [
+    "mo2-api-bridge-mod-inventory"
+  ],
+  "decisions": [
+    3373098153514000004
+  ],
+  "requirements": [
+    "bridge-selected-identity"
+  ],
+  "impact": {
+    "nodes": [],
+    "edges": [],
+    "removeEdges": []
+  },
+  "models": [
+    {
+      "obligation": "bridge-selected-identity-check",
+      "contract": "knowledge/functional/bridge-identity-w4.json",
+      "candidate": "knowledge/functional/bridge-identity-w4-candidate.smt2",
+      "negative": "knowledge/functional/bridge-identity-w4-negative.smt2",
+      "evidence": [
+        "knowledge/functional/bridge-six-w4.md"
+      ]
+    }
+  ],
+  "architecture": {
+    "model": "knowledge/product-architecture/bridge-identity-w4.json",
+    "proofs": "knowledge/product-architecture/bridge-identity-w4-proofs.json",
+    "topology": {
+      "product": "mo2-api-bridge",
+      "nodes": [
+        {
+          "id": "bridge-identity-allow",
+          "kind": "function",
+          "locator": {
+            "path": "src/main/plugin_mo2aibridge/vfsverify.py",
+            "symbol": "identity_allowed"
+          },
+          "title": "Decide identity admission"
+        },
+        {
+          "id": "bridge-identity-api",
+          "kind": "module-contract",
+          "title": "Admit only exact readable targets"
+        },
+        {
+          "id": "bridge-identity-collect",
+          "kind": "function",
+          "locator": {
+            "path": "src/main/plugin_mo2aibridge/reading.py",
+            "symbol": "Reader.analyze_paths"
+          },
+          "title": "Collect the selected paths"
+        },
+        {
+          "id": "bridge-identity-design",
+          "kind": "architecture",
+          "title": "Reject unresolved or aliased names"
+        },
+        {
+          "id": "bridge-identity-reader",
+          "kind": "module",
+          "title": "Read the native mod on Qt"
+        },
+        {
+          "id": "bridge-identity-resolve",
+          "kind": "function",
+          "locator": {
+            "path": "src/main/plugin_mo2aibridge/reading.py",
+            "symbol": "Reader._exact_target"
+          },
+          "title": "Check the native canonical name"
+        },
+        {
+          "id": "bridge-selected-identity",
+          "kind": "requirement",
+          "entry": "bridge-selected-identity",
+          "title": "Exact canonical identity before native origins"
+        },
+        {
+          "id": "mo2-api-bridge",
+          "kind": "product",
+          "title": "MO2 API Bridge"
+        }
+      ],
+      "edges": [
+        {
+          "source_id": "bridge-identity-allow",
+          "relation": "addresses",
+          "target_id": "bridge-selected-identity"
+        },
+        {
+          "source_id": "bridge-identity-api",
+          "relation": "addresses",
+          "target_id": "bridge-selected-identity"
+        },
+        {
+          "source_id": "bridge-identity-collect",
+          "relation": "addresses",
+          "target_id": "bridge-selected-identity"
+        },
+        {
+          "source_id": "bridge-identity-reader",
+          "relation": "addresses",
+          "target_id": "bridge-selected-identity"
+        },
+        {
+          "source_id": "bridge-identity-resolve",
+          "relation": "addresses",
+          "target_id": "bridge-selected-identity"
+        },
+        {
+          "source_id": "bridge-selected-identity",
+          "relation": "allocates",
+          "target_id": "bridge-identity-design"
+        },
+        {
+          "source_id": "bridge-identity-collect",
+          "relation": "calls",
+          "target_id": "bridge-identity-resolve"
+        },
+        {
+          "source_id": "bridge-identity-resolve",
+          "relation": "calls",
+          "target_id": "bridge-identity-allow"
+        },
+        {
+          "source_id": "bridge-identity-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-identity-allow"
+        },
+        {
+          "source_id": "bridge-identity-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-identity-collect"
+        },
+        {
+          "source_id": "bridge-identity-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-identity-resolve"
+        },
+        {
+          "source_id": "mo2-api-bridge",
+          "relation": "declares",
+          "target_id": "bridge-selected-identity"
+        },
+        {
+          "source_id": "bridge-identity-design",
+          "relation": "decomposes-into",
+          "target_id": "bridge-identity-reader"
+        },
+        {
+          "source_id": "mo2-api-bridge",
+          "relation": "designed-as",
+          "target_id": "bridge-identity-design"
+        },
+        {
+          "source_id": "bridge-identity-reader",
+          "relation": "exposes-contract",
+          "target_id": "bridge-identity-api"
+        },
+        {
+          "source_id": "bridge-identity-allow",
+          "relation": "implements-contract",
+          "target_id": "bridge-identity-api"
+        },
+        {
+          "source_id": "bridge-identity-collect",
+          "relation": "implements-contract",
+          "target_id": "bridge-identity-api"
+        },
+        {
+          "source_id": "bridge-identity-resolve",
+          "relation": "implements-contract",
+          "target_id": "bridge-identity-api"
+        }
+      ],
+      "judgments": [
+        {
+          "id": "bridge-identity-collect-law",
+          "node": "bridge-identity-collect",
+          "premises": [
+            "bridge-identity-resolve-law"
+          ]
+        },
+        {
+          "id": "bridge-identity-contract-law",
+          "node": "bridge-identity-api",
+          "premises": [
+            "bridge-identity-collect-law"
+          ]
+        },
+        {
+          "id": "bridge-identity-filter-law",
+          "node": "bridge-identity-allow",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        },
+        {
+          "id": "bridge-identity-law",
+          "node": "bridge-selected-identity",
+          "premises": [
+            "bridge-identity-contract-law"
+          ],
+          "obligation": "bridge-selected-identity-check"
+        },
+        {
+          "id": "bridge-identity-resolve-law",
+          "node": "bridge-identity-resolve",
+          "premises": [
+            "bridge-identity-filter-law"
+          ]
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "id": "bridge-identity-test",
+      "locator": {
+        "path": "src/test/test_bridge_identity.py",
+        "symbol": "test_bridge_identity"
+      },
+      "functions": [
+        "bridge-identity-allow"
+      ],
+      "target": "bridge-selected-identity",
+      "obligation": "bridge-selected-identity-check",
+      "efficacy": {
+        "profile": "python-integer-oracle-v1",
+        "cases": [
+          {
+            "args": [
+              0,
+              0,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              0,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              1,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              1,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              0,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              0,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              1
+            ],
+            "expected": 1,
+            "violating": 0
+          },
+          {
+            "args": [
+              2,
+              1,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              2,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              2
+            ],
+            "expected": 0,
+            "violating": 1
+          }
+        ]
+      }
+    }
+  ],
+  "productAcceptance": {
+    "status": "required",
+    "scenario": "Replay the isolated MO2 2.5.2 identity defect in TestA with Alpha installed after exact managed tests.",
+    "criteria": [
+      "Require HTTP 400 for alpha and absent targets before origin reads. Require exact Alpha to pass. Verify the native name supplies the exact comparison and the proved selector actually controls collection.",
+      "Compare Alpha, Beta, disabled Gamma, missing and unknown files, duplicates and ordered winners. Retain stale profile, instance and mutation protection.",
+      "Run the prior routing oracle for 36 bindings, offline regressions and native reads. Match stable path projections and compare latency on the same fixtures. Preserve raw evidence and restore isolated state."
+    ]
+  }
+}

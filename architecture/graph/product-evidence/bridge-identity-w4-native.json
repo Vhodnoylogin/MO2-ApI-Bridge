@@ -1,0 +1,518 @@
+{
+  "implementation": "fa9bac9ef4be6ab5f2dcb90237655336ab8faf96",
+  "base": "63554302a82b4ec3e379e43174dd8129d9c17f9a",
+  "tree": "5ba25b26fa2e550cea08ea1d90d9985f37b2340b",
+  "priorLocalCheckpoint": "c6360067dc4cf7a176472531c20e42db50c8bb61",
+  "history": "Ordinary local checkpoint lacked check-staged. Preserved in prior.bundle, same tree staged on approved parent, explicitly checked, then committed. First managed acceptance lacked history for the route oracle. Second provided read-only baseline Git lookup. No product changes between acceptance runs.",
+  "inputs": {
+    "63554302a82b4ec3e379e43174dd8129d9c17f9a.json": "23db10a5972ace31fbfb626e7060f291965003c2d2c6f25c3a51b91665ba7940",
+    "baseline-clear.json": "babbfaa517522dda71ee1dfdc5d731f1f13881efc506b84527f1a994fffafb40",
+    "baseline.json": "83bb6e1f1c27756bb40e4a6b781eafc83b919afc989e195580e939607b01dc87",
+    "c6360067dc4cf7a176472531c20e42db50c8bb61.json": "d432c40fb5299870e6164aeaced543c7335187b6f1d1ea0d4ac0295cecf16a36",
+    "candidate-clear.json": "0cc14c56dfa1d89f5c448006e9f195bb12626428528dcdef6a4158bc2d8b8581",
+    "candidate.json": "50565ffd63a839941ca48c1e523b6b3f5e99372c89ceb6c9a0eb2f981b95ce28",
+    "fa9bac9ef4be6ab5f2dcb90237655336ab8faf96.json": "5154b175435060c0f3005a0c9ab3768c34760e6d7b14991a2a061ef18bda9344",
+    "inputs.json": "caf79c74e8be1e2246ceaca6d33004f7a523480102d0f6ecb2a2600e0bb3c525",
+    "measure.py": "d4d6106991ac0374666774f807dcfecfd1c2a2748c1573f14f3a297c997a489f",
+    "native.py": "96adf68945f070ddfa70d6a482f8a087d685778c263328775d651fd6c84ae4b6",
+    "probe.py": "06be1461d7bb3b9e2470e4550f56c33269a594b6ed26f1ba1aebae5d6f398786",
+    "stage.py": "d7aa51c76a2011c28c5996398b0cf3ed0ca1c96575a7ee74bc348d0d43d75913",
+    "accept.py": "846793efac69af29a2d6100b271ca4c5697613ed10443b84a0d8e9c43a481b05",
+    "accept2.py": "6e423c47eaf568124b04cd744990c7bb59e94a54f5142ac0429f06935428b7ce"
+  },
+  "fixture": "7e2136f2c3e8f481d62fa9e693d2081789e1de49fd3af21b6207ebd6616d56dc",
+  "runtime": {
+    "revision": "fa9bac9ef4be6ab5f2dcb90237655336ab8faf96",
+    "files": {
+      "src/main/plugin_mo2aibridge/.gitignore": "fad2f066694deb8b0b660f6c09dd47b24ad8b3b2d653b205b228c5824c82bb4f",
+      "src/main/plugin_mo2aibridge/LICENSE": "6a5256475bfbc77f595a4d048235850afd539db2aabb676bfe469c5818231f24",
+      "src/main/plugin_mo2aibridge/README.md": "f96e2f8df26b9b3276b12737f7477925e66c3b52dacd82dcb4759217188b0e45",
+      "src/main/plugin_mo2aibridge/README.ru.md": "ce42d8aabebc87f9e9cd31f831d4f85fee398972c47f0be6fd699d85c4395db9",
+      "src/main/plugin_mo2aibridge/__init__.py": "2954553f93c3bb3b7a7d88f18d3b8cacfbc831ba15d6e5553a76332d9b889ff3",
+      "src/main/plugin_mo2aibridge/archives.py": "1e467410ac637539b9fe0f48a65c7e32d14dbfcf1cc0792d946d7bbb35565fa2",
+      "src/main/plugin_mo2aibridge/base.py": "013b69466a1f662e97f6d76c1275586514bbd8c7484c7fa6c0f05788800300e3",
+      "src/main/plugin_mo2aibridge/busy.py": "567e318cd8aac8ada4216a903df820f6783a63e14e704e9bb3f4afb1c8fc7242",
+      "src/main/plugin_mo2aibridge/config.py": "1cb416c13fba51b2d3eb2e24d9e2ac51cd218510fd2b42bc15f5e99760a6255f",
+      "src/main/plugin_mo2aibridge/i18n.py": "d214a90f69ef4a3b29ad0cedc0c88b595ab7f38405522278e64720e1d80cde27",
+      "src/main/plugin_mo2aibridge/install.py": "7aa85735bde1e0141482760bc49bd121a4fcbc72ecc64d0d2a19e4a6167c9789",
+      "src/main/plugin_mo2aibridge/installationaudit.py": "39045ee755b41b0c7742fbc4dc5f175a4d55cc2ed1aa706cd2bfc3bddb260a02",
+      "src/main/plugin_mo2aibridge/journal.py": "8f57da430ac001dff99ed98232b52e4ddf8237fcd4d10f55b3abc2960c8b6794",
+      "src/main/plugin_mo2aibridge/launch.py": "e9d8958eab35ac6a38a5f6362ce08e3e95a386b759b2bee64e990be13e650217",
+      "src/main/plugin_mo2aibridge/loadorder.py": "e18a6c606a25f6e83e6f1f3733e892baa7125856fd3a767b33efa279a3103028",
+      "src/main/plugin_mo2aibridge/locale/en/diagnostics.json": "1d54bdc362b283d57ceab7e9eb04ff9a99c202dcfc632992a99d5eabad9fa37e",
+      "src/main/plugin_mo2aibridge/locale/en/errors.json": "fefdd2ac6d37ad3ea7b9f7ca1c4df7a7796f1da92afb05de7789b09a7e499cf2",
+      "src/main/plugin_mo2aibridge/locale/en/http.json": "41d91731c70934993bea1c83e8ee40a19782aa56d109f03b107eee86f6a2a2f9",
+      "src/main/plugin_mo2aibridge/locale/en/lifecycle.json": "814acc087970d92ab0afaedbab5691fc97014a2e49ffc1adf8ea1b6298d08f8a",
+      "src/main/plugin_mo2aibridge/locale/en/modremove.json": "73c9c9dd34d7d041ff14589897d115d455deee9d49a9ca0e75c542e4a6a79022",
+      "src/main/plugin_mo2aibridge/locale/en/nativeinstall.json": "26d0f575144387b60b6236171c90fc6f2a48c253d0e50902c754780e87220536",
+      "src/main/plugin_mo2aibridge/locale/en/operations.json": "7680687a4e531376e704c8329f7243ddb20dad6764ba80e3f084f09dcf9ffb10",
+      "src/main/plugin_mo2aibridge/locale/en/order.json": "8bd239f3a8fe8639f63396f704f48e8af9c3c69bcd9ace106830a48548e3f555",
+      "src/main/plugin_mo2aibridge/locale/en/plugin.json": "b8bdaeb58b5b2b2efa9edb4d17e0ca3fb820e41f475b987ec2a892ea39a2915f",
+      "src/main/plugin_mo2aibridge/locale/en/updates.json": "b8397486c1c1806ef329b237f93e0c1b69d1ac82ee3b87cb23a64f3da869b77c",
+      "src/main/plugin_mo2aibridge/locale/ru/diagnostics.json": "0c0859fd692dbbbea1b0a96d39b74fffd10f19a3bd520f8e3f39102191470e65",
+      "src/main/plugin_mo2aibridge/locale/ru/errors.json": "431e34b053936fa4bab5dacf576fc3d25a2d622721fd0bbecdb16180da9bb630",
+      "src/main/plugin_mo2aibridge/locale/ru/http.json": "fc9fb3130f02d4c0523331c359838e91e239b05db7aad3240145d0db5a071cab",
+      "src/main/plugin_mo2aibridge/locale/ru/lifecycle.json": "6a0afa57c1d5a90077a4de2fac8fc037b4b8c35a1fb95f852d327cb83f770521",
+      "src/main/plugin_mo2aibridge/locale/ru/modremove.json": "9a0c9a7d59eb58b0678808a724e81d13fe3768bd425e8bcdc3feea7af57d2524",
+      "src/main/plugin_mo2aibridge/locale/ru/nativeinstall.json": "6d47521cc4f91ca1ae5993357fe480b28af0accd2e595556f9ceaa868eb8d4da",
+      "src/main/plugin_mo2aibridge/locale/ru/operations.json": "278ac603a46f3411d26677a5e6044357e7f3458ed063e65cb8d8d381eb4be69b",
+      "src/main/plugin_mo2aibridge/locale/ru/order.json": "218790b506bd182cabac42daf367ee9034abeb86393f634ff0c10c7b7280e61f",
+      "src/main/plugin_mo2aibridge/locale/ru/plugin.json": "c863536dc0db44b43548380134ad154f96bee80e56c52f563b07f0c4615913d3",
+      "src/main/plugin_mo2aibridge/locale/ru/updates.json": "ef4fc4d6efe478ada729041def3469c5d3f1df455b714da7b9cd725fd2c55267",
+      "src/main/plugin_mo2aibridge/modalui.py": "5811546aea89649b578aa6ece27b5b9f7230a4cf1f1888fd33d84cb2e7649069",
+      "src/main/plugin_mo2aibridge/mods.py": "f38e1386cc5effe70c0fe253147fb9559d0e5600fc0c4fd39a82e8fe4a16edf3",
+      "src/main/plugin_mo2aibridge/modui.py": "723933d975f44c8d05fdd9a3c8265d86a89390981bb5b42f12b23a568c9c4f51",
+      "src/main/plugin_mo2aibridge/nativeinstall.py": "816781464bacdc821f9840319116d2f630d98525c85526c7dbe1a28a4297545e",
+      "src/main/plugin_mo2aibridge/operations.py": "370647296ab1bead221eea6205cbb1298e859ff19b25dcc935575587d1c787e3",
+      "src/main/plugin_mo2aibridge/plugin.py": "442c51110be3c922dc3075e371c7fd3a2bda8bacf18385277dd67d4988f711fd",
+      "src/main/plugin_mo2aibridge/profiles.py": "1d59c1342683f86a6b394472ccc8371f1f2d054f67a27a38b1248a8169768358",
+      "src/main/plugin_mo2aibridge/profileui.py": "28a969242c3c26951bc42152f1620ea5c4d064a4424a6b810760f36e06fe76f1",
+      "src/main/plugin_mo2aibridge/provenance.py": "4ab922be2dd906a3ed4c1dc9369635fcaeab6fad7e4ec5aa0f6d20d5558f585c",
+      "src/main/plugin_mo2aibridge/reading.py": "a740ac444eb23a44d67eec46460efc42526f405807feb101c9ec5ccee8ef4641",
+      "src/main/plugin_mo2aibridge/runtime.py": "2c687e1602886f2af1d001a01d19bec99d87417086f1652b207bec7ec5508439",
+      "src/main/plugin_mo2aibridge/services.py": "6c8efb1f4fdc74924d3b445de80c580124ca3fac9e437d47f787d658756b2a07",
+      "src/main/plugin_mo2aibridge/updatepolicy.py": "c0106a665e472a9e88e257cb3d18f91df1598a01616e4382365dcaa1359b2812",
+      "src/main/plugin_mo2aibridge/updates.py": "6c5085fae1c32bbd1247efe909265984c4cfc4f19eb34375a7319c87a30c06bf",
+      "src/main/plugin_mo2aibridge/vfsverify.py": "308cf162efe02f42d383f11c3a8c52680985931e90c8137e709700933727a003",
+      "src/main/plugin_mo2aibridge/winapi.py": "8aabf1e99c2f7531504f4e477a60e2cfb57490d51f1ba0fcf2dde82bb4af6e9f"
+    }
+  },
+  "fixtureCount": 3139,
+  "method": "21 warm serial loopback calls per revision per scenario. Same non-meta fixtures and row projections. Single session per revision. No statistically established change. WM_NULL timeouts and maximum sampled response in ms. No game launched. HTTP races not necessarily overlapping the sampled boundaries.",
+  "observations": [
+    {
+      "pid": 33948,
+      "exit": 0,
+      "time": 1797449037.5967522,
+      "hold": {
+        "id": "bridge-live-baseline-1797449037",
+        "status": "held"
+      },
+      "profile": "TestA",
+      "restored": "TestA",
+      "alias": 200,
+      "noTarget": 400,
+      "query": [
+        {
+          "path": "textures/common.dds",
+          "status": "ok",
+          "looseMember": true,
+          "origins": [
+            "Beta",
+            "Alpha"
+          ],
+          "provider": true,
+          "winner": "Beta"
+        },
+        {
+          "path": "textures/alpha.dds",
+          "status": "ok",
+          "looseMember": true,
+          "origins": [
+            "Alpha"
+          ],
+          "provider": true,
+          "winner": "Alpha"
+        },
+        {
+          "path": "textures/beta.dds",
+          "status": "ok",
+          "looseMember": false,
+          "origins": [
+            "Beta"
+          ],
+          "provider": false,
+          "winner": "Beta"
+        },
+        {
+          "path": "textures/missing.dds",
+          "status": "ok",
+          "looseMember": false,
+          "origins": [],
+          "provider": false,
+          "winner": null
+        }
+      ],
+      "unknown": [
+        {
+          "path": "textures/alpha.dds/child",
+          "status": "unknown",
+          "looseMember": null,
+          "origins": [],
+          "provider": false,
+          "winner": null
+        },
+        {
+          "path": "textures/missing.dds",
+          "status": "ok",
+          "looseMember": false,
+          "origins": [],
+          "provider": false,
+          "winner": null
+        },
+        {
+          "path": "meta.ini",
+          "status": "ok",
+          "looseMember": false,
+          "origins": [],
+          "provider": false,
+          "winner": null
+        }
+      ],
+      "disabled": {
+        "path": "textures/common.dds",
+        "status": "ok",
+        "looseMember": true,
+        "origins": [
+          "Beta",
+          "Alpha"
+        ],
+        "provider": false,
+        "winner": "Beta"
+      },
+      "wrongProfile": 400,
+      "http": {
+        "/ping": 200,
+        "/session": 200,
+        "/api": 200,
+        "/mod?name=Alpha": 200,
+        "/mods": 200,
+        "/profiles": 200,
+        "/profiles/capabilities": 200,
+        "/plugins": 200,
+        "/vfs?path=textures&filter=common.dds": 200,
+        "/dirs": 200,
+        "/procs": 200,
+        "/operations?id=absent": 400,
+        "/windows/modals": 200
+      },
+      "switch": [
+        "ok"
+      ],
+      "toggle": [
+        "ok"
+      ],
+      "timing": {
+        "inventory": {
+          "ms": [
+            35.5656,
+            41.2652,
+            35.124,
+            13.0175,
+            42.3041,
+            28.0061,
+            24.6697,
+            43.5035,
+            25.6605,
+            15.7048,
+            44.1465,
+            26.6745,
+            20.0372,
+            40.1708,
+            27.3071,
+            26.2068,
+            13.386,
+            49.6035,
+            41.3727,
+            23.7757,
+            18.2051
+          ],
+          "median": 27.3071,
+          "windowMax": 20.2872,
+          "timeouts": 0
+        },
+        "selected": {
+          "ms": [
+            20.0479,
+            8.161,
+            7.8412,
+            31.6574,
+            24.7321,
+            16.4546,
+            33.5542,
+            27.1157,
+            14.2969,
+            15.1036,
+            20.8543,
+            32.3101,
+            24.7817,
+            15.6063,
+            18.8709,
+            7.1434,
+            23.9636,
+            26.7688,
+            13.9886,
+            15.4224,
+            20.2221
+          ],
+          "median": 20.0479,
+          "windowMax": 2.3539,
+          "timeouts": 0
+        },
+        "combo": {
+          "ms": [
+            90.5638,
+            76.9309,
+            59.4696,
+            73.3748,
+            100.9412,
+            91.4702,
+            90.4365,
+            76.1503,
+            59.9299,
+            63.9479,
+            92.4656,
+            78.991,
+            87.2669,
+            85.7575,
+            75.4029,
+            73.4514,
+            77.2035,
+            48.4809,
+            93.6543,
+            105.237,
+            51.2065
+          ],
+          "median": 77.2035,
+          "windowMax": 11.0309,
+          "timeouts": 0
+        },
+        "deep": {
+          "ms": [
+            40.9055,
+            32.7305,
+            40.7843,
+            38.7246,
+            33.5408,
+            33.6322,
+            41.384,
+            28.8881,
+            41.0398,
+            53.4823,
+            33.7498
+          ],
+          "median": 38.7246,
+          "windowMax": 3.4769,
+          "timeouts": 0
+        }
+      }
+    },
+    {
+      "pid": 3852,
+      "exit": 0,
+      "time": 1797449368.776178,
+      "hold": {
+        "id": "bridge-live-candidate-1797449368",
+        "status": "held"
+      },
+      "profile": "TestA",
+      "restored": "TestA",
+      "alias": 400,
+      "noTarget": 400,
+      "query": [
+        {
+          "path": "textures/common.dds",
+          "status": "ok",
+          "looseMember": true,
+          "origins": [
+            "Beta",
+            "Alpha"
+          ],
+          "provider": true,
+          "winner": "Beta"
+        },
+        {
+          "path": "textures/alpha.dds",
+          "status": "ok",
+          "looseMember": true,
+          "origins": [
+            "Alpha"
+          ],
+          "provider": true,
+          "winner": "Alpha"
+        },
+        {
+          "path": "textures/beta.dds",
+          "status": "ok",
+          "looseMember": false,
+          "origins": [
+            "Beta"
+          ],
+          "provider": false,
+          "winner": "Beta"
+        },
+        {
+          "path": "textures/missing.dds",
+          "status": "ok",
+          "looseMember": false,
+          "origins": [],
+          "provider": false,
+          "winner": null
+        }
+      ],
+      "unknown": [
+        {
+          "path": "textures/alpha.dds/child",
+          "status": "unknown",
+          "looseMember": null,
+          "origins": [],
+          "provider": false,
+          "winner": null
+        },
+        {
+          "path": "textures/missing.dds",
+          "status": "ok",
+          "looseMember": false,
+          "origins": [],
+          "provider": false,
+          "winner": null
+        },
+        {
+          "path": "meta.ini",
+          "status": "ok",
+          "looseMember": false,
+          "origins": [],
+          "provider": false,
+          "winner": null
+        }
+      ],
+      "disabled": {
+        "path": "textures/common.dds",
+        "status": "ok",
+        "looseMember": true,
+        "origins": [
+          "Beta",
+          "Alpha"
+        ],
+        "provider": false,
+        "winner": "Beta"
+      },
+      "wrongProfile": 400,
+      "http": {
+        "/ping": 200,
+        "/session": 200,
+        "/api": 200,
+        "/mod?name=Alpha": 200,
+        "/mods": 200,
+        "/profiles": 200,
+        "/profiles/capabilities": 200,
+        "/plugins": 200,
+        "/vfs?path=textures&filter=common.dds": 200,
+        "/dirs": 200,
+        "/procs": 200,
+        "/operations?id=absent": 400,
+        "/windows/modals": 200
+      },
+      "switch": [
+        "ok"
+      ],
+      "toggle": [
+        "ok"
+      ],
+      "timing": {
+        "inventory": {
+          "ms": [
+            29.6988,
+            30.5855,
+            31.5029,
+            32.6459,
+            30.1578,
+            31.7873,
+            10.7954,
+            34.4647,
+            30.8334,
+            30.7365,
+            31.4069,
+            30.1766,
+            31.9834,
+            32.6116,
+            31.1521,
+            30.6045,
+            30.725,
+            31.7685,
+            31.067,
+            30.3368,
+            30.5489
+          ],
+          "median": 30.8334,
+          "windowMax": 8.9749,
+          "timeouts": 0
+        },
+        "selected": {
+          "ms": [
+            26.5041,
+            16.4943,
+            16.2036,
+            16.9607,
+            2.6219,
+            2.3477,
+            2.4701,
+            22.6709,
+            15.6259,
+            15.0339,
+            2.2751,
+            13.2559,
+            15.1591,
+            2.0893,
+            13.8233,
+            15.1891,
+            15.2634,
+            15.6634,
+            2.4383,
+            12.9153,
+            15.8274
+          ],
+          "median": 15.1591,
+          "windowMax": 0.4184,
+          "timeouts": 0
+        },
+        "combo": {
+          "ms": [
+            94.1809,
+            91.3472,
+            77.5556,
+            92.6036,
+            77.5529,
+            62.966,
+            76.8185,
+            92.0891,
+            25.918,
+            35.5084,
+            49.0964,
+            61.067,
+            77.8112,
+            32.4755,
+            31.7852,
+            45.2079,
+            90.2389,
+            92.55,
+            64.1693,
+            75.5298,
+            80.3525
+          ],
+          "median": 76.8185,
+          "windowMax": 4.3976,
+          "timeouts": 0
+        },
+        "deep": {
+          "ms": [
+            29.6009,
+            31.2355,
+            32.4056,
+            14.1957,
+            32.4626,
+            14.3385,
+            30.9532,
+            32.4151,
+            29.4588,
+            30.0937,
+            31.216
+          ],
+          "median": 30.9532,
+          "windowMax": 0.8181,
+          "timeouts": 0
+        }
+      }
+    }
+  ]
+}

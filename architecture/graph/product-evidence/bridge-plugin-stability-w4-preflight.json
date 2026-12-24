@@ -1,0 +1,165 @@
+{
+  "status": "preflight only",
+  "dolt": "a8ai08u0f26p6gf726rs336udipvd7ck",
+  "scope": "46c622f8dc8d12bfe8559529bbea4b75c06cbbd3c21e9cb5ec72251942bc8273",
+  "result": {
+    "architecture": {
+      "method": "lean-kernel",
+      "status": "proved-model",
+      "leanVersion": "4.29.1",
+      "sourceSha256": "49baff2896826a809d386a219ac8e2b7f0abb7b5d8fba12acfbe48b5036dadd9",
+      "modelSha256": "33fb13a2d42f44411fef20e3d4dc4cc816b03e45aefaaeca79e69c963b03e9f9",
+      "proofsSha256": "f52278f297eda0ac1bf29d6faaaf77a0d03edee0df16f2807c06075fd19bda7e",
+      "admission": "proved",
+      "judgments": [
+        "bridge-plugin-stability-contract-law",
+        "bridge-plugin-stability-filter-law",
+        "bridge-plugin-stability-law",
+        "bridge-plugin-stability-source-1-law",
+        "bridge-plugin-stability-source-2-law"
+      ],
+      "negativeControls": [
+        "bridge-plugin-stability-law"
+      ],
+      "compositions": [
+        "bridge-plugin-stability-law"
+      ],
+      "coverage": [
+        {
+          "id": "bridge-plugin-stability",
+          "node": "bridge-plugin-stability",
+          "status": "modeled",
+          "obligations": [
+            {
+              "id": "bridge-plugin-stability-check",
+              "classes": [
+                "allow",
+                "deny"
+              ],
+              "status": "proved-model"
+            }
+          ]
+        }
+      ],
+      "domainTheorems": [
+        "covers:bridge-plugin-stability-law",
+        "reachable:bridge-plugin-stability-law:allow",
+        "reachable:bridge-plugin-stability-law:deny",
+        "total:bridge-plugin-stability-law:allow",
+        "total:bridge-plugin-stability-law:deny"
+      ],
+      "leanExecutableSha256": "ab2545b2704f9d7845aa2bb1f410c6a7f28f04eb85e3708b4e82a4376b5e7fbb",
+      "axioms": {
+        "admission": [],
+        "bridge-plugin-stability-filter-law": [],
+        "bridge-plugin-stability-source-1-law": [],
+        "bridge-plugin-stability-source-2-law": [],
+        "bridge-plugin-stability-contract-law": [],
+        "bridge-plugin-stability-law": [],
+        "reachable:bridge-plugin-stability-law:allow": [],
+        "total:bridge-plugin-stability-law:allow": [],
+        "reachable:bridge-plugin-stability-law:deny": [],
+        "total:bridge-plugin-stability-law:deny": [],
+        "covers:bridge-plugin-stability-law": [],
+        "negative:bridge-plugin-stability-law": [],
+        "composed:bridge-plugin-stability-law": []
+      }
+    },
+    "testProofs": {
+      "bridge-plugin-stability-test": {
+        "version": 1,
+        "method": "lean-kernel",
+        "profile": "python-integer-oracle-v1",
+        "status": "proved-model",
+        "test": "bridge-plugin-stability-test",
+        "definitionSha256": "91657e3d185b4c4d00bffa6b8bcfd82dad8160d44ec77a3409374b8a2aa61b79",
+        "modelSha256": "33fb13a2d42f44411fef20e3d4dc4cc816b03e45aefaaeca79e69c963b03e9f9",
+        "leanVersion": "4.29.1",
+        "sourceSha256": "8dcf06545d0baeaf3d5feb1d64530cf3ab746541f392d98e8efb7806fc5d548d",
+        "theorems": [
+          "agpkTestCase0",
+          "agpkTestCase1",
+          "agpkTestCase2",
+          "agpkTestCase3",
+          "agpkTestCase4",
+          "agpkTestCase5",
+          "agpkTestCase6",
+          "agpkTestCase7",
+          "agpkTestCase8",
+          "agpkTestCase9",
+          "agpkTestCase10"
+        ],
+        "axioms": [],
+        "leanExecutableSha256": "ab2545b2704f9d7845aa2bb1f410c6a7f28f04eb85e3708b4e82a4376b5e7fbb"
+      }
+    },
+    "checks": [
+      {
+        "obligation": "bridge-plugin-stability-check",
+        "candidate": {
+          "status": "covers",
+          "solverVersion": "4.16.0",
+          "inputs": {
+            "assumptions": "dc2e2ceb75f4283551487e4511d9d72d0a523e6b4e4757b7425b3850c1516ebb",
+            "approved": "1f36e9a9d25496defd544355bc13ac5259e511f6519d433c252eb503c143e0bb",
+            "candidate": "e26e0c100e72aa4e82f98b4bf9bc3409df3ff599d0aa984cd8c7128fcf3c840e",
+            "witness": "72855b112ca083ef8985cdfa7d4f3d5a97bc9e2da9ecfb39cd6c1db556b72cde"
+          },
+          "checks": {
+            "domain": {
+              "status": "sat"
+            },
+            "witness": {
+              "status": "sat"
+            },
+            "sensitivity": {
+              "status": "sat"
+            },
+            "weakness": {
+              "status": "unsat"
+            }
+          },
+          "tools": {
+            "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+            "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+            "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+            "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+            "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+          }
+        },
+        "negative": {
+          "status": "weaker",
+          "solverVersion": "4.16.0",
+          "inputs": {
+            "assumptions": "dc2e2ceb75f4283551487e4511d9d72d0a523e6b4e4757b7425b3850c1516ebb",
+            "approved": "1f36e9a9d25496defd544355bc13ac5259e511f6519d433c252eb503c143e0bb",
+            "candidate": "6350e94b8da08ae10998a1eafe8d36935d039d4ebba66fccfddecee3d01c42df",
+            "witness": "72855b112ca083ef8985cdfa7d4f3d5a97bc9e2da9ecfb39cd6c1db556b72cde"
+          },
+          "checks": {
+            "domain": {
+              "status": "sat"
+            },
+            "witness": {
+              "status": "sat"
+            },
+            "sensitivity": {
+              "status": "sat"
+            },
+            "weakness": {
+              "status": "sat",
+              "counterexample": "[order = 1, plugins = 0, epoch = 1, result = 1]"
+            }
+          },
+          "tools": {
+            "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+            "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+            "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+            "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+            "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+          }
+        }
+      }
+    ]
+  }
+}

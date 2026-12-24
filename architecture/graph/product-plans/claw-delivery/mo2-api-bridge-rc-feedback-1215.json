@@ -1,0 +1,35 @@
+{
+  "note": "Owner may assign candidate preparation separately. Local evidence. No release, installation or publication by this record. Reconcile actual source and stand paths before running. Keep product scripts and actors in their own repos. Raw evidence paths are relative to D:/Skyrim Modding.",
+  "archivePolicy": "7z round trip verified via matching all extracted paths and SHA-256. Test actual update and install before changing a ZIP-based release protocol. Retain ZIP where required.",
+  "version": "2.3.9",
+  "code": "1c6864a",
+  "artifacts": [
+    {
+      "name": "mo2aibridge-2.3.9.zip",
+      "zip": 234060,
+      "seven": 164138,
+      "gain": 29.9,
+      "files": 56,
+      "original": "e727edd6740e1a7112bf4a308a95b32c9ecb67c0e80f27382aab7b145e3da5da",
+      "sevenSha": "cf423521fb8a37cb57e956299f51c870ae7362f3534a15029838fe7e61a98ef0"
+    }
+  ],
+  "status": "Local candidate only. Peer snapshot validation before persistence and rollback. 35 offline suites passed; four live skipped. Earlier same-version results cannot qualify these bytes. Four local MO2 installations reported 2.3.8. No Bridge failure established in these new player sessions.",
+  "beforeRelease": [
+    "Verify exact 56-file build on isolated TEST MO2. Read installed version and native capability digest. Reproduce a busy SE and peer file drift: reject without writes. Restore original state. Check large VFS answers, Unicode and source path identity, restart and rollback before wider installation."
+  ],
+  "followUp": [
+    "Expose the actual plugin version, session, active profile and effective-file winners with bounded per-batch receipt. Avoid static pins to migrated paths and duplicated probes. Confirm existing coverage before introducing endpoints."
+  ],
+  "refs": [
+    "bridge-install",
+    "bridge-recovery"
+  ],
+  "files": {
+    "Local/chats/claw/delivery-20261215/mo2-api-bridge.json": "be2ae251d3362c63686ce202b6d83c1495e3cb4a4010dfd03d9076a816f7bde0",
+    "Local/chats/claw/delivery-20261215/mo2-api-bridge/qt-verification.json": "4e0b13371bc63f0a9d858436923e81456957bca7e545f1704287e97f98e31163"
+  },
+  "source": "1c6864a450199e900c461008cddae29d78c07168",
+  "graph": "84ad3875f680f5dd0682688e4436371e36194932",
+  "statusOfAssignment": "Proposed release preparation. No chat contacted or activated by this entry. New feature ideas are separate from release checks."
+}

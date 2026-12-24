@@ -1,0 +1,285 @@
+{
+  "version": 2,
+  "product": "mo2-api-bridge",
+  "parameters": {
+    "found": "Nat",
+    "exact": "Nat",
+    "readable": "Nat",
+    "result": "Nat"
+  },
+  "inputParameters": [
+    "found",
+    "exact",
+    "readable"
+  ],
+  "lean": {
+    "version": "4.29.1",
+    "proofIdentifiers": [
+      "Bool.noConfusion",
+      "Bool.eq_false_or_eq_true",
+      "Bool.and",
+      "Nat.beq",
+      "cond",
+      "Eq.symm",
+      "Eq.trans",
+      "And.left",
+      "And.right",
+      "True.intro",
+      "rfl",
+      "congrArg",
+      "Or.elim",
+      "Or.symm",
+      "found",
+      "exact",
+      "readable"
+    ],
+    "allowedAxioms": []
+  },
+  "witness": {
+    "found": "1",
+    "exact": "1",
+    "readable": "1",
+    "result": "1"
+  },
+  "nodes": [
+    {
+      "id": "mo2-api-bridge",
+      "kind": "product",
+      "title": "MO2 API Bridge"
+    },
+    {
+      "id": "bridge-selected-identity",
+      "kind": "requirement",
+      "title": "Exact canonical identity before native origins",
+      "entry": "bridge-selected-identity"
+    },
+    {
+      "id": "bridge-identity-design",
+      "kind": "architecture",
+      "title": "Reject unresolved or aliased names"
+    },
+    {
+      "id": "bridge-identity-reader",
+      "kind": "module",
+      "title": "Read the native mod on Qt"
+    },
+    {
+      "id": "bridge-identity-api",
+      "kind": "module-contract",
+      "title": "Admit only exact readable targets"
+    },
+    {
+      "id": "bridge-identity-allow",
+      "kind": "function",
+      "title": "Decide identity admission",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/vfsverify.py",
+        "symbol": "identity_allowed"
+      }
+    },
+    {
+      "id": "bridge-identity-resolve",
+      "kind": "function",
+      "title": "Check the native canonical name",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/reading.py",
+        "symbol": "Reader._exact_target"
+      }
+    },
+    {
+      "id": "bridge-identity-collect",
+      "kind": "function",
+      "title": "Collect the selected paths",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/reading.py",
+        "symbol": "Reader.analyze_paths"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source_id": "mo2-api-bridge",
+      "relation": "declares",
+      "target_id": "bridge-selected-identity"
+    },
+    {
+      "source_id": "mo2-api-bridge",
+      "relation": "designed-as",
+      "target_id": "bridge-identity-design"
+    },
+    {
+      "source_id": "bridge-selected-identity",
+      "relation": "allocates",
+      "target_id": "bridge-identity-design"
+    },
+    {
+      "source_id": "bridge-identity-design",
+      "relation": "decomposes-into",
+      "target_id": "bridge-identity-reader"
+    },
+    {
+      "source_id": "bridge-identity-reader",
+      "relation": "exposes-contract",
+      "target_id": "bridge-identity-api"
+    },
+    {
+      "source_id": "bridge-identity-reader",
+      "relation": "addresses",
+      "target_id": "bridge-selected-identity"
+    },
+    {
+      "source_id": "bridge-identity-api",
+      "relation": "addresses",
+      "target_id": "bridge-selected-identity"
+    },
+    {
+      "source_id": "bridge-identity-collect",
+      "relation": "calls",
+      "target_id": "bridge-identity-resolve"
+    },
+    {
+      "source_id": "bridge-identity-resolve",
+      "relation": "calls",
+      "target_id": "bridge-identity-allow"
+    },
+    {
+      "source_id": "bridge-identity-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-identity-allow"
+    },
+    {
+      "source_id": "bridge-identity-allow",
+      "relation": "implements-contract",
+      "target_id": "bridge-identity-api"
+    },
+    {
+      "source_id": "bridge-identity-allow",
+      "relation": "addresses",
+      "target_id": "bridge-selected-identity"
+    },
+    {
+      "source_id": "bridge-identity-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-identity-resolve"
+    },
+    {
+      "source_id": "bridge-identity-resolve",
+      "relation": "implements-contract",
+      "target_id": "bridge-identity-api"
+    },
+    {
+      "source_id": "bridge-identity-resolve",
+      "relation": "addresses",
+      "target_id": "bridge-selected-identity"
+    },
+    {
+      "source_id": "bridge-identity-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-identity-collect"
+    },
+    {
+      "source_id": "bridge-identity-collect",
+      "relation": "implements-contract",
+      "target_id": "bridge-identity-api"
+    },
+    {
+      "source_id": "bridge-identity-collect",
+      "relation": "addresses",
+      "target_id": "bridge-selected-identity"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "admit",
+      "scope": "component",
+      "claim": "Bool.and (Nat.beq found 1) (Bool.and (Nat.beq exact 1) (Nat.beq readable 1)) = Bool.true → 1 = result",
+      "rationale": "Component obligation for the admit branch. Check the actual flags, return and forwarding separately."
+    },
+    {
+      "id": "exclude",
+      "scope": "component",
+      "claim": "Bool.and (Nat.beq found 1) (Bool.and (Nat.beq exact 1) (Nat.beq readable 1)) = Bool.false → 0 = result",
+      "rationale": "Component obligation for the exclude branch. Check the actual flags, return and forwarding separately."
+    }
+  ],
+  "judgments": [
+    {
+      "id": "bridge-identity-filter-law",
+      "node": "bridge-identity-allow",
+      "claim": "(Bool.and (Nat.beq found 1) (Bool.and (Nat.beq exact 1) (Nat.beq readable 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq found 1) (Bool.and (Nat.beq exact 1) (Nat.beq readable 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    },
+    {
+      "id": "bridge-identity-resolve-law",
+      "node": "bridge-identity-resolve",
+      "claim": "(Bool.and (Nat.beq found 1) (Bool.and (Nat.beq exact 1) (Nat.beq readable 1)) = Bool.false → result = 0) ∧ (Bool.and (Nat.beq found 1) (Bool.and (Nat.beq exact 1) (Nat.beq readable 1)) = Bool.true → result = 1)",
+      "premises": [
+        "bridge-identity-filter-law"
+      ]
+    },
+    {
+      "id": "bridge-identity-collect-law",
+      "node": "bridge-identity-collect",
+      "claim": "(Bool.and (Nat.beq found 1) (Bool.and (Nat.beq exact 1) (Nat.beq readable 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq found 1) (Bool.and (Nat.beq exact 1) (Nat.beq readable 1)) = Bool.false → result = 0)",
+      "premises": [
+        "bridge-identity-resolve-law"
+      ]
+    },
+    {
+      "id": "bridge-identity-contract-law",
+      "node": "bridge-identity-api",
+      "claim": "∀ flag : Bool, Bool.and (Nat.beq found 1) (Bool.and (Nat.beq exact 1) (Nat.beq readable 1)) = flag → result = cond flag 1 0",
+      "premises": [
+        "bridge-identity-collect-law"
+      ]
+    },
+    {
+      "id": "bridge-identity-law",
+      "node": "bridge-selected-identity",
+      "claim": "result = cond (Bool.and (Nat.beq found 1) (Bool.and (Nat.beq exact 1) (Nat.beq readable 1))) 1 0",
+      "premises": [
+        "bridge-identity-contract-law"
+      ],
+      "obligation": "bridge-selected-identity-check",
+      "domain": {
+        "admissible": "True",
+        "classes": [
+          {
+            "id": "deny",
+            "condition": "Bool.and (Nat.beq found 1) (Bool.and (Nat.beq exact 1) (Nat.beq readable 1)) = Bool.false",
+            "outcome": "result = 0",
+            "witness": {
+              "found": "1",
+              "exact": "0",
+              "readable": "1"
+            }
+          },
+          {
+            "id": "allow",
+            "condition": "Bool.and (Nat.beq found 1) (Bool.and (Nat.beq exact 1) (Nat.beq readable 1)) = Bool.true",
+            "outcome": "result = 1",
+            "witness": {
+              "found": "1",
+              "exact": "1",
+              "readable": "1"
+            }
+          }
+        ]
+      },
+      "control": {
+        "class": "deny",
+        "drop": "bridge-identity-contract-law",
+        "witness": {
+          "found": "1",
+          "exact": "0",
+          "readable": "1",
+          "result": "1"
+        },
+        "rationale": "Without the equality check an alias can reach the native provider read."
+      }
+    }
+  ]
+}

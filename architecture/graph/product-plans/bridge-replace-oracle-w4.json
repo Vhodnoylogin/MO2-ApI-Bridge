@@ -1,0 +1,406 @@
+{
+  "version": 4,
+  "id": "bridge-replace-oracle-w4",
+  "product": "mo2-api-bridge",
+  "summary": "Exercise both refused and authorized replacement in the isolated installation suite.",
+  "features": [
+    "mo2-api-bridge-archive-install-audit"
+  ],
+  "decisions": [
+    3373098153514000004
+  ],
+  "requirements": [
+    "bridge-replace-oracle"
+  ],
+  "impact": {
+    "nodes": [],
+    "edges": [],
+    "removeEdges": []
+  },
+  "models": [
+    {
+      "obligation": "bridge-replace-oracle-check",
+      "contract": "knowledge/functional/bridge-replace-oracle-w4.json",
+      "candidate": "knowledge/functional/bridge-replace-oracle-w4-candidate.smt2",
+      "negative": "knowledge/functional/bridge-replace-oracle-w4-negative.smt2",
+      "evidence": [
+        "knowledge/functional/bridge-six-w4.md"
+      ]
+    }
+  ],
+  "architecture": {
+    "model": "knowledge/product-architecture/bridge-replace-oracle-w4.json",
+    "proofs": "knowledge/product-architecture/bridge-replace-oracle-w4-proofs.json",
+    "topology": {
+      "product": "mo2-api-bridge",
+      "nodes": [
+        {
+          "id": "bridge-replace-oracle",
+          "kind": "requirement",
+          "entry": "bridge-replace-oracle",
+          "title": "Exercise both refused and authorized replacement in the isolated installation suite."
+        },
+        {
+          "id": "bridge-replace-oracle-allow",
+          "kind": "function",
+          "locator": {
+            "path": "src/test/test_install_modes.py",
+            "symbol": "replacement_passes"
+          },
+          "title": "Evaluate replace-oracle flags"
+        },
+        {
+          "id": "bridge-replace-oracle-api",
+          "kind": "module-contract",
+          "title": "Pass the replacement test only with an unchanged refused preimage without the key, exact confirmed replacement including metadata and recycle evidence, and verified cleanup. Use only a disposable owned mod."
+        },
+        {
+          "id": "bridge-replace-oracle-design",
+          "kind": "architecture",
+          "title": "Exercise both refused and authorized replacement in the isolated installation suite."
+        },
+        {
+          "id": "bridge-replace-oracle-reader",
+          "kind": "module",
+          "title": "Collect and assess replace-oracle observations"
+        },
+        {
+          "id": "bridge-replace-oracle-source-1",
+          "kind": "function",
+          "locator": {
+            "path": "src/test/test_install_modes.py",
+            "symbol": "main"
+          },
+          "title": "main contributes to replace-oracle evidence"
+        },
+        {
+          "id": "bridge-replace-oracle-source-2",
+          "kind": "function",
+          "locator": {
+            "path": "src/test/test_install_modes.py",
+            "symbol": "__main__"
+          },
+          "title": "__main__ contributes to replace-oracle evidence"
+        },
+        {
+          "id": "bridge-replace-oracle-source-3",
+          "kind": "function",
+          "locator": {
+            "path": "src/test/test_install_modes.py",
+            "symbol": "make_archive"
+          },
+          "title": "make_archive contributes to replace-oracle evidence"
+        },
+        {
+          "id": "bridge-replace-oracle-source-4",
+          "kind": "function",
+          "locator": {
+            "path": "src/test/test_install_modes.py",
+            "symbol": "files_of"
+          },
+          "title": "files_of contributes to replace-oracle evidence"
+        },
+        {
+          "id": "mo2-api-bridge",
+          "kind": "product",
+          "title": "MO2 API Bridge"
+        }
+      ],
+      "edges": [
+        {
+          "source_id": "bridge-replace-oracle-allow",
+          "relation": "addresses",
+          "target_id": "bridge-replace-oracle"
+        },
+        {
+          "source_id": "bridge-replace-oracle-api",
+          "relation": "addresses",
+          "target_id": "bridge-replace-oracle"
+        },
+        {
+          "source_id": "bridge-replace-oracle-reader",
+          "relation": "addresses",
+          "target_id": "bridge-replace-oracle"
+        },
+        {
+          "source_id": "bridge-replace-oracle-source-1",
+          "relation": "addresses",
+          "target_id": "bridge-replace-oracle"
+        },
+        {
+          "source_id": "bridge-replace-oracle-source-2",
+          "relation": "addresses",
+          "target_id": "bridge-replace-oracle"
+        },
+        {
+          "source_id": "bridge-replace-oracle-source-3",
+          "relation": "addresses",
+          "target_id": "bridge-replace-oracle"
+        },
+        {
+          "source_id": "bridge-replace-oracle-source-4",
+          "relation": "addresses",
+          "target_id": "bridge-replace-oracle"
+        },
+        {
+          "source_id": "bridge-replace-oracle",
+          "relation": "allocates",
+          "target_id": "bridge-replace-oracle-design"
+        },
+        {
+          "source_id": "bridge-replace-oracle-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-replace-oracle-allow"
+        },
+        {
+          "source_id": "bridge-replace-oracle-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-replace-oracle-source-1"
+        },
+        {
+          "source_id": "bridge-replace-oracle-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-replace-oracle-source-2"
+        },
+        {
+          "source_id": "bridge-replace-oracle-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-replace-oracle-source-3"
+        },
+        {
+          "source_id": "bridge-replace-oracle-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-replace-oracle-source-4"
+        },
+        {
+          "source_id": "mo2-api-bridge",
+          "relation": "declares",
+          "target_id": "bridge-replace-oracle"
+        },
+        {
+          "source_id": "bridge-replace-oracle-design",
+          "relation": "decomposes-into",
+          "target_id": "bridge-replace-oracle-reader"
+        },
+        {
+          "source_id": "mo2-api-bridge",
+          "relation": "designed-as",
+          "target_id": "bridge-replace-oracle-design"
+        },
+        {
+          "source_id": "bridge-replace-oracle-reader",
+          "relation": "exposes-contract",
+          "target_id": "bridge-replace-oracle-api"
+        },
+        {
+          "source_id": "bridge-replace-oracle-allow",
+          "relation": "implements-contract",
+          "target_id": "bridge-replace-oracle-api"
+        },
+        {
+          "source_id": "bridge-replace-oracle-source-1",
+          "relation": "implements-contract",
+          "target_id": "bridge-replace-oracle-api"
+        },
+        {
+          "source_id": "bridge-replace-oracle-source-2",
+          "relation": "implements-contract",
+          "target_id": "bridge-replace-oracle-api"
+        },
+        {
+          "source_id": "bridge-replace-oracle-source-3",
+          "relation": "implements-contract",
+          "target_id": "bridge-replace-oracle-api"
+        },
+        {
+          "source_id": "bridge-replace-oracle-source-4",
+          "relation": "implements-contract",
+          "target_id": "bridge-replace-oracle-api"
+        }
+      ],
+      "judgments": [
+        {
+          "id": "bridge-replace-oracle-contract-law",
+          "node": "bridge-replace-oracle-api",
+          "premises": [
+            "bridge-replace-oracle-filter-law"
+          ]
+        },
+        {
+          "id": "bridge-replace-oracle-filter-law",
+          "node": "bridge-replace-oracle-allow",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        },
+        {
+          "id": "bridge-replace-oracle-law",
+          "node": "bridge-replace-oracle",
+          "premises": [
+            "bridge-replace-oracle-contract-law"
+          ],
+          "obligation": "bridge-replace-oracle-check"
+        },
+        {
+          "id": "bridge-replace-oracle-source-1-law",
+          "node": "bridge-replace-oracle-source-1",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        },
+        {
+          "id": "bridge-replace-oracle-source-2-law",
+          "node": "bridge-replace-oracle-source-2",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        },
+        {
+          "id": "bridge-replace-oracle-source-3-law",
+          "node": "bridge-replace-oracle-source-3",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        },
+        {
+          "id": "bridge-replace-oracle-source-4-law",
+          "node": "bridge-replace-oracle-source-4",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "id": "bridge-replace-oracle-test",
+      "locator": {
+        "path": "src/test/test_bridge_replace_oracle.py",
+        "symbol": "test_bridge_replace_oracle"
+      },
+      "functions": [
+        "bridge-replace-oracle-allow"
+      ],
+      "target": "bridge-replace-oracle",
+      "obligation": "bridge-replace-oracle-check",
+      "efficacy": {
+        "profile": "python-integer-oracle-v1",
+        "cases": [
+          {
+            "args": [
+              0,
+              0,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              0,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              1,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              1,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              0,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              0,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              1
+            ],
+            "expected": 1,
+            "violating": 0
+          },
+          {
+            "args": [
+              2,
+              1,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              2,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              2
+            ],
+            "expected": 0,
+            "violating": 1
+          }
+        ]
+      }
+    }
+  ],
+  "productAcceptance": {
+    "status": "required",
+    "scenario": "Exercise both refused and authorized replacement in the isolated installation suite.",
+    "criteria": [
+      "Make test_install_modes import-safe with no HTTP, MO2 imports or disk activity at import. Keep helper behavior and put execution behind main. Refuse collisions with any existing probe. Verify unconfirmed refusal preserves byte preimage, then send the key only for an owned fixture. Check replacement contents, metadata, recycle count and cleanup in finally. Compare independent filesystem evidence and mutation receipts. No runtime changes.",
+      "Derive each flag from independent observations. Exercise each missing condition and require the modeled verdict to control the real result. Compare the original 36 bindings and preserve exact identity refusal, run offline regressions and isolated MO2 checks. Record unknown and skipped states. No game or publication."
+    ]
+  }
+}

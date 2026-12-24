@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "claims": [
+    {
+      "id": "bridge-edge-preservation-20261215",
+      "knowledge": "../../graph/product-plans/claw-cross-product-20261215.md",
+      "model": "bridge-edge-preservation-20261215.smt2"
+    },
+    {
+      "id": "bridge-peer-preservation-20261215",
+      "knowledge": "../../graph/functional/bridge-peer-preservation-20261215.md",
+      "model": "bridge-peer-preservation-20261215.smt2"
+    },
+    {
+      "id": "bridge-paths-20261216",
+      "model": "bridge-paths-20261216.smt2",
+      "knowledge": "../../graph/functional/bridge-paths-20261216.md",
+      "sources": [
+        "bridge-paths-20261216.lean"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "admission": "⟨rfl, rfl⟩",
+  "derivations": {
+    "validation-law": "fun h => Eq.symm h",
+    "publish-law": "fun h => Eq.symm h",
+    "input-safety": "fun law ok => Iff.mp Bool.and_eq_true_iff (Eq.trans law ok)",
+    "result-safety": "fun law ok => Iff.mp Bool.and_eq_true_iff (Eq.trans law ok)",
+    "commit-safety": "fun validate publish ok => ⟨validate (And.left (publish ok)), And.right (publish ok)⟩"
+  },
+  "counterexamples": {
+    "commit-safety": "⟨True.intro, rfl, rfl, rfl, fun ok => ⟨rfl, rfl⟩, fun bad => Bool.noConfusion (And.right (And.left (bad rfl)))⟩"
+  },
+  "domains": {
+    "commit-safety": {
+      "covers": "fun a b c domain => Or.symm (Bool.eq_false_or_eq_true (Bool.and (Bool.and a b) c))",
+      "reachable": {
+        "denied": "⟨True.intro, rfl⟩",
+        "permitted": "⟨True.intro, rfl⟩"
+      },
+      "total": {
+        "denied": "fun a b c domain chosen => ⟨Bool.and (Bool.and a b) c, Bool.and a b, rfl, rfl, fun ok => ⟨Iff.mp Bool.and_eq_true_iff (And.left (Iff.mp Bool.and_eq_true_iff ok)), And.right (Iff.mp Bool.and_eq_true_iff ok)⟩, chosen⟩",
+        "permitted": "fun a b c domain chosen => ⟨Bool.and (Bool.and a b) c, Bool.and a b, rfl, rfl, fun ok => ⟨Iff.mp Bool.and_eq_true_iff (And.left (Iff.mp Bool.and_eq_true_iff ok)), And.right (Iff.mp Bool.and_eq_true_iff ok)⟩, chosen⟩"
+      }
+    }
+  }
+}

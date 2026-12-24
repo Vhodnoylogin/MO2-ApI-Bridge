@@ -1,0 +1,277 @@
+{
+  "version": 2,
+  "product": "mo2-api-bridge",
+  "parameters": {
+    "order": "Nat",
+    "plugins": "Nat",
+    "epoch": "Nat",
+    "result": "Nat"
+  },
+  "inputParameters": [
+    "order",
+    "plugins",
+    "epoch"
+  ],
+  "lean": {
+    "version": "4.29.1",
+    "proofIdentifiers": [
+      "Bool.noConfusion",
+      "Bool.eq_false_or_eq_true",
+      "Bool.and",
+      "Nat.beq",
+      "cond",
+      "Eq.symm",
+      "Eq.trans",
+      "And.left",
+      "And.right",
+      "True.intro",
+      "rfl",
+      "congrArg",
+      "Or.elim",
+      "Or.symm",
+      "order",
+      "plugins",
+      "epoch"
+    ],
+    "allowedAxioms": []
+  },
+  "witness": {
+    "order": "1",
+    "plugins": "1",
+    "epoch": "1",
+    "result": "1"
+  },
+  "nodes": [
+    {
+      "id": "mo2-api-bridge",
+      "kind": "product",
+      "title": "MO2 API Bridge"
+    },
+    {
+      "id": "bridge-plugin-stability",
+      "kind": "requirement",
+      "title": "Invalidate selected rows on observed plugin order or activation drift.",
+      "entry": "bridge-plugin-stability"
+    },
+    {
+      "id": "bridge-plugin-stability-design",
+      "kind": "architecture",
+      "title": "Invalidate selected rows on observed plugin order or activation drift."
+    },
+    {
+      "id": "bridge-plugin-stability-reader",
+      "kind": "module",
+      "title": "Collect and assess plugin-stability observations"
+    },
+    {
+      "id": "bridge-plugin-stability-api",
+      "kind": "module-contract",
+      "title": "Keep rows only if profile, mod identity and order agree, native plugin state and priority agree, and the Bridge mutation epoch is unchanged and idle. Unavailable boundary invalidates the batch."
+    },
+    {
+      "id": "bridge-plugin-stability-allow",
+      "kind": "function",
+      "title": "Evaluate plugin-stability flags",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/vfsverify.py",
+        "symbol": "stable_selection"
+      }
+    },
+    {
+      "id": "bridge-plugin-stability-source-1",
+      "kind": "function",
+      "title": "Reader.analyze_paths contributes to plugin-stability evidence",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/reading.py",
+        "symbol": "Reader.analyze_paths"
+      }
+    },
+    {
+      "id": "bridge-plugin-stability-source-2",
+      "kind": "function",
+      "title": "Reader._plugin_identity contributes to plugin-stability evidence",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/reading.py",
+        "symbol": "Reader._plugin_identity"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source_id": "mo2-api-bridge",
+      "relation": "declares",
+      "target_id": "bridge-plugin-stability"
+    },
+    {
+      "source_id": "mo2-api-bridge",
+      "relation": "designed-as",
+      "target_id": "bridge-plugin-stability-design"
+    },
+    {
+      "source_id": "bridge-plugin-stability",
+      "relation": "allocates",
+      "target_id": "bridge-plugin-stability-design"
+    },
+    {
+      "source_id": "bridge-plugin-stability-design",
+      "relation": "decomposes-into",
+      "target_id": "bridge-plugin-stability-reader"
+    },
+    {
+      "source_id": "bridge-plugin-stability-reader",
+      "relation": "exposes-contract",
+      "target_id": "bridge-plugin-stability-api"
+    },
+    {
+      "source_id": "bridge-plugin-stability-reader",
+      "relation": "addresses",
+      "target_id": "bridge-plugin-stability"
+    },
+    {
+      "source_id": "bridge-plugin-stability-api",
+      "relation": "addresses",
+      "target_id": "bridge-plugin-stability"
+    },
+    {
+      "source_id": "bridge-plugin-stability-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-plugin-stability-allow"
+    },
+    {
+      "source_id": "bridge-plugin-stability-allow",
+      "relation": "implements-contract",
+      "target_id": "bridge-plugin-stability-api"
+    },
+    {
+      "source_id": "bridge-plugin-stability-allow",
+      "relation": "addresses",
+      "target_id": "bridge-plugin-stability"
+    },
+    {
+      "source_id": "bridge-plugin-stability-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-plugin-stability-source-1"
+    },
+    {
+      "source_id": "bridge-plugin-stability-source-1",
+      "relation": "addresses",
+      "target_id": "bridge-plugin-stability"
+    },
+    {
+      "source_id": "bridge-plugin-stability-source-1",
+      "relation": "implements-contract",
+      "target_id": "bridge-plugin-stability-api"
+    },
+    {
+      "source_id": "bridge-plugin-stability-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-plugin-stability-source-2"
+    },
+    {
+      "source_id": "bridge-plugin-stability-source-2",
+      "relation": "addresses",
+      "target_id": "bridge-plugin-stability"
+    },
+    {
+      "source_id": "bridge-plugin-stability-source-2",
+      "relation": "implements-contract",
+      "target_id": "bridge-plugin-stability-api"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "admit",
+      "scope": "component",
+      "claim": "Bool.and (Nat.beq order 1) (Bool.and (Nat.beq plugins 1) (Nat.beq epoch 1)) = Bool.true → 1 = result",
+      "rationale": "Conditional verdict for the complete observation of order, plugins, epoch. Establish actual component observations independently during acceptance."
+    },
+    {
+      "id": "exclude",
+      "scope": "component",
+      "claim": "Bool.and (Nat.beq order 1) (Bool.and (Nat.beq plugins 1) (Nat.beq epoch 1)) = Bool.false → 0 = result",
+      "rationale": "Conditional verdict for the complete observation of order, plugins, epoch. Establish actual component observations independently during acceptance."
+    }
+  ],
+  "judgments": [
+    {
+      "id": "bridge-plugin-stability-filter-law",
+      "node": "bridge-plugin-stability-allow",
+      "claim": "(Bool.and (Nat.beq order 1) (Bool.and (Nat.beq plugins 1) (Nat.beq epoch 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq order 1) (Bool.and (Nat.beq plugins 1) (Nat.beq epoch 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    },
+    {
+      "id": "bridge-plugin-stability-contract-law",
+      "node": "bridge-plugin-stability-api",
+      "claim": "∀ flag : Bool, Bool.and (Nat.beq order 1) (Bool.and (Nat.beq plugins 1) (Nat.beq epoch 1)) = flag → result = cond flag 1 0",
+      "premises": [
+        "bridge-plugin-stability-filter-law"
+      ]
+    },
+    {
+      "id": "bridge-plugin-stability-law",
+      "node": "bridge-plugin-stability",
+      "claim": "result = cond (Bool.and (Nat.beq order 1) (Bool.and (Nat.beq plugins 1) (Nat.beq epoch 1))) 1 0",
+      "premises": [
+        "bridge-plugin-stability-contract-law"
+      ],
+      "obligation": "bridge-plugin-stability-check",
+      "domain": {
+        "admissible": "True",
+        "classes": [
+          {
+            "id": "deny",
+            "condition": "Bool.and (Nat.beq order 1) (Bool.and (Nat.beq plugins 1) (Nat.beq epoch 1)) = Bool.false",
+            "outcome": "result = 0",
+            "witness": {
+              "order": "1",
+              "plugins": "0",
+              "epoch": "1"
+            }
+          },
+          {
+            "id": "allow",
+            "condition": "Bool.and (Nat.beq order 1) (Bool.and (Nat.beq plugins 1) (Nat.beq epoch 1)) = Bool.true",
+            "outcome": "result = 1",
+            "witness": {
+              "order": "1",
+              "plugins": "1",
+              "epoch": "1"
+            }
+          }
+        ]
+      },
+      "control": {
+        "class": "deny",
+        "drop": "bridge-plugin-stability-contract-law",
+        "witness": {
+          "order": "1",
+          "plugins": "0",
+          "epoch": "1",
+          "result": "1"
+        },
+        "rationale": "Omitting the plugins check would accept a case violating the observable."
+      }
+    },
+    {
+      "id": "bridge-plugin-stability-source-1-law",
+      "node": "bridge-plugin-stability-source-1",
+      "claim": "(Bool.and (Nat.beq order 1) (Bool.and (Nat.beq plugins 1) (Nat.beq epoch 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq order 1) (Bool.and (Nat.beq plugins 1) (Nat.beq epoch 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    },
+    {
+      "id": "bridge-plugin-stability-source-2-law",
+      "node": "bridge-plugin-stability-source-2",
+      "claim": "(Bool.and (Nat.beq order 1) (Bool.and (Nat.beq plugins 1) (Nat.beq epoch 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq order 1) (Bool.and (Nat.beq plugins 1) (Nat.beq epoch 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    }
+  ]
+}

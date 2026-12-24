@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "id": "bridge-238-20261202",
+  "product": "mo2-api-bridge",
+  "commit": "939676c4a6e6634b77dbc1ab62f6b46edee88dd1",
+  "summary": "Incomplete native process enumeration remains unknown and conservatively blocks mutation. The 2.3.8 archive was published and verified in four local MO2 roles.",
+  "features": [
+    "mo2-api-bridge-session-and-guarded-launch"
+  ],
+  "checks": [
+    {
+      "method": "test",
+      "outcome": "Injected native MO2 2.5.2 failure and recovery, plus 35 offline source suites with four native skips passed in scope.",
+      "evidence": [
+        "knowledge/product-evidence/bridge-238-scan-and-roles.md"
+      ]
+    },
+    {
+      "method": "observation",
+      "outcome": "Installed Bridge 2.3.8 payload and session fingerprint independently verified in all four roles.",
+      "evidence": [
+        "knowledge/product-evidence/bridge-238-scan-and-roles.md"
+      ]
+    },
+    {
+      "method": "pending",
+      "outcome": "Consumer-specific launch and profile convergence checks remain open.",
+      "evidence": []
+    },
+    {
+      "method": "model-check",
+      "outcome": "Three earlier scoped decision models and four counterexample controls behaved as expected with Z3 4.16.0.",
+      "evidence": [
+        "knowledge/product-evidence/bridge-238-scope-of-models.md"
+      ]
+    }
+  ],
+  "graph": {
+    "version": 1,
+    "nodes": [
+      {
+        "id": "bridge-incomplete-process-scan-v238-contract",
+        "kind": "contract",
+        "payload": {
+          "title": "Incomplete process scan fails closed",
+          "path": "knowledge/product-evidence/bridge-incomplete-process-scan-v238-contract.json"
+        }
+      },
+      {
+        "id": "bridge-incomplete-process-scan-v238-check",
+        "kind": "obligation",
+        "payload": {
+          "entry": "bridge-incomplete-process-scan-v238-check"
+        }
+      },
+      {
+        "id": "bridge-incomplete-process-scan-v238-contract-entrypoint",
+        "kind": "interface",
+        "payload": {
+          "title": "Incomplete process scan fails closed",
+          "commit": "939676c4a6e6634b77dbc1ab62f6b46edee88dd1",
+          "locator": "src/main/plugin_mo2aibridge/reading.py:ping"
+        }
+      },
+      {
+        "id": "mo2-api-bridge-session-launch-v238",
+        "kind": "capability",
+        "payload": {
+          "title": "MO2 session, fail-closed process scan and guarded writes",
+          "key": "session-and-guarded-launch",
+          "version": "v2.3.8",
+          "commit": "939676c4a6e6634b77dbc1ab62f6b46edee88dd1",
+          "contract": "53561392fe104e82684bcbdd921096a7a2c376f6fd45597bce5686476ab33f0c"
+        }
+      },
+      {
+        "id": "bridge-238-native-fail-closed-receipt",
+        "kind": "evidence",
+        "payload": {
+          "title": "Native injected process-scan failure and recovery on the exact Bridge archive",
+          "method": "test",
+          "path": "knowledge/product-evidence/bridge-238-scan-and-roles.md"
+        }
+      },
+      {
+        "id": "bridge-238-four-roles-readback",
+        "kind": "observation",
+        "payload": {
+          "title": "Verified exact 2.3.8 payload and startup in four MO2 roles",
+          "locator": "Builds/bridge-238-rc5-20261202/four-role-deployment/independent-review.json",
+          "artifact": "1bcc51acc8785f33bfcfc9a997b98a076e46b94fa4ead8726c1efe3ce2d1fcb5",
+          "commit": "939676c4a6e6634b77dbc1ab62f6b46edee88dd1"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "relation": "defines",
+        "source_id": "bridge-launch-unconfirmed",
+        "target_id": "bridge-incomplete-process-scan-v238-contract"
+      },
+      {
+        "relation": "specifies",
+        "source_id": "bridge-launch-unconfirmed",
+        "target_id": "mo2-api-bridge-session-and-guarded-launch"
+      },
+      {
+        "relation": "checked-by",
+        "source_id": "bridge-incomplete-process-scan-v238-contract",
+        "target_id": "bridge-incomplete-process-scan-v238-check"
+      },
+      {
+        "relation": "belongs-to",
+        "source_id": "bridge-incomplete-process-scan-v238-contract-entrypoint",
+        "target_id": "mo2-api-bridge"
+      },
+      {
+        "relation": "exercised-via",
+        "source_id": "bridge-incomplete-process-scan-v238-contract",
+        "target_id": "bridge-incomplete-process-scan-v238-contract-entrypoint"
+      },
+      {
+        "relation": "belongs-to",
+        "source_id": "mo2-api-bridge-session-launch-v238",
+        "target_id": "mo2-api-bridge"
+      },
+      {
+        "relation": "provides",
+        "source_id": "mo2-api-bridge-session-and-guarded-launch",
+        "target_id": "mo2-api-bridge-session-launch-v238"
+      },
+      {
+        "relation": "supersedes",
+        "source_id": "mo2-api-bridge-session-launch-v238",
+        "target_id": "mo2-api-bridge-session-launch-v237"
+      },
+      {
+        "relation": "supports",
+        "source_id": "bridge-238-native-fail-closed-receipt",
+        "target_id": "bridge-incomplete-process-scan-v238-check"
+      },
+      {
+        "relation": "observed-on",
+        "source_id": "bridge-238-four-roles-readback",
+        "target_id": "mo2-api-bridge-session-and-guarded-launch"
+      },
+      {
+        "relation": "observed-with",
+        "source_id": "bridge-238-four-roles-readback",
+        "target_id": "mo2-api-bridge-session-launch-v238"
+      }
+    ]
+  }
+}

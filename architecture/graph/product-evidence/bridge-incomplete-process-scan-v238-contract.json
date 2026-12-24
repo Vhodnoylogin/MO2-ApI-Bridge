@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "requirement": "bridge-launch-unconfirmed",
+  "obligation": "bridge-incomplete-process-scan-v238-check",
+  "observable": "For a started Bridge with the pinned game executable and an incomplete Windows process scan, GET /ping returns HTTP 200 with busyKnown false. A scoped write attempt during that fault is refused with reason busy and preserves the profile. Following a fresh complete scan, the same valid write can proceed on the disposable fixture, then restoration recovers the original profile bytes.",
+  "entrypoints": [
+    {
+      "repository": "https://github.com/Vhodnoylogin/MO2-ApI-Bridge",
+      "locator": "src/main/plugin_mo2aibridge/reading.py:ping"
+    }
+  ]
+}

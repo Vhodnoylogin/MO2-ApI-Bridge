@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "requirement": "bridge-plugin-stability",
+  "obligation": "bridge-plugin-stability-check",
+  "observable": "Keep rows only if profile, mod identity and order agree, native plugin state and priority agree, and the Bridge mutation epoch is unchanged and idle. Unavailable boundary invalidates the batch.",
+  "assumptions": "(declare-const order Int)\n(assert (>= order 0))\n(declare-const plugins Int)\n(assert (>= plugins 0))\n(declare-const epoch Int)\n(assert (>= epoch 0))\n(declare-const result Int)\n(assert (>= result 0))",
+  "approved": "(= result (ite (and (= order 1) (= plugins 1) (= epoch 1)) 1 0))",
+  "witness": "(and (= order 1) (= plugins 1) (= epoch 1) (= result 1))"
+}

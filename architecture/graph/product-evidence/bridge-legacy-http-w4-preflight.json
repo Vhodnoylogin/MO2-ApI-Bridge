@@ -1,0 +1,163 @@
+{
+  "status": "preflight only",
+  "dolt": "a8ai08u0f26p6gf726rs336udipvd7ck",
+  "scope": "7020e4898113bc3876088b21461eb09eb5145e0ebff953944dc774ac6009794f",
+  "result": {
+    "architecture": {
+      "method": "lean-kernel",
+      "status": "proved-model",
+      "leanVersion": "4.29.1",
+      "sourceSha256": "6fe2bf66f8410e4c70b0b808cc6593664fd7bb71f1c22b3ddaff12d20eba202b",
+      "modelSha256": "3a787a1b2a7f48a44bd88bbc0ffdb97fa083df1cc332d76c9f33797e4ae5266b",
+      "proofsSha256": "72cab0e386e1c2e9128026f876000533289c5de99c5b4d39da00f43bf83d31e7",
+      "admission": "proved",
+      "judgments": [
+        "bridge-legacy-http-contract-law",
+        "bridge-legacy-http-filter-law",
+        "bridge-legacy-http-law",
+        "bridge-legacy-http-source-1-law"
+      ],
+      "negativeControls": [
+        "bridge-legacy-http-law"
+      ],
+      "compositions": [
+        "bridge-legacy-http-law"
+      ],
+      "coverage": [
+        {
+          "id": "bridge-legacy-http",
+          "node": "bridge-legacy-http",
+          "status": "modeled",
+          "obligations": [
+            {
+              "id": "bridge-legacy-http-check",
+              "classes": [
+                "allow",
+                "deny"
+              ],
+              "status": "proved-model"
+            }
+          ]
+        }
+      ],
+      "domainTheorems": [
+        "covers:bridge-legacy-http-law",
+        "reachable:bridge-legacy-http-law:allow",
+        "reachable:bridge-legacy-http-law:deny",
+        "total:bridge-legacy-http-law:allow",
+        "total:bridge-legacy-http-law:deny"
+      ],
+      "leanExecutableSha256": "ab2545b2704f9d7845aa2bb1f410c6a7f28f04eb85e3708b4e82a4376b5e7fbb",
+      "axioms": {
+        "admission": [],
+        "bridge-legacy-http-filter-law": [],
+        "bridge-legacy-http-source-1-law": [],
+        "bridge-legacy-http-contract-law": [],
+        "bridge-legacy-http-law": [],
+        "reachable:bridge-legacy-http-law:allow": [],
+        "total:bridge-legacy-http-law:allow": [],
+        "reachable:bridge-legacy-http-law:deny": [],
+        "total:bridge-legacy-http-law:deny": [],
+        "covers:bridge-legacy-http-law": [],
+        "negative:bridge-legacy-http-law": [],
+        "composed:bridge-legacy-http-law": []
+      }
+    },
+    "testProofs": {
+      "bridge-legacy-http-test": {
+        "version": 1,
+        "method": "lean-kernel",
+        "profile": "python-integer-oracle-v1",
+        "status": "proved-model",
+        "test": "bridge-legacy-http-test",
+        "definitionSha256": "c9e201b6ba8c766f19c2557e5f12f39fd36f052956d8adfb6f5d19466f42a7e5",
+        "modelSha256": "3a787a1b2a7f48a44bd88bbc0ffdb97fa083df1cc332d76c9f33797e4ae5266b",
+        "leanVersion": "4.29.1",
+        "sourceSha256": "59a6d534a3118566fb30f6b941c650ef9a15f0257f7cb4e6e052215a04feab54",
+        "theorems": [
+          "agpkTestCase0",
+          "agpkTestCase1",
+          "agpkTestCase2",
+          "agpkTestCase3",
+          "agpkTestCase4",
+          "agpkTestCase5",
+          "agpkTestCase6",
+          "agpkTestCase7",
+          "agpkTestCase8",
+          "agpkTestCase9",
+          "agpkTestCase10"
+        ],
+        "axioms": [],
+        "leanExecutableSha256": "ab2545b2704f9d7845aa2bb1f410c6a7f28f04eb85e3708b4e82a4376b5e7fbb"
+      }
+    },
+    "checks": [
+      {
+        "obligation": "bridge-legacy-http-check",
+        "candidate": {
+          "status": "covers",
+          "solverVersion": "4.16.0",
+          "inputs": {
+            "assumptions": "f161a15882b9acb6cf6cc937f20cee3d5aa4193a9a2819147c7bdf519ff28d72",
+            "approved": "e5d39e2dd567cc8912b7c5c12de07078c40100cc78aa224878dcc5bd57d477f1",
+            "candidate": "31ee2a32f1c30fe2d34d77a31c0e67c6151614d4782869dc92ab55c2b834588e",
+            "witness": "03784cd003634be8a7310c6705d180a3794bbec90e01139de773a869664f88d9"
+          },
+          "checks": {
+            "domain": {
+              "status": "sat"
+            },
+            "witness": {
+              "status": "sat"
+            },
+            "sensitivity": {
+              "status": "sat"
+            },
+            "weakness": {
+              "status": "unsat"
+            }
+          },
+          "tools": {
+            "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+            "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+            "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+            "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+            "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+          }
+        },
+        "negative": {
+          "status": "weaker",
+          "solverVersion": "4.16.0",
+          "inputs": {
+            "assumptions": "f161a15882b9acb6cf6cc937f20cee3d5aa4193a9a2819147c7bdf519ff28d72",
+            "approved": "e5d39e2dd567cc8912b7c5c12de07078c40100cc78aa224878dcc5bd57d477f1",
+            "candidate": "4dd8c1ca2cfa467be270b4bc687a08ae2dac3b967e0d81bd206251c237fbe0f7",
+            "witness": "03784cd003634be8a7310c6705d180a3794bbec90e01139de773a869664f88d9"
+          },
+          "checks": {
+            "domain": {
+              "status": "sat"
+            },
+            "witness": {
+              "status": "sat"
+            },
+            "sensitivity": {
+              "status": "sat"
+            },
+            "weakness": {
+              "status": "sat",
+              "counterexample": "[mapping = 1, behavior = 1, guards = 0, result = 1]"
+            }
+          },
+          "tools": {
+            "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+            "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+            "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+            "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+            "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+          }
+        }
+      }
+    ]
+  }
+}

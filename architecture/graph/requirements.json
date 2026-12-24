@@ -1,0 +1,212 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "bridge-launch-unconfirmed",
+      "kind": "requirement",
+      "document": "functional/bridge-post-rollout-contracts.md"
+    },
+    {
+      "id": "bridge-launch-unconfirmed-contract",
+      "kind": "contract",
+      "document": "functional/bridge-post-rollout-contracts.md",
+      "dependsOn": [
+        "bridge-launch-unconfirmed"
+      ],
+      "sources": [
+        "functional/bridge-launch-unconfirmed-observable.json"
+      ]
+    },
+    {
+      "id": "bridge-activation-readback",
+      "kind": "requirement",
+      "document": "functional/bridge-post-rollout-contracts.md"
+    },
+    {
+      "id": "bridge-activation-readback-contract",
+      "kind": "contract",
+      "document": "functional/bridge-post-rollout-contracts.md",
+      "dependsOn": [
+        "bridge-activation-readback"
+      ],
+      "sources": [
+        "functional/bridge-activation-readback-observable.json"
+      ]
+    },
+    {
+      "id": "bridge-incomplete-process-scan-v238-contract",
+      "kind": "contract",
+      "document": "product-evidence/bridge-incomplete-process-scan-v238-contract.md",
+      "dependsOn": [
+        "bridge-launch-unconfirmed"
+      ],
+      "sources": [
+        "product-evidence/bridge-incomplete-process-scan-v238-contract.json"
+      ]
+    },
+    {
+      "id": "bridge-incomplete-process-scan-v238-check",
+      "kind": "obligation",
+      "document": "product-evidence/bridge-incomplete-process-scan-v238-contract.md",
+      "dependsOn": [
+        "bridge-incomplete-process-scan-v238-contract"
+      ]
+    },
+    {
+      "id": "bridge-238-native-fail-closed-receipt",
+      "kind": "evidence",
+      "document": "product-evidence/bridge-238-scan-and-roles.md",
+      "dependsOn": [
+        "bridge-incomplete-process-scan-v238-check"
+      ],
+      "method": "test",
+      "sources": [
+        "product-evidence/20261202-pins.json"
+      ]
+    },
+    {
+      "id": "bridge-selected-identity",
+      "kind": "requirement",
+      "document": "functional/bridge-six-w4.md"
+    },
+    {
+      "id": "bridge-selected-identity-contract",
+      "kind": "contract",
+      "document": "functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-selected-identity"
+      ],
+      "sources": [
+        "functional/bridge-identity-w4.json"
+      ]
+    },
+    {
+      "id": "bridge-selected-identity-check",
+      "kind": "obligation",
+      "document": "functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-selected-identity-contract"
+      ]
+    },
+    {
+      "id": "bridge-qt-boundary",
+      "kind": "requirement",
+      "document": "functional/bridge-six-w4.md"
+    },
+    {
+      "id": "bridge-qt-boundary-contract",
+      "kind": "contract",
+      "document": "functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-qt-boundary"
+      ],
+      "sources": [
+        "functional/bridge-qt-boundary-w4.json"
+      ]
+    },
+    {
+      "id": "bridge-qt-boundary-check",
+      "kind": "obligation",
+      "document": "functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-qt-boundary-contract"
+      ]
+    },
+    {
+      "id": "bridge-path-ancestry",
+      "kind": "requirement",
+      "document": "functional/bridge-six-w4.md"
+    },
+    {
+      "id": "bridge-path-ancestry-contract",
+      "kind": "contract",
+      "document": "functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-path-ancestry"
+      ],
+      "sources": [
+        "functional/bridge-path-ancestry-w4.json"
+      ]
+    },
+    {
+      "id": "bridge-path-ancestry-check",
+      "kind": "obligation",
+      "document": "functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-path-ancestry-contract"
+      ]
+    },
+    {
+      "id": "bridge-plugin-stability",
+      "kind": "requirement",
+      "document": "functional/bridge-six-w4.md"
+    },
+    {
+      "id": "bridge-plugin-stability-contract",
+      "kind": "contract",
+      "document": "functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-plugin-stability"
+      ],
+      "sources": [
+        "functional/bridge-plugin-stability-w4.json"
+      ]
+    },
+    {
+      "id": "bridge-plugin-stability-check",
+      "kind": "obligation",
+      "document": "functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-plugin-stability-contract"
+      ]
+    },
+    {
+      "id": "bridge-replace-oracle",
+      "kind": "requirement",
+      "document": "functional/bridge-six-w4.md"
+    },
+    {
+      "id": "bridge-replace-oracle-contract",
+      "kind": "contract",
+      "document": "functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-replace-oracle"
+      ],
+      "sources": [
+        "functional/bridge-replace-oracle-w4.json"
+      ]
+    },
+    {
+      "id": "bridge-replace-oracle-check",
+      "kind": "obligation",
+      "document": "functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-replace-oracle-contract"
+      ]
+    },
+    {
+      "id": "bridge-legacy-http",
+      "kind": "requirement",
+      "document": "functional/bridge-six-w4.md"
+    },
+    {
+      "id": "bridge-legacy-http-contract",
+      "kind": "contract",
+      "document": "functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-legacy-http"
+      ],
+      "sources": [
+        "functional/bridge-legacy-http-w4.json"
+      ]
+    },
+    {
+      "id": "bridge-legacy-http-check",
+      "kind": "obligation",
+      "document": "functional/bridge-six-w4.md",
+      "dependsOn": [
+        "bridge-legacy-http-contract"
+      ]
+    }
+  ]
+}

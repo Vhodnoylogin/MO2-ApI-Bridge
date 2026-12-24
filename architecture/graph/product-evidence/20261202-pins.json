@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "records": {
+    "bridge-238-rc5-20261202/qualification/github-public-download.zip": {
+      "locator": "Builds/bridge-238-rc5-20261202/qualification/github-public-download.zip",
+      "sha256": "a9180a03289dcf4f9b666521d19319f3c8f0656b257c2871c68e075db2651504",
+      "availability": "local-retained"
+    },
+    "bridge-238-rc5-20261202/native-process-guard/attempt-01/receipts/result.json": {
+      "locator": "Builds/bridge-238-rc5-20261202/native-process-guard/attempt-01/receipts/result.json",
+      "sha256": "be023fea8bd64cdddd904445acee5fe1f71026dfbc2ffad44e4d596ad7f245c1",
+      "availability": "local-retained"
+    },
+    "bridge-238-rc5-20261202/four-role-deployment/independent-review.json": {
+      "locator": "Builds/bridge-238-rc5-20261202/four-role-deployment/independent-review.json",
+      "sha256": "1bcc51acc8785f33bfcfc9a997b98a076e46b94fa4ead8726c1efe3ce2d1fcb5",
+      "availability": "local-retained"
+    },
+    "bridge-238-rc5-20261202/qualification/github-publication.json": {
+      "locator": "Builds/bridge-238-rc5-20261202/qualification/github-publication.json",
+      "sha256": "a7e4a8586f185ebc6add9c39220d2dcc1fc1aa4b6753429b6d733307ec4a090a",
+      "availability": "local-retained"
+    },
+    "bridge-238-rc5-20261202/qualification/offline-source.log": {
+      "locator": "Builds/bridge-238-rc5-20261202/qualification/offline-source.log",
+      "sha256": "dce6360f835c8c0c2de414ec0901d297adf08609568538d4ca8ec959706c61e3",
+      "availability": "local-retained"
+    },
+    "bridge-238-rc5-20261202/native-process-guard/attempt-01/receipts/http-02.json": {
+      "locator": "Builds/bridge-238-rc5-20261202/native-process-guard/attempt-01/receipts/http-02.json",
+      "sha256": "21f34229e32b18259c9a3444ffae79b1a779504cc0031955986a86c62540fa99",
+      "availability": "local-retained"
+    },
+    "bridge-238-rc1-20261202/formal-results.json": {
+      "locator": "Builds/bridge-238-rc1-20261202/formal-results.json",
+      "sha256": "145e5048de7035070b7ba5e405608c4b3b72a8b2a6bb6c7b3dd33c4027f2d57e",
+      "availability": "local-retained"
+    }
+  }
+}

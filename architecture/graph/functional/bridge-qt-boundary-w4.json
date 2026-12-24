@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "requirement": "bridge-qt-boundary",
+  "obligation": "bridge-qt-boundary-check",
+  "observable": "Accept a sample only when native calls ran on Qt, filesystem work ran off Qt and only immutable value data crossed the boundary. Preserve legacy normalized paths.",
+  "assumptions": "(declare-const native Int)\n(assert (>= native 0))\n(declare-const worker Int)\n(assert (>= worker 0))\n(declare-const isolated Int)\n(assert (>= isolated 0))\n(declare-const result Int)\n(assert (>= result 0))",
+  "approved": "(= result (ite (and (= native 1) (= worker 1) (= isolated 1)) 1 0))",
+  "witness": "(and (= native 1) (= worker 1) (= isolated 1) (= result 1))"
+}

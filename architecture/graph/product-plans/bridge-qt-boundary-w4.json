@@ -1,0 +1,438 @@
+{
+  "version": 4,
+  "id": "bridge-qt-boundary-w4",
+  "product": "mo2-api-bridge",
+  "summary": "Move native identity path normalization off Qt while preserving legacy paths.",
+  "features": [
+    "mo2-api-bridge-mod-inventory"
+  ],
+  "decisions": [
+    3373098153514000004
+  ],
+  "requirements": [
+    "bridge-qt-boundary"
+  ],
+  "impact": {
+    "nodes": [],
+    "edges": [],
+    "removeEdges": []
+  },
+  "models": [
+    {
+      "obligation": "bridge-qt-boundary-check",
+      "contract": "knowledge/functional/bridge-qt-boundary-w4.json",
+      "candidate": "knowledge/functional/bridge-qt-boundary-w4-candidate.smt2",
+      "negative": "knowledge/functional/bridge-qt-boundary-w4-negative.smt2",
+      "evidence": [
+        "knowledge/functional/bridge-six-w4.md"
+      ]
+    }
+  ],
+  "architecture": {
+    "model": "knowledge/product-architecture/bridge-qt-boundary-w4.json",
+    "proofs": "knowledge/product-architecture/bridge-qt-boundary-w4-proofs.json",
+    "topology": {
+      "product": "mo2-api-bridge",
+      "nodes": [
+        {
+          "id": "bridge-qt-boundary",
+          "kind": "requirement",
+          "entry": "bridge-qt-boundary",
+          "title": "Move native identity path normalization off Qt while preserving legacy paths."
+        },
+        {
+          "id": "bridge-qt-boundary-allow",
+          "kind": "function",
+          "locator": {
+            "path": "src/test/bridge_qt_trace.py",
+            "symbol": "qt_trace_passes"
+          },
+          "title": "Evaluate qt-boundary flags"
+        },
+        {
+          "id": "bridge-qt-boundary-api",
+          "kind": "module-contract",
+          "title": "Accept a sample only when native calls ran on Qt, filesystem work ran off Qt and only immutable value data crossed the boundary. Preserve legacy normalized paths."
+        },
+        {
+          "id": "bridge-qt-boundary-design",
+          "kind": "architecture",
+          "title": "Move native identity path normalization off Qt while preserving legacy paths."
+        },
+        {
+          "id": "bridge-qt-boundary-reader",
+          "kind": "module",
+          "title": "Collect and assess qt-boundary observations"
+        },
+        {
+          "id": "bridge-qt-boundary-source-1",
+          "kind": "function",
+          "locator": {
+            "path": "src/main/plugin_mo2aibridge/reading.py",
+            "symbol": "Reader.native_identity"
+          },
+          "title": "Reader.native_identity contributes to qt-boundary evidence"
+        },
+        {
+          "id": "bridge-qt-boundary-source-2",
+          "kind": "function",
+          "locator": {
+            "path": "src/main/plugin_mo2aibridge/reading.py",
+            "symbol": "Reader.mod"
+          },
+          "title": "Reader.mod contributes to qt-boundary evidence"
+        },
+        {
+          "id": "bridge-qt-boundary-source-3",
+          "kind": "function",
+          "locator": {
+            "path": "src/main/plugin_mo2aibridge/reading.py",
+            "symbol": "Reader.analyze"
+          },
+          "title": "Reader.analyze contributes to qt-boundary evidence"
+        },
+        {
+          "id": "bridge-qt-boundary-source-4",
+          "kind": "function",
+          "locator": {
+            "path": "src/main/plugin_mo2aibridge/reading.py",
+            "symbol": "Reader.analyze_paths"
+          },
+          "title": "Reader.analyze_paths contributes to qt-boundary evidence"
+        },
+        {
+          "id": "bridge-qt-boundary-source-5",
+          "kind": "function",
+          "locator": {
+            "path": "src/main/plugin_mo2aibridge/reading.py",
+            "symbol": "Reader._worker_identity"
+          },
+          "title": "Reader._worker_identity contributes to qt-boundary evidence"
+        },
+        {
+          "id": "mo2-api-bridge",
+          "kind": "product",
+          "title": "MO2 API Bridge"
+        }
+      ],
+      "edges": [
+        {
+          "source_id": "bridge-qt-boundary-allow",
+          "relation": "addresses",
+          "target_id": "bridge-qt-boundary"
+        },
+        {
+          "source_id": "bridge-qt-boundary-api",
+          "relation": "addresses",
+          "target_id": "bridge-qt-boundary"
+        },
+        {
+          "source_id": "bridge-qt-boundary-reader",
+          "relation": "addresses",
+          "target_id": "bridge-qt-boundary"
+        },
+        {
+          "source_id": "bridge-qt-boundary-source-1",
+          "relation": "addresses",
+          "target_id": "bridge-qt-boundary"
+        },
+        {
+          "source_id": "bridge-qt-boundary-source-2",
+          "relation": "addresses",
+          "target_id": "bridge-qt-boundary"
+        },
+        {
+          "source_id": "bridge-qt-boundary-source-3",
+          "relation": "addresses",
+          "target_id": "bridge-qt-boundary"
+        },
+        {
+          "source_id": "bridge-qt-boundary-source-4",
+          "relation": "addresses",
+          "target_id": "bridge-qt-boundary"
+        },
+        {
+          "source_id": "bridge-qt-boundary-source-5",
+          "relation": "addresses",
+          "target_id": "bridge-qt-boundary"
+        },
+        {
+          "source_id": "bridge-qt-boundary",
+          "relation": "allocates",
+          "target_id": "bridge-qt-boundary-design"
+        },
+        {
+          "source_id": "bridge-qt-boundary-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-qt-boundary-allow"
+        },
+        {
+          "source_id": "bridge-qt-boundary-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-qt-boundary-source-1"
+        },
+        {
+          "source_id": "bridge-qt-boundary-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-qt-boundary-source-2"
+        },
+        {
+          "source_id": "bridge-qt-boundary-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-qt-boundary-source-3"
+        },
+        {
+          "source_id": "bridge-qt-boundary-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-qt-boundary-source-4"
+        },
+        {
+          "source_id": "bridge-qt-boundary-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-qt-boundary-source-5"
+        },
+        {
+          "source_id": "mo2-api-bridge",
+          "relation": "declares",
+          "target_id": "bridge-qt-boundary"
+        },
+        {
+          "source_id": "bridge-qt-boundary-design",
+          "relation": "decomposes-into",
+          "target_id": "bridge-qt-boundary-reader"
+        },
+        {
+          "source_id": "mo2-api-bridge",
+          "relation": "designed-as",
+          "target_id": "bridge-qt-boundary-design"
+        },
+        {
+          "source_id": "bridge-qt-boundary-reader",
+          "relation": "exposes-contract",
+          "target_id": "bridge-qt-boundary-api"
+        },
+        {
+          "source_id": "bridge-qt-boundary-allow",
+          "relation": "implements-contract",
+          "target_id": "bridge-qt-boundary-api"
+        },
+        {
+          "source_id": "bridge-qt-boundary-source-1",
+          "relation": "implements-contract",
+          "target_id": "bridge-qt-boundary-api"
+        },
+        {
+          "source_id": "bridge-qt-boundary-source-2",
+          "relation": "implements-contract",
+          "target_id": "bridge-qt-boundary-api"
+        },
+        {
+          "source_id": "bridge-qt-boundary-source-3",
+          "relation": "implements-contract",
+          "target_id": "bridge-qt-boundary-api"
+        },
+        {
+          "source_id": "bridge-qt-boundary-source-4",
+          "relation": "implements-contract",
+          "target_id": "bridge-qt-boundary-api"
+        },
+        {
+          "source_id": "bridge-qt-boundary-source-5",
+          "relation": "implements-contract",
+          "target_id": "bridge-qt-boundary-api"
+        }
+      ],
+      "judgments": [
+        {
+          "id": "bridge-qt-boundary-contract-law",
+          "node": "bridge-qt-boundary-api",
+          "premises": [
+            "bridge-qt-boundary-filter-law"
+          ]
+        },
+        {
+          "id": "bridge-qt-boundary-filter-law",
+          "node": "bridge-qt-boundary-allow",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        },
+        {
+          "id": "bridge-qt-boundary-law",
+          "node": "bridge-qt-boundary",
+          "premises": [
+            "bridge-qt-boundary-contract-law"
+          ],
+          "obligation": "bridge-qt-boundary-check"
+        },
+        {
+          "id": "bridge-qt-boundary-source-1-law",
+          "node": "bridge-qt-boundary-source-1",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        },
+        {
+          "id": "bridge-qt-boundary-source-2-law",
+          "node": "bridge-qt-boundary-source-2",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        },
+        {
+          "id": "bridge-qt-boundary-source-3-law",
+          "node": "bridge-qt-boundary-source-3",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        },
+        {
+          "id": "bridge-qt-boundary-source-4-law",
+          "node": "bridge-qt-boundary-source-4",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        },
+        {
+          "id": "bridge-qt-boundary-source-5-law",
+          "node": "bridge-qt-boundary-source-5",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "id": "bridge-qt-boundary-test",
+      "locator": {
+        "path": "src/test/test_bridge_qt_boundary.py",
+        "symbol": "test_bridge_qt_boundary"
+      },
+      "functions": [
+        "bridge-qt-boundary-allow"
+      ],
+      "target": "bridge-qt-boundary",
+      "obligation": "bridge-qt-boundary-check",
+      "efficacy": {
+        "profile": "python-integer-oracle-v1",
+        "cases": [
+          {
+            "args": [
+              0,
+              0,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              0,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              1,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              1,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              0,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              0,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              1
+            ],
+            "expected": 1,
+            "violating": 0
+          },
+          {
+            "args": [
+              2,
+              1,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              2,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              2
+            ],
+            "expected": 0,
+            "violating": 1
+          }
+        ]
+      }
+    }
+  ],
+  "productAcceptance": {
+    "status": "required",
+    "scenario": "Move native identity path normalization off Qt while preserving legacy paths.",
+    "criteria": [
+      "Capture profile and mod paths and native fields as immutable values on Qt. Decode and canonicalize each sample on the calling worker. Preserve observed divergence, order and missing-state handling. For GET analyze also move os.walk and sorting off Qt while keeping all native calls on Qt and retaining both observations. Fail the evidence check on any disk access in Qt or retained native object. Test legacy snapshot shape, exact canonical paths, slow disk, Qt thread affinity, duplicates and missing targets.",
+      "Derive each flag from independent observations. Exercise each missing condition and require the modeled verdict to control the real result. Compare the original 36 bindings and preserve exact identity refusal, run offline regressions and isolated MO2 checks. Record unknown and skipped states. No game or publication."
+    ]
+  }
+}

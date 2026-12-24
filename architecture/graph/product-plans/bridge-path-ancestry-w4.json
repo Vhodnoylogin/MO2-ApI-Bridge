@@ -1,0 +1,342 @@
+{
+  "version": 4,
+  "id": "bridge-path-ancestry-w4",
+  "product": "mo2-api-bridge",
+  "summary": "Verify the full trusted path chain before reporting physical membership.",
+  "features": [
+    "mo2-api-bridge-active-profile-vfs"
+  ],
+  "decisions": [
+    3373098153514000004
+  ],
+  "requirements": [
+    "bridge-path-ancestry"
+  ],
+  "impact": {
+    "nodes": [],
+    "edges": [],
+    "removeEdges": []
+  },
+  "models": [
+    {
+      "obligation": "bridge-path-ancestry-check",
+      "contract": "knowledge/functional/bridge-path-ancestry-w4.json",
+      "candidate": "knowledge/functional/bridge-path-ancestry-w4-candidate.smt2",
+      "negative": "knowledge/functional/bridge-path-ancestry-w4-negative.smt2",
+      "evidence": [
+        "knowledge/functional/bridge-six-w4.md"
+      ]
+    }
+  ],
+  "architecture": {
+    "model": "knowledge/product-architecture/bridge-path-ancestry-w4.json",
+    "proofs": "knowledge/product-architecture/bridge-path-ancestry-w4-proofs.json",
+    "topology": {
+      "product": "mo2-api-bridge",
+      "nodes": [
+        {
+          "id": "bridge-path-ancestry",
+          "kind": "requirement",
+          "entry": "bridge-path-ancestry",
+          "title": "Verify the full trusted path chain before reporting physical membership."
+        },
+        {
+          "id": "bridge-path-ancestry-allow",
+          "kind": "function",
+          "locator": {
+            "path": "src/main/plugin_mo2aibridge/vfsverify.py",
+            "symbol": "trusted_walk"
+          },
+          "title": "Evaluate path-ancestry flags"
+        },
+        {
+          "id": "bridge-path-ancestry-api",
+          "kind": "module-contract",
+          "title": "Permit a definitive disk verdict only under an absolute trusted mod root with verified unredirected ancestors and a safe descendant walk. Missing under a known parent is false. Unreadable or redirected ancestry is unknown."
+        },
+        {
+          "id": "bridge-path-ancestry-design",
+          "kind": "architecture",
+          "title": "Verify the full trusted path chain before reporting physical membership."
+        },
+        {
+          "id": "bridge-path-ancestry-reader",
+          "kind": "module",
+          "title": "Collect and assess path-ancestry observations"
+        },
+        {
+          "id": "bridge-path-ancestry-source-1",
+          "kind": "function",
+          "locator": {
+            "path": "src/main/plugin_mo2aibridge/vfsverify.py",
+            "symbol": "loose_member"
+          },
+          "title": "loose_member contributes to path-ancestry evidence"
+        },
+        {
+          "id": "bridge-path-ancestry-source-2",
+          "kind": "function",
+          "locator": {
+            "path": "src/main/plugin_mo2aibridge/vfsverify.py",
+            "symbol": "_trusted_root"
+          },
+          "title": "_trusted_root contributes to path-ancestry evidence"
+        },
+        {
+          "id": "mo2-api-bridge",
+          "kind": "product",
+          "title": "MO2 API Bridge"
+        }
+      ],
+      "edges": [
+        {
+          "source_id": "bridge-path-ancestry-allow",
+          "relation": "addresses",
+          "target_id": "bridge-path-ancestry"
+        },
+        {
+          "source_id": "bridge-path-ancestry-api",
+          "relation": "addresses",
+          "target_id": "bridge-path-ancestry"
+        },
+        {
+          "source_id": "bridge-path-ancestry-reader",
+          "relation": "addresses",
+          "target_id": "bridge-path-ancestry"
+        },
+        {
+          "source_id": "bridge-path-ancestry-source-1",
+          "relation": "addresses",
+          "target_id": "bridge-path-ancestry"
+        },
+        {
+          "source_id": "bridge-path-ancestry-source-2",
+          "relation": "addresses",
+          "target_id": "bridge-path-ancestry"
+        },
+        {
+          "source_id": "bridge-path-ancestry",
+          "relation": "allocates",
+          "target_id": "bridge-path-ancestry-design"
+        },
+        {
+          "source_id": "bridge-path-ancestry-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-path-ancestry-allow"
+        },
+        {
+          "source_id": "bridge-path-ancestry-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-path-ancestry-source-1"
+        },
+        {
+          "source_id": "bridge-path-ancestry-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-path-ancestry-source-2"
+        },
+        {
+          "source_id": "mo2-api-bridge",
+          "relation": "declares",
+          "target_id": "bridge-path-ancestry"
+        },
+        {
+          "source_id": "bridge-path-ancestry-design",
+          "relation": "decomposes-into",
+          "target_id": "bridge-path-ancestry-reader"
+        },
+        {
+          "source_id": "mo2-api-bridge",
+          "relation": "designed-as",
+          "target_id": "bridge-path-ancestry-design"
+        },
+        {
+          "source_id": "bridge-path-ancestry-reader",
+          "relation": "exposes-contract",
+          "target_id": "bridge-path-ancestry-api"
+        },
+        {
+          "source_id": "bridge-path-ancestry-allow",
+          "relation": "implements-contract",
+          "target_id": "bridge-path-ancestry-api"
+        },
+        {
+          "source_id": "bridge-path-ancestry-source-1",
+          "relation": "implements-contract",
+          "target_id": "bridge-path-ancestry-api"
+        },
+        {
+          "source_id": "bridge-path-ancestry-source-2",
+          "relation": "implements-contract",
+          "target_id": "bridge-path-ancestry-api"
+        }
+      ],
+      "judgments": [
+        {
+          "id": "bridge-path-ancestry-contract-law",
+          "node": "bridge-path-ancestry-api",
+          "premises": [
+            "bridge-path-ancestry-filter-law"
+          ]
+        },
+        {
+          "id": "bridge-path-ancestry-filter-law",
+          "node": "bridge-path-ancestry-allow",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        },
+        {
+          "id": "bridge-path-ancestry-law",
+          "node": "bridge-path-ancestry",
+          "premises": [
+            "bridge-path-ancestry-contract-law"
+          ],
+          "obligation": "bridge-path-ancestry-check"
+        },
+        {
+          "id": "bridge-path-ancestry-source-1-law",
+          "node": "bridge-path-ancestry-source-1",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        },
+        {
+          "id": "bridge-path-ancestry-source-2-law",
+          "node": "bridge-path-ancestry-source-2",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "id": "bridge-path-ancestry-test",
+      "locator": {
+        "path": "src/test/test_bridge_path_ancestry.py",
+        "symbol": "test_bridge_path_ancestry"
+      },
+      "functions": [
+        "bridge-path-ancestry-allow"
+      ],
+      "target": "bridge-path-ancestry",
+      "obligation": "bridge-path-ancestry-check",
+      "efficacy": {
+        "profile": "python-integer-oracle-v1",
+        "cases": [
+          {
+            "args": [
+              0,
+              0,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              0,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              1,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              1,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              0,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              0,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              1
+            ],
+            "expected": 1,
+            "violating": 0
+          },
+          {
+            "args": [
+              2,
+              1,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              2,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              2
+            ],
+            "expected": 0,
+            "violating": 1
+          }
+        ]
+      }
+    }
+  ],
+  "productAcceptance": {
+    "status": "required",
+    "scenario": "Verify the full trusted path chain before reporting physical membership.",
+    "criteria": [
+      "Start at the local volume anchor. Check each directory through the mod root and descendants without following a redirected component. Missing below verified ancestry yields false. An inaccessible root, uncertain network anchor, non-directory parent, junction or symlink yields unknown. Keep native origins independent. Simulate reparse attributes and I/O faults and exercise disposable parent junctions. Do not claim handle-relative or atomic protection.",
+      "Derive each flag from independent observations. Exercise each missing condition and require the modeled verdict to control the real result. Compare the original 36 bindings and preserve exact identity refusal, run offline regressions and isolated MO2 checks. Record unknown and skipped states. No game or publication."
+    ]
+  }
+}

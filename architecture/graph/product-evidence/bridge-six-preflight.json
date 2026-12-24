@@ -1,0 +1,334 @@
+{
+  "checks": [
+    {
+      "obligation": "bridge-qt-boundary-check",
+      "candidate": {
+        "status": "covers",
+        "solverVersion": "4.16.0",
+        "inputs": {
+          "assumptions": "2929f0964a2821f01d92e0410b809f7c18800a7bee970b14ea8baaed678621cf",
+          "approved": "9abc5b00827c103d7396160e865686bca0a266b59a92457d3aa8431182cbb880",
+          "candidate": "b285f8825f7c6384f3ae4d08353a13aa5818661366c646f8f4036fe4a8cf1661",
+          "witness": "339088c1b017e64f72f86d5fbe066cdf73399b350d50296b07c3b17f1fad84e1"
+        },
+        "checks": {
+          "domain": {
+            "status": "sat"
+          },
+          "witness": {
+            "status": "sat"
+          },
+          "sensitivity": {
+            "status": "sat"
+          },
+          "weakness": {
+            "status": "unsat"
+          }
+        },
+        "tools": {
+          "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+          "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+          "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+          "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+          "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+        }
+      },
+      "negative": {
+        "status": "weaker",
+        "solverVersion": "4.16.0",
+        "inputs": {
+          "assumptions": "2929f0964a2821f01d92e0410b809f7c18800a7bee970b14ea8baaed678621cf",
+          "approved": "9abc5b00827c103d7396160e865686bca0a266b59a92457d3aa8431182cbb880",
+          "candidate": "5cdbb2aeec6a6a4a48a1e099362c9ecc675579941c9470a6748bd2b1679aa00a",
+          "witness": "339088c1b017e64f72f86d5fbe066cdf73399b350d50296b07c3b17f1fad84e1"
+        },
+        "checks": {
+          "domain": {
+            "status": "sat"
+          },
+          "witness": {
+            "status": "sat"
+          },
+          "sensitivity": {
+            "status": "sat"
+          },
+          "weakness": {
+            "status": "sat",
+            "counterexample": "[native = 1, isolated = 1, worker = 0, result = 1]"
+          }
+        },
+        "tools": {
+          "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+          "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+          "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+          "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+          "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+        }
+      }
+    },
+    {
+      "obligation": "bridge-path-ancestry-check",
+      "candidate": {
+        "status": "covers",
+        "solverVersion": "4.16.0",
+        "inputs": {
+          "assumptions": "13104e5ea3bd883d3dd1a6e9b84b73dd6410371bf41fc0c64934c82d7caaa89c",
+          "approved": "fdcf91307f982bb8ee983ff6269b47950fb3428d9eef7b575a40693d8b6b3d41",
+          "candidate": "c87f2a7606c7d234ef02a30dd7cba235b980f9b59e9e3b3af1f62425ab9cbc02",
+          "witness": "e92aaf036fb6de01bfeaa04b8adfd1238dc5bc8edc5e00cd1d64739682b5a8d8"
+        },
+        "checks": {
+          "domain": {
+            "status": "sat"
+          },
+          "witness": {
+            "status": "sat"
+          },
+          "sensitivity": {
+            "status": "sat"
+          },
+          "weakness": {
+            "status": "unsat"
+          }
+        },
+        "tools": {
+          "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+          "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+          "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+          "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+          "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+        }
+      },
+      "negative": {
+        "status": "weaker",
+        "solverVersion": "4.16.0",
+        "inputs": {
+          "assumptions": "13104e5ea3bd883d3dd1a6e9b84b73dd6410371bf41fc0c64934c82d7caaa89c",
+          "approved": "fdcf91307f982bb8ee983ff6269b47950fb3428d9eef7b575a40693d8b6b3d41",
+          "candidate": "feb6da1c828a8c45d803086b660100e93a4920358ffe53cdb7c0db04f111fd3f",
+          "witness": "e92aaf036fb6de01bfeaa04b8adfd1238dc5bc8edc5e00cd1d64739682b5a8d8"
+        },
+        "checks": {
+          "domain": {
+            "status": "sat"
+          },
+          "witness": {
+            "status": "sat"
+          },
+          "sensitivity": {
+            "status": "sat"
+          },
+          "weakness": {
+            "status": "sat",
+            "counterexample": "[descendants = 1, ancestors = 0, root = 1, result = 1]"
+          }
+        },
+        "tools": {
+          "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+          "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+          "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+          "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+          "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+        }
+      }
+    },
+    {
+      "obligation": "bridge-plugin-stability-check",
+      "candidate": {
+        "status": "covers",
+        "solverVersion": "4.16.0",
+        "inputs": {
+          "assumptions": "dc2e2ceb75f4283551487e4511d9d72d0a523e6b4e4757b7425b3850c1516ebb",
+          "approved": "1f36e9a9d25496defd544355bc13ac5259e511f6519d433c252eb503c143e0bb",
+          "candidate": "e26e0c100e72aa4e82f98b4bf9bc3409df3ff599d0aa984cd8c7128fcf3c840e",
+          "witness": "72855b112ca083ef8985cdfa7d4f3d5a97bc9e2da9ecfb39cd6c1db556b72cde"
+        },
+        "checks": {
+          "domain": {
+            "status": "sat"
+          },
+          "witness": {
+            "status": "sat"
+          },
+          "sensitivity": {
+            "status": "sat"
+          },
+          "weakness": {
+            "status": "unsat"
+          }
+        },
+        "tools": {
+          "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+          "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+          "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+          "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+          "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+        }
+      },
+      "negative": {
+        "status": "weaker",
+        "solverVersion": "4.16.0",
+        "inputs": {
+          "assumptions": "dc2e2ceb75f4283551487e4511d9d72d0a523e6b4e4757b7425b3850c1516ebb",
+          "approved": "1f36e9a9d25496defd544355bc13ac5259e511f6519d433c252eb503c143e0bb",
+          "candidate": "6350e94b8da08ae10998a1eafe8d36935d039d4ebba66fccfddecee3d01c42df",
+          "witness": "72855b112ca083ef8985cdfa7d4f3d5a97bc9e2da9ecfb39cd6c1db556b72cde"
+        },
+        "checks": {
+          "domain": {
+            "status": "sat"
+          },
+          "witness": {
+            "status": "sat"
+          },
+          "sensitivity": {
+            "status": "sat"
+          },
+          "weakness": {
+            "status": "sat",
+            "counterexample": "[order = 1, plugins = 0, epoch = 1, result = 1]"
+          }
+        },
+        "tools": {
+          "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+          "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+          "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+          "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+          "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+        }
+      }
+    },
+    {
+      "obligation": "bridge-replace-oracle-check",
+      "candidate": {
+        "status": "covers",
+        "solverVersion": "4.16.0",
+        "inputs": {
+          "assumptions": "23d0e3742146c75851226db3dfe589182a279fa1fc0a8beeb32e1b1fc255dc98",
+          "approved": "9c6a18694c9003599bb16fb48876bce1d1b222d652d62aba26ba24253cf8ffe3",
+          "candidate": "bb912f37fe56e38f59295cecae4b56c755f211f1a5c1f2c6f5b32567af8e854c",
+          "witness": "c2ac661db4625f2b23e72cae0963878985bee97e13e4b6fa0b5b57bab30c4475"
+        },
+        "checks": {
+          "domain": {
+            "status": "sat"
+          },
+          "witness": {
+            "status": "sat"
+          },
+          "sensitivity": {
+            "status": "sat"
+          },
+          "weakness": {
+            "status": "unsat"
+          }
+        },
+        "tools": {
+          "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+          "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+          "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+          "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+          "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+        }
+      },
+      "negative": {
+        "status": "weaker",
+        "solverVersion": "4.16.0",
+        "inputs": {
+          "assumptions": "23d0e3742146c75851226db3dfe589182a279fa1fc0a8beeb32e1b1fc255dc98",
+          "approved": "9c6a18694c9003599bb16fb48876bce1d1b222d652d62aba26ba24253cf8ffe3",
+          "candidate": "3c3d275bee475e8e022cac13a283056ba3cbf4ebcd3b68d10225f89d43edb10f",
+          "witness": "c2ac661db4625f2b23e72cae0963878985bee97e13e4b6fa0b5b57bab30c4475"
+        },
+        "checks": {
+          "domain": {
+            "status": "sat"
+          },
+          "witness": {
+            "status": "sat"
+          },
+          "sensitivity": {
+            "status": "sat"
+          },
+          "weakness": {
+            "status": "sat",
+            "counterexample": "[refusal = 1, confirmed = 0, cleanup = 1, result = 1]"
+          }
+        },
+        "tools": {
+          "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+          "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+          "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+          "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+          "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+        }
+      }
+    },
+    {
+      "obligation": "bridge-legacy-http-check",
+      "candidate": {
+        "status": "covers",
+        "solverVersion": "4.16.0",
+        "inputs": {
+          "assumptions": "f161a15882b9acb6cf6cc937f20cee3d5aa4193a9a2819147c7bdf519ff28d72",
+          "approved": "e5d39e2dd567cc8912b7c5c12de07078c40100cc78aa224878dcc5bd57d477f1",
+          "candidate": "31ee2a32f1c30fe2d34d77a31c0e67c6151614d4782869dc92ab55c2b834588e",
+          "witness": "03784cd003634be8a7310c6705d180a3794bbec90e01139de773a869664f88d9"
+        },
+        "checks": {
+          "domain": {
+            "status": "sat"
+          },
+          "witness": {
+            "status": "sat"
+          },
+          "sensitivity": {
+            "status": "sat"
+          },
+          "weakness": {
+            "status": "unsat"
+          }
+        },
+        "tools": {
+          "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+          "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+          "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+          "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+          "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+        }
+      },
+      "negative": {
+        "status": "weaker",
+        "solverVersion": "4.16.0",
+        "inputs": {
+          "assumptions": "f161a15882b9acb6cf6cc937f20cee3d5aa4193a9a2819147c7bdf519ff28d72",
+          "approved": "e5d39e2dd567cc8912b7c5c12de07078c40100cc78aa224878dcc5bd57d477f1",
+          "candidate": "4dd8c1ca2cfa467be270b4bc687a08ae2dac3b967e0d81bd206251c237fbe0f7",
+          "witness": "03784cd003634be8a7310c6705d180a3794bbec90e01139de773a869664f88d9"
+        },
+        "checks": {
+          "domain": {
+            "status": "sat"
+          },
+          "witness": {
+            "status": "sat"
+          },
+          "sensitivity": {
+            "status": "sat"
+          },
+          "weakness": {
+            "status": "sat",
+            "counterexample": "[mapping = 1, behavior = 1, guards = 0, result = 1]"
+          }
+        },
+        "tools": {
+          "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+          "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+          "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+          "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+          "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+        }
+      }
+    }
+  ]
+}

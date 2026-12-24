@@ -1,0 +1,171 @@
+{
+  "status": "preflight only",
+  "dolt": "a8ai08u0f26p6gf726rs336udipvd7ck",
+  "scope": "2c138c64725b26183233d9d84fe03a37a2445136f9158f15e726bab15e0f12dc",
+  "result": {
+    "architecture": {
+      "method": "lean-kernel",
+      "status": "proved-model",
+      "leanVersion": "4.29.1",
+      "sourceSha256": "b99d227406e09c693501c8f63061ac291dacf2d58f3f732affdf3d63a6b067e0",
+      "modelSha256": "c3d1fd13e1817c1f9c12e91b149ead043dd54d3d021855fc200f67037bc90972",
+      "proofsSha256": "e019cc74524070faa3eb1551df9d5fa3c4537bf9371f533671ee5ca4bd07eb06",
+      "admission": "proved",
+      "judgments": [
+        "bridge-qt-boundary-contract-law",
+        "bridge-qt-boundary-filter-law",
+        "bridge-qt-boundary-law",
+        "bridge-qt-boundary-source-1-law",
+        "bridge-qt-boundary-source-2-law",
+        "bridge-qt-boundary-source-3-law",
+        "bridge-qt-boundary-source-4-law",
+        "bridge-qt-boundary-source-5-law"
+      ],
+      "negativeControls": [
+        "bridge-qt-boundary-law"
+      ],
+      "compositions": [
+        "bridge-qt-boundary-law"
+      ],
+      "coverage": [
+        {
+          "id": "bridge-qt-boundary",
+          "node": "bridge-qt-boundary",
+          "status": "modeled",
+          "obligations": [
+            {
+              "id": "bridge-qt-boundary-check",
+              "classes": [
+                "allow",
+                "deny"
+              ],
+              "status": "proved-model"
+            }
+          ]
+        }
+      ],
+      "domainTheorems": [
+        "covers:bridge-qt-boundary-law",
+        "reachable:bridge-qt-boundary-law:allow",
+        "reachable:bridge-qt-boundary-law:deny",
+        "total:bridge-qt-boundary-law:allow",
+        "total:bridge-qt-boundary-law:deny"
+      ],
+      "leanExecutableSha256": "ab2545b2704f9d7845aa2bb1f410c6a7f28f04eb85e3708b4e82a4376b5e7fbb",
+      "axioms": {
+        "admission": [],
+        "bridge-qt-boundary-filter-law": [],
+        "bridge-qt-boundary-source-1-law": [],
+        "bridge-qt-boundary-source-2-law": [],
+        "bridge-qt-boundary-source-3-law": [],
+        "bridge-qt-boundary-source-4-law": [],
+        "bridge-qt-boundary-source-5-law": [],
+        "bridge-qt-boundary-contract-law": [],
+        "bridge-qt-boundary-law": [],
+        "reachable:bridge-qt-boundary-law:allow": [],
+        "total:bridge-qt-boundary-law:allow": [],
+        "reachable:bridge-qt-boundary-law:deny": [],
+        "total:bridge-qt-boundary-law:deny": [],
+        "covers:bridge-qt-boundary-law": [],
+        "negative:bridge-qt-boundary-law": [],
+        "composed:bridge-qt-boundary-law": []
+      }
+    },
+    "testProofs": {
+      "bridge-qt-boundary-test": {
+        "version": 1,
+        "method": "lean-kernel",
+        "profile": "python-integer-oracle-v1",
+        "status": "proved-model",
+        "test": "bridge-qt-boundary-test",
+        "definitionSha256": "4d22faadbfe7f39c26a47239f70c2802033fcf1fb98ad66e9dee668c51b8a243",
+        "modelSha256": "c3d1fd13e1817c1f9c12e91b149ead043dd54d3d021855fc200f67037bc90972",
+        "leanVersion": "4.29.1",
+        "sourceSha256": "f3df2ff0e4ea46454764376957b542300074f897eaa60cc039a3f817f8ab27c4",
+        "theorems": [
+          "agpkTestCase0",
+          "agpkTestCase1",
+          "agpkTestCase2",
+          "agpkTestCase3",
+          "agpkTestCase4",
+          "agpkTestCase5",
+          "agpkTestCase6",
+          "agpkTestCase7",
+          "agpkTestCase8",
+          "agpkTestCase9",
+          "agpkTestCase10"
+        ],
+        "axioms": [],
+        "leanExecutableSha256": "ab2545b2704f9d7845aa2bb1f410c6a7f28f04eb85e3708b4e82a4376b5e7fbb"
+      }
+    },
+    "checks": [
+      {
+        "obligation": "bridge-qt-boundary-check",
+        "candidate": {
+          "status": "covers",
+          "solverVersion": "4.16.0",
+          "inputs": {
+            "assumptions": "2929f0964a2821f01d92e0410b809f7c18800a7bee970b14ea8baaed678621cf",
+            "approved": "9abc5b00827c103d7396160e865686bca0a266b59a92457d3aa8431182cbb880",
+            "candidate": "b285f8825f7c6384f3ae4d08353a13aa5818661366c646f8f4036fe4a8cf1661",
+            "witness": "339088c1b017e64f72f86d5fbe066cdf73399b350d50296b07c3b17f1fad84e1"
+          },
+          "checks": {
+            "domain": {
+              "status": "sat"
+            },
+            "witness": {
+              "status": "sat"
+            },
+            "sensitivity": {
+              "status": "sat"
+            },
+            "weakness": {
+              "status": "unsat"
+            }
+          },
+          "tools": {
+            "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+            "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+            "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+            "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+            "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+          }
+        },
+        "negative": {
+          "status": "weaker",
+          "solverVersion": "4.16.0",
+          "inputs": {
+            "assumptions": "2929f0964a2821f01d92e0410b809f7c18800a7bee970b14ea8baaed678621cf",
+            "approved": "9abc5b00827c103d7396160e865686bca0a266b59a92457d3aa8431182cbb880",
+            "candidate": "5cdbb2aeec6a6a4a48a1e099362c9ecc675579941c9470a6748bd2b1679aa00a",
+            "witness": "339088c1b017e64f72f86d5fbe066cdf73399b350d50296b07c3b17f1fad84e1"
+          },
+          "checks": {
+            "domain": {
+              "status": "sat"
+            },
+            "witness": {
+              "status": "sat"
+            },
+            "sensitivity": {
+              "status": "sat"
+            },
+            "weakness": {
+              "status": "sat",
+              "counterexample": "[native = 1, isolated = 1, worker = 0, result = 1]"
+            }
+          },
+          "tools": {
+            "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+            "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+            "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+            "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+            "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+          }
+        }
+      }
+    ]
+  }
+}

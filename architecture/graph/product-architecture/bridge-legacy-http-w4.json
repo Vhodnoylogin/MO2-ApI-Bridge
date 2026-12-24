@@ -1,0 +1,244 @@
+{
+  "version": 2,
+  "product": "mo2-api-bridge",
+  "parameters": {
+    "mapping": "Nat",
+    "guards": "Nat",
+    "behavior": "Nat",
+    "result": "Nat"
+  },
+  "inputParameters": [
+    "mapping",
+    "guards",
+    "behavior"
+  ],
+  "lean": {
+    "version": "4.29.1",
+    "proofIdentifiers": [
+      "Bool.noConfusion",
+      "Bool.eq_false_or_eq_true",
+      "Bool.and",
+      "Nat.beq",
+      "cond",
+      "Eq.symm",
+      "Eq.trans",
+      "And.left",
+      "And.right",
+      "True.intro",
+      "rfl",
+      "congrArg",
+      "Or.elim",
+      "Or.symm",
+      "mapping",
+      "guards",
+      "behavior"
+    ],
+    "allowedAxioms": []
+  },
+  "witness": {
+    "mapping": "1",
+    "guards": "1",
+    "behavior": "1",
+    "result": "1"
+  },
+  "nodes": [
+    {
+      "id": "mo2-api-bridge",
+      "kind": "product",
+      "title": "MO2 API Bridge"
+    },
+    {
+      "id": "bridge-legacy-http",
+      "kind": "requirement",
+      "title": "Bind final compatibility checks to the frozen 36 HTTP routes and the selected-path extension.",
+      "entry": "bridge-legacy-http"
+    },
+    {
+      "id": "bridge-legacy-http-design",
+      "kind": "architecture",
+      "title": "Bind final compatibility checks to the frozen 36 HTTP routes and the selected-path extension."
+    },
+    {
+      "id": "bridge-legacy-http-reader",
+      "kind": "module",
+      "title": "Collect and assess legacy-http observations"
+    },
+    {
+      "id": "bridge-legacy-http-api",
+      "kind": "module-contract",
+      "title": "Require all 36 original method and handler bindings, original authentication and replay classes, and matching prior request and response behavior. Keep the added endpoint a fresh read."
+    },
+    {
+      "id": "bridge-legacy-http-allow",
+      "kind": "function",
+      "title": "Evaluate legacy-http flags",
+      "locator": {
+        "path": "src/test/bridge_http_trace.py",
+        "symbol": "compatibility_passes"
+      }
+    },
+    {
+      "id": "bridge-legacy-http-source-1",
+      "kind": "function",
+      "title": "compare_routes contributes to legacy-http evidence",
+      "locator": {
+        "path": "src/test/bridge_http_trace.py",
+        "symbol": "compare_routes"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source_id": "mo2-api-bridge",
+      "relation": "declares",
+      "target_id": "bridge-legacy-http"
+    },
+    {
+      "source_id": "mo2-api-bridge",
+      "relation": "designed-as",
+      "target_id": "bridge-legacy-http-design"
+    },
+    {
+      "source_id": "bridge-legacy-http",
+      "relation": "allocates",
+      "target_id": "bridge-legacy-http-design"
+    },
+    {
+      "source_id": "bridge-legacy-http-design",
+      "relation": "decomposes-into",
+      "target_id": "bridge-legacy-http-reader"
+    },
+    {
+      "source_id": "bridge-legacy-http-reader",
+      "relation": "exposes-contract",
+      "target_id": "bridge-legacy-http-api"
+    },
+    {
+      "source_id": "bridge-legacy-http-reader",
+      "relation": "addresses",
+      "target_id": "bridge-legacy-http"
+    },
+    {
+      "source_id": "bridge-legacy-http-api",
+      "relation": "addresses",
+      "target_id": "bridge-legacy-http"
+    },
+    {
+      "source_id": "bridge-legacy-http-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-legacy-http-allow"
+    },
+    {
+      "source_id": "bridge-legacy-http-allow",
+      "relation": "implements-contract",
+      "target_id": "bridge-legacy-http-api"
+    },
+    {
+      "source_id": "bridge-legacy-http-allow",
+      "relation": "addresses",
+      "target_id": "bridge-legacy-http"
+    },
+    {
+      "source_id": "bridge-legacy-http-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-legacy-http-source-1"
+    },
+    {
+      "source_id": "bridge-legacy-http-source-1",
+      "relation": "addresses",
+      "target_id": "bridge-legacy-http"
+    },
+    {
+      "source_id": "bridge-legacy-http-source-1",
+      "relation": "implements-contract",
+      "target_id": "bridge-legacy-http-api"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "admit",
+      "scope": "component",
+      "claim": "Bool.and (Nat.beq mapping 1) (Bool.and (Nat.beq guards 1) (Nat.beq behavior 1)) = Bool.true → 1 = result",
+      "rationale": "Conditional verdict for the complete observation of mapping, guards, behavior. Establish actual component observations independently during acceptance."
+    },
+    {
+      "id": "exclude",
+      "scope": "component",
+      "claim": "Bool.and (Nat.beq mapping 1) (Bool.and (Nat.beq guards 1) (Nat.beq behavior 1)) = Bool.false → 0 = result",
+      "rationale": "Conditional verdict for the complete observation of mapping, guards, behavior. Establish actual component observations independently during acceptance."
+    }
+  ],
+  "judgments": [
+    {
+      "id": "bridge-legacy-http-filter-law",
+      "node": "bridge-legacy-http-allow",
+      "claim": "(Bool.and (Nat.beq mapping 1) (Bool.and (Nat.beq guards 1) (Nat.beq behavior 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq mapping 1) (Bool.and (Nat.beq guards 1) (Nat.beq behavior 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    },
+    {
+      "id": "bridge-legacy-http-contract-law",
+      "node": "bridge-legacy-http-api",
+      "claim": "∀ flag : Bool, Bool.and (Nat.beq mapping 1) (Bool.and (Nat.beq guards 1) (Nat.beq behavior 1)) = flag → result = cond flag 1 0",
+      "premises": [
+        "bridge-legacy-http-filter-law"
+      ]
+    },
+    {
+      "id": "bridge-legacy-http-law",
+      "node": "bridge-legacy-http",
+      "claim": "result = cond (Bool.and (Nat.beq mapping 1) (Bool.and (Nat.beq guards 1) (Nat.beq behavior 1))) 1 0",
+      "premises": [
+        "bridge-legacy-http-contract-law"
+      ],
+      "obligation": "bridge-legacy-http-check",
+      "domain": {
+        "admissible": "True",
+        "classes": [
+          {
+            "id": "deny",
+            "condition": "Bool.and (Nat.beq mapping 1) (Bool.and (Nat.beq guards 1) (Nat.beq behavior 1)) = Bool.false",
+            "outcome": "result = 0",
+            "witness": {
+              "mapping": "1",
+              "guards": "0",
+              "behavior": "1"
+            }
+          },
+          {
+            "id": "allow",
+            "condition": "Bool.and (Nat.beq mapping 1) (Bool.and (Nat.beq guards 1) (Nat.beq behavior 1)) = Bool.true",
+            "outcome": "result = 1",
+            "witness": {
+              "mapping": "1",
+              "guards": "1",
+              "behavior": "1"
+            }
+          }
+        ]
+      },
+      "control": {
+        "class": "deny",
+        "drop": "bridge-legacy-http-contract-law",
+        "witness": {
+          "mapping": "1",
+          "guards": "0",
+          "behavior": "1",
+          "result": "1"
+        },
+        "rationale": "Omitting the guards check would accept a case violating the observable."
+      }
+    },
+    {
+      "id": "bridge-legacy-http-source-1-law",
+      "node": "bridge-legacy-http-source-1",
+      "claim": "(Bool.and (Nat.beq mapping 1) (Bool.and (Nat.beq guards 1) (Nat.beq behavior 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq mapping 1) (Bool.and (Nat.beq guards 1) (Nat.beq behavior 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    }
+  ]
+}

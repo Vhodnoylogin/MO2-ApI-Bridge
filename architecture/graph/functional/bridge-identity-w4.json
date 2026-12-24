@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "requirement": "bridge-selected-identity",
+  "obligation": "bridge-selected-identity-check",
+  "observable": "Allow origin reads only after successful native lookup, exact canonical string equality and readable native identity. Reject aliases with 400 before calling getFileOrigins. Do not case-fold or silently trim.",
+  "assumptions": "(declare-const found Int)\n(assert (>= found 0))\n(declare-const exact Int)\n(assert (>= exact 0))\n(declare-const readable Int)\n(assert (>= readable 0))\n(declare-const result Int)\n(assert (>= result 0))",
+  "approved": "(= result (ite (and (= found 1) (= exact 1) (= readable 1)) 1 0))",
+  "witness": "(and (= found 1) (= exact 1) (= readable 1) (= result 1))"
+}

@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "date": "2026-12-14",
+  "product": "mo2-api-bridge",
+  "bridgeVersion": "2.3.9",
+  "sourceCommit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+  "testedCheckoutCommit": "d8a7b38fe94b4a4eda652743a7bfb571c4716609",
+  "contextJournalCommit": "fa9921de8c83aebace91ae806c0611e873968290",
+  "contextGeneration": "e13a349f01afa2ffad31444108b53b14bbf5c3ff9e4313a727595641e4d309fb",
+  "command": [
+    "python",
+    "-B",
+    "src/test/test_launch_validation.py"
+  ],
+  "python": "3.12.9",
+  "fixtures": "Fake MO2 and mocked Win32 process APIs",
+  "result": {
+    "status": "passed",
+    "passed": 25,
+    "failed": 0,
+    "exitCode": 0
+  },
+  "findings": [
+    "Invalid input and native execution guards prevent a start call",
+    "A missing handle returns nativeStartUnconfirmed and unknown game exit status",
+    "A retry using the same key replays the same terminal result with one fake start total",
+    "Ownership of the borrowed process handle remains distinct from successful duplication"
+  ],
+  "log": {
+    "pathFromSessionRoot": "local/chats/mo2-api-bridge/readiness-20261214/launch-validation.log",
+    "sha256": "db6f61cc9bf2a4dc53a2ff7de70bc0fe1c9d7ac9fc25be57679a9950d3da0615"
+  },
+  "graphObservation": "chat-result-4b409950214e0819e18c24c5a6da946887a1214c864d285fc9462ee5c70e8b3c",
+  "observedFeature": "mo2-api-bridge-session-and-guarded-launch",
+  "limits": [
+    "One offline suite",
+    "No native process, installed MO2, Skyrim, packaged acceptance or new formal proof"
+  ]
+}

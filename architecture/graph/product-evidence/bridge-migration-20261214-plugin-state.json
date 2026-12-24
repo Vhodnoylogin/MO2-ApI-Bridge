@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "date": "2026-12-14",
+  "product": "mo2-api-bridge",
+  "bridgeVersion": "2.3.9",
+  "sourceCommit": "61b5695d5a8e4a177f3015a5cdae5a7356a2ea77",
+  "testedCheckoutCommit": "d8a7b38fe94b4a4eda652743a7bfb571c4716609",
+  "branch": "develop",
+  "baselineJournalCommit": "f7388c127618447ef143d61ac3f0e23481e842ef",
+  "agpkSourceCommit": "604f464c50c674f9c5bb69a90bf72a084d3a6bd4",
+  "command": [
+    "python",
+    "-B",
+    "src/test/test_plugin_state_bytes.py",
+    "-v"
+  ],
+  "python": "3.12.9",
+  "fixtures": "fake mobase and disposable temporary profile directories",
+  "result": {
+    "status": "passed",
+    "passed": 28,
+    "failed": 0,
+    "skipped": 0,
+    "exitCode": 0
+  },
+  "coverage": [
+    "transitive cascade and keyed replay",
+    "partial native readback without file write",
+    "missing saved marker refusal",
+    "stale profile and file refusal",
+    "guarded inverse and exact file recovery"
+  ],
+  "log": {
+    "pathFromSessionRoot": "local/chats/mo2-api-bridge/migration-20261214/plugin-state-bytes.log",
+    "sha256": "3fad4aa84e50a997f4899bbb87d50af458c9da8196c6e123c3314ad526590d11"
+  },
+  "graphObservation": "chat-result-01320128d6250bdca1a077abfa0bdb0de0b92e5b7eaf0d4b86a187c335382560",
+  "limits": [
+    "One offline suite",
+    "No native MO2, game, installed profile, package, or full Workflow 4 acceptance"
+  ]
+}

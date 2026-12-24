@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "requirement": "bridge-legacy-http",
+  "obligation": "bridge-legacy-http-check",
+  "observable": "Require all 36 original method and handler bindings, original authentication and replay classes, and matching prior request and response behavior. Keep the added endpoint a fresh read.",
+  "assumptions": "(declare-const mapping Int)\n(assert (>= mapping 0))\n(declare-const guards Int)\n(assert (>= guards 0))\n(declare-const behavior Int)\n(assert (>= behavior 0))\n(declare-const result Int)\n(assert (>= result 0))",
+  "approved": "(= result (ite (and (= mapping 1) (= guards 1) (= behavior 1)) 1 0))",
+  "witness": "(and (= mapping 1) (= guards 1) (= behavior 1) (= result 1))"
+}

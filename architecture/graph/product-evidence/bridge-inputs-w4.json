@@ -1,0 +1,53 @@
+{
+  "status": "proposed, no admission",
+  "decision": "3373098153514000004",
+  "journal": "7519385f3d6381a569d520e15b033a1d1ae67bb4",
+  "product": "63554302a82b4ec3e379e43174dd8129d9c17f9a",
+  "dolt": "k2mt5bfrum27tbd78eb8tv63g6ia446g",
+  "authority": {
+    "version": 1,
+    "commit": "637ac4cfa5cec59e403496f7aa98db27308d30d4"
+  },
+  "requirementsSha256": "593abb808c255e013cf201b5e88ed7db1113a59a9608eefa9f67753ee773468f",
+  "auditSha256": "72b9fc69a0a05eaf12b0d524af07a2d0ec4bfeb9cf66f551edb28dba9a793689",
+  "projectedScope": [
+    [
+      "2c138c64725b26183233d9d84fe03a37a2445136f9158f15e726bab15e0f12dc",
+      "https://github.com/Vhodnoylogin/MO2-ApI-Bridge"
+    ],
+    {
+      "bridge-selected-identity-check": [
+        "bridge-selected-identity"
+      ]
+    }
+  ],
+  "projectedEntryCount": 144,
+  "files": {
+    "functional/bridge-identity-w4-candidate.smt2": "e1ce91188639b20774f2f4bee3ffb8c8366420bbd25f1553f35fb4b804c525ce",
+    "functional/bridge-identity-w4-negative.smt2": "8075f359e3aaaf264ff86b0d9c169d5d26a33d04d94a1ebd2e4242c4a381f89b",
+    "functional/bridge-identity-w4.json": "f0025f97b4a1f84649ebd75eb4778cd8e7cab90dd2a853b86c7d89a08f409f89",
+    "functional/bridge-legacy-http-w4-candidate.smt2": "5ef2725cfca837cb2ab24e71649d27e1410fea1d9562c45d9cc6a340db5b1147",
+    "functional/bridge-legacy-http-w4-negative.smt2": "25aeebbebb2879d8010948911d6555dcd50d172a4eb45fae05e53e8f50524894",
+    "functional/bridge-legacy-http-w4.json": "10cd935c888771bc32dee434573aec022bca36f1e6b0d802b68ba0b7fa9df002",
+    "functional/bridge-path-ancestry-w4-candidate.smt2": "66d718864e1e0c916e1bdc44a0b3bd789eff2ed1ad4c503ee37af00d18b8bd30",
+    "functional/bridge-path-ancestry-w4-negative.smt2": "6b7e9ffcee4d5e256fa28869209a76ade039c8a119774406bf883cbddc075e33",
+    "functional/bridge-path-ancestry-w4.json": "ff865f2203446abe48a58625fbb9736f87335472779f650f27578ebe467fa396",
+    "functional/bridge-plugin-stability-w4-candidate.smt2": "d5820121cd2936546012ba9ee22f67e85adf7fc32f133bc297075ff11ab0385b",
+    "functional/bridge-plugin-stability-w4-negative.smt2": "c3adf12c983f3fb02522abff1768ef851dae759688bc9693063f6c481e6a09a3",
+    "functional/bridge-plugin-stability-w4.json": "be2cbb08b994503ede58a815ca361061f684800fd2a23155542961dc78f34e8a",
+    "functional/bridge-qt-boundary-w4-candidate.smt2": "ea621cc17ce78b18d58ac611785ad1f069f4e7f40b50c390e8b584e6b9505f1f",
+    "functional/bridge-qt-boundary-w4-negative.smt2": "a2b682eac28bd7473fd7e57b6f70c048ff27712898ef6081f7cb8a8a1f8195e5",
+    "functional/bridge-qt-boundary-w4.json": "597974af21ec4b7c023b853edb3f90d6b99cedee36395431053d81948b11bdd9",
+    "functional/bridge-replace-oracle-w4-candidate.smt2": "966561153fedb22d1fe437f19f83b441297bce25fd923759200439d6e0e649c2",
+    "functional/bridge-replace-oracle-w4-negative.smt2": "2b84b564e01d42746da9168175f17f0fb220a7a163117d06b6ef7f34a37763a3",
+    "functional/bridge-replace-oracle-w4.json": "f69267c1ea3bf78724da4f1ccc7f328184c2476a9913ddabf9e9e5d6543ea366",
+    "functional/bridge-six-w4.md": "5678c7aab62c67ce6d23b76b434d0254a7851cc13bec98196ede13116c123bda",
+    "product-architecture/bridge-identity-w4-proofs.json": "18d590fc51f01052aa8933569547b3b986ffa11ce1424de4f6a8efeb794a8109",
+    "product-architecture/bridge-identity-w4.json": "cee3e03bcbf0e8f033ffc230400c8e7c80ba93774fb05acfa856403123a80154",
+    "product-evidence/bridge-identity-preflight.json": "0ed9e54fffbfdffcc9c67ec28bdcd97256627efe3da5fce14edcbb61e880303e",
+    "product-evidence/bridge-registration-w4.json": "a2e0eeb4caab1c61b86f6da4351271bce936a0b9fc90d24d5a4a6034d8ff39f9",
+    "product-evidence/bridge-six-preflight.json": "a0f15a886a1731dc7e5b9bd83b74f1c515ef0480b616ae6256f8a3f5c9b87095",
+    "product-plans/bridge-identity-w4.json": "08c55cc360d6b9d92bf6e2dcf8466dec083020e7b2b4e0b72bdd2b87e37c60f0",
+    "product-plans/bridge-six-w4-review.md": "b05019a9f80f5fae3f86dad5cdef092e02a48ea55dd0ba26d866f42e6f7d8c79"
+  }
+}

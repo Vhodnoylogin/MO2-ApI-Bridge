@@ -1,0 +1,376 @@
+{
+  "version": 2,
+  "product": "mo2-api-bridge",
+  "parameters": {
+    "native": "Nat",
+    "worker": "Nat",
+    "isolated": "Nat",
+    "result": "Nat"
+  },
+  "inputParameters": [
+    "native",
+    "worker",
+    "isolated"
+  ],
+  "lean": {
+    "version": "4.29.1",
+    "proofIdentifiers": [
+      "Bool.noConfusion",
+      "Bool.eq_false_or_eq_true",
+      "Bool.and",
+      "Nat.beq",
+      "cond",
+      "Eq.symm",
+      "Eq.trans",
+      "And.left",
+      "And.right",
+      "True.intro",
+      "rfl",
+      "congrArg",
+      "Or.elim",
+      "Or.symm",
+      "native",
+      "worker",
+      "isolated"
+    ],
+    "allowedAxioms": []
+  },
+  "witness": {
+    "native": "1",
+    "worker": "1",
+    "isolated": "1",
+    "result": "1"
+  },
+  "nodes": [
+    {
+      "id": "mo2-api-bridge",
+      "kind": "product",
+      "title": "MO2 API Bridge"
+    },
+    {
+      "id": "bridge-qt-boundary",
+      "kind": "requirement",
+      "title": "Move native identity path normalization off Qt while preserving legacy paths.",
+      "entry": "bridge-qt-boundary"
+    },
+    {
+      "id": "bridge-qt-boundary-design",
+      "kind": "architecture",
+      "title": "Move native identity path normalization off Qt while preserving legacy paths."
+    },
+    {
+      "id": "bridge-qt-boundary-reader",
+      "kind": "module",
+      "title": "Collect and assess qt-boundary observations"
+    },
+    {
+      "id": "bridge-qt-boundary-api",
+      "kind": "module-contract",
+      "title": "Accept a sample only when native calls ran on Qt, filesystem work ran off Qt and only immutable value data crossed the boundary. Preserve legacy normalized paths."
+    },
+    {
+      "id": "bridge-qt-boundary-allow",
+      "kind": "function",
+      "title": "Evaluate qt-boundary flags",
+      "locator": {
+        "path": "src/test/bridge_qt_trace.py",
+        "symbol": "qt_trace_passes"
+      }
+    },
+    {
+      "id": "bridge-qt-boundary-source-1",
+      "kind": "function",
+      "title": "Reader.native_identity contributes to qt-boundary evidence",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/reading.py",
+        "symbol": "Reader.native_identity"
+      }
+    },
+    {
+      "id": "bridge-qt-boundary-source-2",
+      "kind": "function",
+      "title": "Reader.mod contributes to qt-boundary evidence",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/reading.py",
+        "symbol": "Reader.mod"
+      }
+    },
+    {
+      "id": "bridge-qt-boundary-source-3",
+      "kind": "function",
+      "title": "Reader.analyze contributes to qt-boundary evidence",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/reading.py",
+        "symbol": "Reader.analyze"
+      }
+    },
+    {
+      "id": "bridge-qt-boundary-source-4",
+      "kind": "function",
+      "title": "Reader.analyze_paths contributes to qt-boundary evidence",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/reading.py",
+        "symbol": "Reader.analyze_paths"
+      }
+    },
+    {
+      "id": "bridge-qt-boundary-source-5",
+      "kind": "function",
+      "title": "Reader._worker_identity contributes to qt-boundary evidence",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/reading.py",
+        "symbol": "Reader._worker_identity"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source_id": "mo2-api-bridge",
+      "relation": "declares",
+      "target_id": "bridge-qt-boundary"
+    },
+    {
+      "source_id": "mo2-api-bridge",
+      "relation": "designed-as",
+      "target_id": "bridge-qt-boundary-design"
+    },
+    {
+      "source_id": "bridge-qt-boundary",
+      "relation": "allocates",
+      "target_id": "bridge-qt-boundary-design"
+    },
+    {
+      "source_id": "bridge-qt-boundary-design",
+      "relation": "decomposes-into",
+      "target_id": "bridge-qt-boundary-reader"
+    },
+    {
+      "source_id": "bridge-qt-boundary-reader",
+      "relation": "exposes-contract",
+      "target_id": "bridge-qt-boundary-api"
+    },
+    {
+      "source_id": "bridge-qt-boundary-reader",
+      "relation": "addresses",
+      "target_id": "bridge-qt-boundary"
+    },
+    {
+      "source_id": "bridge-qt-boundary-api",
+      "relation": "addresses",
+      "target_id": "bridge-qt-boundary"
+    },
+    {
+      "source_id": "bridge-qt-boundary-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-qt-boundary-allow"
+    },
+    {
+      "source_id": "bridge-qt-boundary-allow",
+      "relation": "implements-contract",
+      "target_id": "bridge-qt-boundary-api"
+    },
+    {
+      "source_id": "bridge-qt-boundary-allow",
+      "relation": "addresses",
+      "target_id": "bridge-qt-boundary"
+    },
+    {
+      "source_id": "bridge-qt-boundary-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-qt-boundary-source-1"
+    },
+    {
+      "source_id": "bridge-qt-boundary-source-1",
+      "relation": "addresses",
+      "target_id": "bridge-qt-boundary"
+    },
+    {
+      "source_id": "bridge-qt-boundary-source-1",
+      "relation": "implements-contract",
+      "target_id": "bridge-qt-boundary-api"
+    },
+    {
+      "source_id": "bridge-qt-boundary-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-qt-boundary-source-2"
+    },
+    {
+      "source_id": "bridge-qt-boundary-source-2",
+      "relation": "addresses",
+      "target_id": "bridge-qt-boundary"
+    },
+    {
+      "source_id": "bridge-qt-boundary-source-2",
+      "relation": "implements-contract",
+      "target_id": "bridge-qt-boundary-api"
+    },
+    {
+      "source_id": "bridge-qt-boundary-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-qt-boundary-source-3"
+    },
+    {
+      "source_id": "bridge-qt-boundary-source-3",
+      "relation": "addresses",
+      "target_id": "bridge-qt-boundary"
+    },
+    {
+      "source_id": "bridge-qt-boundary-source-3",
+      "relation": "implements-contract",
+      "target_id": "bridge-qt-boundary-api"
+    },
+    {
+      "source_id": "bridge-qt-boundary-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-qt-boundary-source-4"
+    },
+    {
+      "source_id": "bridge-qt-boundary-source-4",
+      "relation": "addresses",
+      "target_id": "bridge-qt-boundary"
+    },
+    {
+      "source_id": "bridge-qt-boundary-source-4",
+      "relation": "implements-contract",
+      "target_id": "bridge-qt-boundary-api"
+    },
+    {
+      "source_id": "bridge-qt-boundary-reader",
+      "relation": "contains-function",
+      "target_id": "bridge-qt-boundary-source-5"
+    },
+    {
+      "source_id": "bridge-qt-boundary-source-5",
+      "relation": "addresses",
+      "target_id": "bridge-qt-boundary"
+    },
+    {
+      "source_id": "bridge-qt-boundary-source-5",
+      "relation": "implements-contract",
+      "target_id": "bridge-qt-boundary-api"
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "admit",
+      "scope": "component",
+      "claim": "Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = Bool.true → 1 = result",
+      "rationale": "Conditional verdict for the complete observation of native, worker, isolated. Establish actual component observations independently during acceptance."
+    },
+    {
+      "id": "exclude",
+      "scope": "component",
+      "claim": "Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = Bool.false → 0 = result",
+      "rationale": "Conditional verdict for the complete observation of native, worker, isolated. Establish actual component observations independently during acceptance."
+    }
+  ],
+  "judgments": [
+    {
+      "id": "bridge-qt-boundary-filter-law",
+      "node": "bridge-qt-boundary-allow",
+      "claim": "(Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    },
+    {
+      "id": "bridge-qt-boundary-contract-law",
+      "node": "bridge-qt-boundary-api",
+      "claim": "∀ flag : Bool, Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = flag → result = cond flag 1 0",
+      "premises": [
+        "bridge-qt-boundary-filter-law"
+      ]
+    },
+    {
+      "id": "bridge-qt-boundary-law",
+      "node": "bridge-qt-boundary",
+      "claim": "result = cond (Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1))) 1 0",
+      "premises": [
+        "bridge-qt-boundary-contract-law"
+      ],
+      "obligation": "bridge-qt-boundary-check",
+      "domain": {
+        "admissible": "True",
+        "classes": [
+          {
+            "id": "deny",
+            "condition": "Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = Bool.false",
+            "outcome": "result = 0",
+            "witness": {
+              "native": "1",
+              "worker": "0",
+              "isolated": "1"
+            }
+          },
+          {
+            "id": "allow",
+            "condition": "Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = Bool.true",
+            "outcome": "result = 1",
+            "witness": {
+              "native": "1",
+              "worker": "1",
+              "isolated": "1"
+            }
+          }
+        ]
+      },
+      "control": {
+        "class": "deny",
+        "drop": "bridge-qt-boundary-contract-law",
+        "witness": {
+          "native": "1",
+          "worker": "0",
+          "isolated": "1",
+          "result": "1"
+        },
+        "rationale": "Omitting the worker check would accept a case violating the observable."
+      }
+    },
+    {
+      "id": "bridge-qt-boundary-source-1-law",
+      "node": "bridge-qt-boundary-source-1",
+      "claim": "(Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    },
+    {
+      "id": "bridge-qt-boundary-source-2-law",
+      "node": "bridge-qt-boundary-source-2",
+      "claim": "(Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    },
+    {
+      "id": "bridge-qt-boundary-source-3-law",
+      "node": "bridge-qt-boundary-source-3",
+      "claim": "(Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    },
+    {
+      "id": "bridge-qt-boundary-source-4-law",
+      "node": "bridge-qt-boundary-source-4",
+      "claim": "(Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    },
+    {
+      "id": "bridge-qt-boundary-source-5-law",
+      "node": "bridge-qt-boundary-source-5",
+      "claim": "(Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = Bool.true → result = 1) ∧ (Bool.and (Nat.beq native 1) (Bool.and (Nat.beq worker 1) (Nat.beq isolated 1)) = Bool.false → result = 0)",
+      "premises": [
+        "admit",
+        "exclude"
+      ]
+    }
+  ]
+}

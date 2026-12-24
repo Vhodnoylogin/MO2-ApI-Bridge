@@ -1,0 +1,342 @@
+{
+  "version": 4,
+  "id": "bridge-plugin-stability-w4",
+  "product": "mo2-api-bridge",
+  "summary": "Invalidate selected rows on observed plugin order or activation drift.",
+  "features": [
+    "mo2-api-bridge-active-profile-vfs"
+  ],
+  "decisions": [
+    3373098153514000004
+  ],
+  "requirements": [
+    "bridge-plugin-stability"
+  ],
+  "impact": {
+    "nodes": [],
+    "edges": [],
+    "removeEdges": []
+  },
+  "models": [
+    {
+      "obligation": "bridge-plugin-stability-check",
+      "contract": "knowledge/functional/bridge-plugin-stability-w4.json",
+      "candidate": "knowledge/functional/bridge-plugin-stability-w4-candidate.smt2",
+      "negative": "knowledge/functional/bridge-plugin-stability-w4-negative.smt2",
+      "evidence": [
+        "knowledge/functional/bridge-six-w4.md"
+      ]
+    }
+  ],
+  "architecture": {
+    "model": "knowledge/product-architecture/bridge-plugin-stability-w4.json",
+    "proofs": "knowledge/product-architecture/bridge-plugin-stability-w4-proofs.json",
+    "topology": {
+      "product": "mo2-api-bridge",
+      "nodes": [
+        {
+          "id": "bridge-plugin-stability",
+          "kind": "requirement",
+          "entry": "bridge-plugin-stability",
+          "title": "Invalidate selected rows on observed plugin order or activation drift."
+        },
+        {
+          "id": "bridge-plugin-stability-allow",
+          "kind": "function",
+          "locator": {
+            "path": "src/main/plugin_mo2aibridge/vfsverify.py",
+            "symbol": "stable_selection"
+          },
+          "title": "Evaluate plugin-stability flags"
+        },
+        {
+          "id": "bridge-plugin-stability-api",
+          "kind": "module-contract",
+          "title": "Keep rows only if profile, mod identity and order agree, native plugin state and priority agree, and the Bridge mutation epoch is unchanged and idle. Unavailable boundary invalidates the batch."
+        },
+        {
+          "id": "bridge-plugin-stability-design",
+          "kind": "architecture",
+          "title": "Invalidate selected rows on observed plugin order or activation drift."
+        },
+        {
+          "id": "bridge-plugin-stability-reader",
+          "kind": "module",
+          "title": "Collect and assess plugin-stability observations"
+        },
+        {
+          "id": "bridge-plugin-stability-source-1",
+          "kind": "function",
+          "locator": {
+            "path": "src/main/plugin_mo2aibridge/reading.py",
+            "symbol": "Reader.analyze_paths"
+          },
+          "title": "Reader.analyze_paths contributes to plugin-stability evidence"
+        },
+        {
+          "id": "bridge-plugin-stability-source-2",
+          "kind": "function",
+          "locator": {
+            "path": "src/main/plugin_mo2aibridge/reading.py",
+            "symbol": "Reader._plugin_identity"
+          },
+          "title": "Reader._plugin_identity contributes to plugin-stability evidence"
+        },
+        {
+          "id": "mo2-api-bridge",
+          "kind": "product",
+          "title": "MO2 API Bridge"
+        }
+      ],
+      "edges": [
+        {
+          "source_id": "bridge-plugin-stability-allow",
+          "relation": "addresses",
+          "target_id": "bridge-plugin-stability"
+        },
+        {
+          "source_id": "bridge-plugin-stability-api",
+          "relation": "addresses",
+          "target_id": "bridge-plugin-stability"
+        },
+        {
+          "source_id": "bridge-plugin-stability-reader",
+          "relation": "addresses",
+          "target_id": "bridge-plugin-stability"
+        },
+        {
+          "source_id": "bridge-plugin-stability-source-1",
+          "relation": "addresses",
+          "target_id": "bridge-plugin-stability"
+        },
+        {
+          "source_id": "bridge-plugin-stability-source-2",
+          "relation": "addresses",
+          "target_id": "bridge-plugin-stability"
+        },
+        {
+          "source_id": "bridge-plugin-stability",
+          "relation": "allocates",
+          "target_id": "bridge-plugin-stability-design"
+        },
+        {
+          "source_id": "bridge-plugin-stability-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-plugin-stability-allow"
+        },
+        {
+          "source_id": "bridge-plugin-stability-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-plugin-stability-source-1"
+        },
+        {
+          "source_id": "bridge-plugin-stability-reader",
+          "relation": "contains-function",
+          "target_id": "bridge-plugin-stability-source-2"
+        },
+        {
+          "source_id": "mo2-api-bridge",
+          "relation": "declares",
+          "target_id": "bridge-plugin-stability"
+        },
+        {
+          "source_id": "bridge-plugin-stability-design",
+          "relation": "decomposes-into",
+          "target_id": "bridge-plugin-stability-reader"
+        },
+        {
+          "source_id": "mo2-api-bridge",
+          "relation": "designed-as",
+          "target_id": "bridge-plugin-stability-design"
+        },
+        {
+          "source_id": "bridge-plugin-stability-reader",
+          "relation": "exposes-contract",
+          "target_id": "bridge-plugin-stability-api"
+        },
+        {
+          "source_id": "bridge-plugin-stability-allow",
+          "relation": "implements-contract",
+          "target_id": "bridge-plugin-stability-api"
+        },
+        {
+          "source_id": "bridge-plugin-stability-source-1",
+          "relation": "implements-contract",
+          "target_id": "bridge-plugin-stability-api"
+        },
+        {
+          "source_id": "bridge-plugin-stability-source-2",
+          "relation": "implements-contract",
+          "target_id": "bridge-plugin-stability-api"
+        }
+      ],
+      "judgments": [
+        {
+          "id": "bridge-plugin-stability-contract-law",
+          "node": "bridge-plugin-stability-api",
+          "premises": [
+            "bridge-plugin-stability-filter-law"
+          ]
+        },
+        {
+          "id": "bridge-plugin-stability-filter-law",
+          "node": "bridge-plugin-stability-allow",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        },
+        {
+          "id": "bridge-plugin-stability-law",
+          "node": "bridge-plugin-stability",
+          "premises": [
+            "bridge-plugin-stability-contract-law"
+          ],
+          "obligation": "bridge-plugin-stability-check"
+        },
+        {
+          "id": "bridge-plugin-stability-source-1-law",
+          "node": "bridge-plugin-stability-source-1",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        },
+        {
+          "id": "bridge-plugin-stability-source-2-law",
+          "node": "bridge-plugin-stability-source-2",
+          "premises": [
+            "admit",
+            "exclude"
+          ]
+        }
+      ]
+    }
+  },
+  "tests": [
+    {
+      "id": "bridge-plugin-stability-test",
+      "locator": {
+        "path": "src/test/test_bridge_plugin_stability.py",
+        "symbol": "test_bridge_plugin_stability"
+      },
+      "functions": [
+        "bridge-plugin-stability-allow"
+      ],
+      "target": "bridge-plugin-stability",
+      "obligation": "bridge-plugin-stability-check",
+      "efficacy": {
+        "profile": "python-integer-oracle-v1",
+        "cases": [
+          {
+            "args": [
+              0,
+              0,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              0,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              1,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              0,
+              1,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              0,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              0,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              0
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              1
+            ],
+            "expected": 1,
+            "violating": 0
+          },
+          {
+            "args": [
+              2,
+              1,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              2,
+              1
+            ],
+            "expected": 0,
+            "violating": 1
+          },
+          {
+            "args": [
+              1,
+              1,
+              2
+            ],
+            "expected": 0,
+            "violating": 1
+          }
+        ]
+      }
+    }
+  ],
+  "productAcceptance": {
+    "status": "required",
+    "scenario": "Invalidate selected rows on observed plugin order or activation drift.",
+    "criteria": [
+      "Gather plugin state, priority and load order on both Qt boundaries alongside the mod snapshot and idle epoch. Require exact equality and readable samples before retaining rows. Check unavailable state, plugin-only toggles and reordering, archived winner versus native resolution, disabled providers and unchanged control. One native origins sample per distinct path. Do not imply an atomic VFS or ABA detection.",
+      "Derive each flag from independent observations. Exercise each missing condition and require the modeled verdict to control the real result. Compare the original 36 bindings and preserve exact identity refusal, run offline regressions and isolated MO2 checks. Record unknown and skipped states. No game or publication."
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "requirement": "bridge-replace-oracle",
+  "obligation": "bridge-replace-oracle-check",
+  "observable": "Pass the replacement test only with an unchanged refused preimage without the key, exact confirmed replacement including metadata and recycle evidence, and verified cleanup. Use only a disposable owned mod.",
+  "assumptions": "(declare-const refusal Int)\n(assert (>= refusal 0))\n(declare-const confirmed Int)\n(assert (>= confirmed 0))\n(declare-const cleanup Int)\n(assert (>= cleanup 0))\n(declare-const result Int)\n(assert (>= result 0))",
+  "approved": "(= result (ite (and (= refusal 1) (= confirmed 1) (= cleanup 1)) 1 0))",
+  "witness": "(and (= refusal 1) (= confirmed 1) (= cleanup 1) (= result 1))"
+}

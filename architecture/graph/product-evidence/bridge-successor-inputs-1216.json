@@ -1,0 +1,104 @@
+{
+  "project": "skyrim-modding",
+  "product": "mo2-api-bridge",
+  "parent": "fa9bac9ef4be6ab5f2dcb90237655336ab8faf96",
+  "registered": "23870db171ceb19ad36bfa955dfad30333759517",
+  "proposed": "f882c3ab1ad3e2c147210ac377a4ca7b00d5d2e8",
+  "decision": "3373098153514000004",
+  "admission": "blocked before implementation of item 2",
+  "attempted": "bridge-qt-boundary-w4",
+  "error": "Missing or non-regular Git input: projects/skyrim-modding/knowledge/product-architecture/bridge-qt-boundary-w4.json",
+  "scope": "Items 3 to 6 have prospective checks only. Do not claim admission or refused plan attempts for them.",
+  "inputs": {
+    "bridge-qt-boundary-w4": {
+      "projects/skyrim-modding/knowledge/functional/bridge-qt-boundary-w4.json": {
+        "approved": "597974af21ec4b7c023b853edb3f90d6b99cedee36395431053d81948b11bdd9",
+        "proposed": "597974af21ec4b7c023b853edb3f90d6b99cedee36395431053d81948b11bdd9"
+      },
+      "projects/skyrim-modding/knowledge/functional/bridge-six-w4.md": {
+        "approved": "5678c7aab62c67ce6d23b76b434d0254a7851cc13bec98196ede13116c123bda",
+        "proposed": "5678c7aab62c67ce6d23b76b434d0254a7851cc13bec98196ede13116c123bda"
+      },
+      "projects/skyrim-modding/knowledge/product-architecture/bridge-qt-boundary-w4.json": {
+        "approved": null,
+        "proposed": "ae1995f548158bcb891aff53e44b0672b6a0379beadb0b8c603665f344bb84ad"
+      },
+      "projects/skyrim-modding/knowledge/requirements.json": {
+        "approved": "11f132458e0c34bd6c6630f73c99f901de9c3fce368bc10ddf8c6751f02c6a44",
+        "proposed": "11f132458e0c34bd6c6630f73c99f901de9c3fce368bc10ddf8c6751f02c6a44"
+      }
+    },
+    "bridge-path-ancestry-w4": {
+      "projects/skyrim-modding/knowledge/functional/bridge-path-ancestry-w4.json": {
+        "approved": "ff865f2203446abe48a58625fbb9736f87335472779f650f27578ebe467fa396",
+        "proposed": "ff865f2203446abe48a58625fbb9736f87335472779f650f27578ebe467fa396"
+      },
+      "projects/skyrim-modding/knowledge/functional/bridge-six-w4.md": {
+        "approved": "5678c7aab62c67ce6d23b76b434d0254a7851cc13bec98196ede13116c123bda",
+        "proposed": "5678c7aab62c67ce6d23b76b434d0254a7851cc13bec98196ede13116c123bda"
+      },
+      "projects/skyrim-modding/knowledge/product-architecture/bridge-path-ancestry-w4.json": {
+        "approved": null,
+        "proposed": "6e297d3c637cb83cac6d3279ed53fc14e8deecbbc1b907157e64866909844533"
+      },
+      "projects/skyrim-modding/knowledge/requirements.json": {
+        "approved": "11f132458e0c34bd6c6630f73c99f901de9c3fce368bc10ddf8c6751f02c6a44",
+        "proposed": "11f132458e0c34bd6c6630f73c99f901de9c3fce368bc10ddf8c6751f02c6a44"
+      }
+    },
+    "bridge-plugin-stability-w4": {
+      "projects/skyrim-modding/knowledge/functional/bridge-plugin-stability-w4.json": {
+        "approved": "be2cbb08b994503ede58a815ca361061f684800fd2a23155542961dc78f34e8a",
+        "proposed": "be2cbb08b994503ede58a815ca361061f684800fd2a23155542961dc78f34e8a"
+      },
+      "projects/skyrim-modding/knowledge/functional/bridge-six-w4.md": {
+        "approved": "5678c7aab62c67ce6d23b76b434d0254a7851cc13bec98196ede13116c123bda",
+        "proposed": "5678c7aab62c67ce6d23b76b434d0254a7851cc13bec98196ede13116c123bda"
+      },
+      "projects/skyrim-modding/knowledge/product-architecture/bridge-plugin-stability-w4.json": {
+        "approved": null,
+        "proposed": "43688a1fc2c76dbe2f51f3593aa744bcc26f7e3150c43d1c4e28c90e6dae5e3a"
+      },
+      "projects/skyrim-modding/knowledge/requirements.json": {
+        "approved": "11f132458e0c34bd6c6630f73c99f901de9c3fce368bc10ddf8c6751f02c6a44",
+        "proposed": "11f132458e0c34bd6c6630f73c99f901de9c3fce368bc10ddf8c6751f02c6a44"
+      }
+    },
+    "bridge-replace-oracle-w4": {
+      "projects/skyrim-modding/knowledge/functional/bridge-replace-oracle-w4.json": {
+        "approved": "f69267c1ea3bf78724da4f1ccc7f328184c2476a9913ddabf9e9e5d6543ea366",
+        "proposed": "f69267c1ea3bf78724da4f1ccc7f328184c2476a9913ddabf9e9e5d6543ea366"
+      },
+      "projects/skyrim-modding/knowledge/functional/bridge-six-w4.md": {
+        "approved": "5678c7aab62c67ce6d23b76b434d0254a7851cc13bec98196ede13116c123bda",
+        "proposed": "5678c7aab62c67ce6d23b76b434d0254a7851cc13bec98196ede13116c123bda"
+      },
+      "projects/skyrim-modding/knowledge/product-architecture/bridge-replace-oracle-w4.json": {
+        "approved": null,
+        "proposed": "34bd17ae45fb2ada83fb604f4d3d4ce60f41e8f5a5ad1d98a22d3c16b94a59d3"
+      },
+      "projects/skyrim-modding/knowledge/requirements.json": {
+        "approved": "11f132458e0c34bd6c6630f73c99f901de9c3fce368bc10ddf8c6751f02c6a44",
+        "proposed": "11f132458e0c34bd6c6630f73c99f901de9c3fce368bc10ddf8c6751f02c6a44"
+      }
+    },
+    "bridge-legacy-http-w4": {
+      "projects/skyrim-modding/knowledge/functional/bridge-legacy-http-w4.json": {
+        "approved": "10cd935c888771bc32dee434573aec022bca36f1e6b0d802b68ba0b7fa9df002",
+        "proposed": "10cd935c888771bc32dee434573aec022bca36f1e6b0d802b68ba0b7fa9df002"
+      },
+      "projects/skyrim-modding/knowledge/functional/bridge-six-w4.md": {
+        "approved": "5678c7aab62c67ce6d23b76b434d0254a7851cc13bec98196ede13116c123bda",
+        "proposed": "5678c7aab62c67ce6d23b76b434d0254a7851cc13bec98196ede13116c123bda"
+      },
+      "projects/skyrim-modding/knowledge/product-architecture/bridge-legacy-http-w4.json": {
+        "approved": null,
+        "proposed": "74b06fd1e6059422e89b9b64f18449a05cc9e253090d7a561a3db94dc178b62a"
+      },
+      "projects/skyrim-modding/knowledge/requirements.json": {
+        "approved": "11f132458e0c34bd6c6630f73c99f901de9c3fce368bc10ddf8c6751f02c6a44",
+        "proposed": "11f132458e0c34bd6c6630f73c99f901de9c3fce368bc10ddf8c6751f02c6a44"
+      }
+    }
+  }
+}

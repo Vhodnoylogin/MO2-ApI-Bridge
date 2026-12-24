@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "requirement": "bridge-path-ancestry",
+  "obligation": "bridge-path-ancestry-check",
+  "observable": "Permit a definitive disk verdict only under an absolute trusted mod root with verified unredirected ancestors and a safe descendant walk. Missing under a known parent is false. Unreadable or redirected ancestry is unknown.",
+  "assumptions": "(declare-const root Int)\n(assert (>= root 0))\n(declare-const ancestors Int)\n(assert (>= ancestors 0))\n(declare-const descendants Int)\n(assert (>= descendants 0))\n(declare-const result Int)\n(assert (>= result 0))",
+  "approved": "(= result (ite (and (= root 1) (= ancestors 1) (= descendants 1)) 1 0))",
+  "witness": "(and (= root 1) (= ancestors 1) (= descendants 1) (= result 1))"
+}

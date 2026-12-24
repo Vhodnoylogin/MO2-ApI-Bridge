@@ -1,0 +1,160 @@
+{
+  "architecture": {
+    "method": "lean-kernel",
+    "status": "proved-model",
+    "leanVersion": "4.29.1",
+    "sourceSha256": "6c7d75410b048707e4db47aa46d744552f3bc3892de6c3774499e8bbaa81a1ab",
+    "modelSha256": "0307c04e1cf3ef9f11e35888ee00a3d5efe3a669d9d37d78c80a3a4d40fd0a21",
+    "proofsSha256": "9e103dedb4d1ed221e815594361d81d02420f6bd95956d83b8c6b69215c19dbc",
+    "admission": "proved",
+    "judgments": [
+      "bridge-identity-collect-law",
+      "bridge-identity-contract-law",
+      "bridge-identity-filter-law",
+      "bridge-identity-law",
+      "bridge-identity-resolve-law"
+    ],
+    "negativeControls": [
+      "bridge-identity-law"
+    ],
+    "compositions": [
+      "bridge-identity-law"
+    ],
+    "coverage": [
+      {
+        "id": "bridge-selected-identity",
+        "node": "bridge-selected-identity",
+        "status": "modeled",
+        "obligations": [
+          {
+            "id": "bridge-selected-identity-check",
+            "classes": [
+              "allow",
+              "deny"
+            ],
+            "status": "proved-model"
+          }
+        ]
+      }
+    ],
+    "domainTheorems": [
+      "covers:bridge-identity-law",
+      "reachable:bridge-identity-law:allow",
+      "reachable:bridge-identity-law:deny",
+      "total:bridge-identity-law:allow",
+      "total:bridge-identity-law:deny"
+    ],
+    "leanExecutableSha256": "ab2545b2704f9d7845aa2bb1f410c6a7f28f04eb85e3708b4e82a4376b5e7fbb",
+    "axioms": {
+      "admission": [],
+      "bridge-identity-filter-law": [],
+      "bridge-identity-resolve-law": [],
+      "bridge-identity-collect-law": [],
+      "bridge-identity-contract-law": [],
+      "bridge-identity-law": [],
+      "reachable:bridge-identity-law:allow": [],
+      "total:bridge-identity-law:allow": [],
+      "reachable:bridge-identity-law:deny": [],
+      "total:bridge-identity-law:deny": [],
+      "covers:bridge-identity-law": [],
+      "negative:bridge-identity-law": [],
+      "composed:bridge-identity-law": []
+    }
+  },
+  "testProofs": {
+    "bridge-identity-test": {
+      "version": 1,
+      "method": "lean-kernel",
+      "profile": "python-integer-oracle-v1",
+      "status": "proved-model",
+      "test": "bridge-identity-test",
+      "definitionSha256": "85081779241a73c7698c255cb71b630d7329a78f680d18ebcc06b02b0714ece6",
+      "modelSha256": "0307c04e1cf3ef9f11e35888ee00a3d5efe3a669d9d37d78c80a3a4d40fd0a21",
+      "leanVersion": "4.29.1",
+      "sourceSha256": "56c8d979f6e881d3b48dc22285d6da1ccf877737357d3303f859841953649978",
+      "theorems": [
+        "agpkTestCase0",
+        "agpkTestCase1",
+        "agpkTestCase2",
+        "agpkTestCase3",
+        "agpkTestCase4",
+        "agpkTestCase5",
+        "agpkTestCase6",
+        "agpkTestCase7",
+        "agpkTestCase8",
+        "agpkTestCase9",
+        "agpkTestCase10"
+      ],
+      "axioms": [],
+      "leanExecutableSha256": "ab2545b2704f9d7845aa2bb1f410c6a7f28f04eb85e3708b4e82a4376b5e7fbb"
+    }
+  },
+  "checks": [
+    {
+      "obligation": "bridge-selected-identity-check",
+      "candidate": {
+        "status": "covers",
+        "solverVersion": "4.16.0",
+        "inputs": {
+          "assumptions": "56ff3c52d19cfe55d8d92847faaa465b6ba7cb01d37c1834650cf443d59400cb",
+          "approved": "e9c4c0761c4ebc587daa743960bb641a3d09a183d77588516febdca875c0adb3",
+          "candidate": "9ee4aea64b3436a53dbbc0b7df91ef134c34c6fecea274b9d9f1d59a51c06ec4",
+          "witness": "d773e4293734f59504658c20c46b3453dffaa91c48ceae89b45bc7859c1bc0a0"
+        },
+        "checks": {
+          "domain": {
+            "status": "sat"
+          },
+          "witness": {
+            "status": "sat"
+          },
+          "sensitivity": {
+            "status": "sat"
+          },
+          "weakness": {
+            "status": "unsat"
+          }
+        },
+        "tools": {
+          "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+          "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+          "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+          "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+          "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+        }
+      },
+      "negative": {
+        "status": "weaker",
+        "solverVersion": "4.16.0",
+        "inputs": {
+          "assumptions": "56ff3c52d19cfe55d8d92847faaa465b6ba7cb01d37c1834650cf443d59400cb",
+          "approved": "e9c4c0761c4ebc587daa743960bb641a3d09a183d77588516febdca875c0adb3",
+          "candidate": "0fd439723681edf217590ae05fc5ab8bb68ee160c5f0d928f96f4f582cbbe463",
+          "witness": "d773e4293734f59504658c20c46b3453dffaa91c48ceae89b45bc7859c1bc0a0"
+        },
+        "checks": {
+          "domain": {
+            "status": "sat"
+          },
+          "witness": {
+            "status": "sat"
+          },
+          "sensitivity": {
+            "status": "sat"
+          },
+          "weakness": {
+            "status": "sat",
+            "counterexample": "[exact = 0, readable = 1, result = 1, found = 1]"
+          }
+        },
+        "tools": {
+          "contract_correspondence.py": "df00e81a6419200e1b122c938fb9f9eca5d3031ea2d20b1545e70b5340505ce9",
+          "formal_solver.py": "a1a911f47a0f48595d091f20ce964af4f4bd4e9b6eae1f953e495242ae8d0824",
+          "formal_runtime.py": "1fabd911280d2b628a6ace20bcadd5a052721c5e8d701b7855cbf6c46cf6e491",
+          "optional_runtime.py": "d6252763f5a07a8e21dcab49bc5f7515d34e4408ae48b3534a3e18bcf8313ff2",
+          "formal-requirements.txt": "7d72fbf8951ff6f22ed28e6a4abaa5594546b66c959f5179be685e6a2070312a"
+        }
+      }
+    }
+  ]
+}

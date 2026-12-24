@@ -3,7 +3,7 @@
 The `develop` branch contains the 2.3.9 release candidate. It adds required-
 master checks and an optional deactivation cascade, preserves per-operation recovery
 files, and reports separate native and saved mod activation evidence. See the
-[runtime changelog](src/main/plugin_mo2aibridge/README.md) for the API details.
+[runtime changelog](development/src/main/plugin_mo2aibridge/README.md) for the API details.
 
 Release 2.3.8 protects launch records during native startup and
 detects Bridge mutations during installation previews and verification. It also
@@ -33,8 +33,8 @@ readback after actual manager restarts. These checks did not launch a game.
 RAR4/RAR5 STORE fixtures were checked with real 7-Zip outside MO2; native RAR
 installation and compressed/solid RAR coverage are not established by those fixtures.
 
-[Русская версия](README.ru.md) · [API documentation](src/main/plugin_mo2aibridge/README.md)
-· [Checks](src/test/README.md)
+[Русская версия](README.ru.md) · [API documentation](development/src/main/plugin_mo2aibridge/README.md)
+· [Checks](development/docs/testing/README.md)
 
 The opt-in native installation backend targets MO2 2.5.2. The caller chooses FOMOD
 options and verifies recursive requirements/runtime compatibility; the Bridge executes
@@ -50,10 +50,13 @@ a sweep. No measured speedup is claimed.
 ## Source and release layout
 
 ```text
-src/main/plugin_mo2aibridge/  runtime Python package, locale, user documentation, MIT licence
-src/main/pack.py             release packaging source
-src/test/                   offline/live test source and synthetic fixtures
-target/                     ignored generated output
+architecture/graph/                       graph, requirements, decisions and evidence
+architecture/verification/                models, proofs and route checks
+development/docs/                         engineering and test documentation
+development/src/main/plugin_mo2aibridge/  runtime Python package, locale, user documentation, MIT licence
+development/tools/pack.py                 release packaging source
+development/src/test/                     offline/live test source and synthetic fixtures
+target/                                   ignored generated output
 ```
 
 Released source and tests belong on `main`; unfinished work uses the single `develop`
@@ -66,7 +69,7 @@ The original `Skyrim-Mods/mo2aibridge` history remains preserved.
 Extract the release archive into `<MO2>/plugins/`, producing
 `<MO2>/plugins/mo2aibridge/__init__.py`. MO2 derives the Python package name from the
 installed directory, so it must be `mo2aibridge`. Copying the repository wholesale does
-not install the plugin. For development, copy `src/main/plugin_mo2aibridge/` or create a
+not install the plugin. For development, copy `development/src/main/plugin_mo2aibridge/` or create a
 junction to it at that installed path. Restart MO2 to load changed code.
 
 ## Build and verify
@@ -74,8 +77,8 @@ junction to it at that installed path. Restart MO2 to load changed code.
 From the repository root:
 
 ```text
-python src/test/run.py --offline
-python src/main/pack.py
+python development/src/test/run.py --offline
+python development/tools/pack.py
 ```
 
 The packer writes `target/release/mo2aibridge-<version>.zip`; an explicit output directory
@@ -85,9 +88,11 @@ READMEs, `LICENSE` and translation JSON sections. Credentials, tokens, config,
 logs, tests and bytecode must stay outside Git and the package.
 
 Offline checks never probe the owner's manager. Optional Qt tests require PyQt6. Run
-`python src/test/run.py` only when the intended live test manager is available; live
+`python development/src/test/run.py` only when the intended live test manager is available; live
 suites may change its disposable fixtures. A skipped suite is not runtime acceptance.
 `MO2AIBRIDGE_LANG=ru` selects Russian check output.
 
 Repository: [Vhodnoylogin/MO2-ApI-Bridge](https://github.com/Vhodnoylogin/MO2-ApI-Bridge).
 Developed with assistance from [Codex (OpenAI)](https://github.com/codex).
+
+[Engineering notes](development/docs/engineering.md) · [Architecture and history](architecture/README.md)
