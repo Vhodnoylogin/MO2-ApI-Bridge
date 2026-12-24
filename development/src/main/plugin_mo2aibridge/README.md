@@ -1,6 +1,10 @@
 # MO2 ApI Bridge
 
-## Changes in 2.3.9 (release candidate)
+## Changes in 2.4.0
+
+Version 2.4.0 adds `POST /analyze/paths` to inspect selected mod files, providers and conflict winners. Bridge checks the exact installed mod name and restores the selected profile if MO2 switches to a newly created clone.
+
+## Changes in 2.3.9
 
 - Bridge also checks every plugin outside the activation plan after the native setters and again after the file operation. If a peer changes, `nativePeerChanges` lists its before and after states. Bridge reports failure and withholds `undo`. A change detected before the write prevents it. Check `persisted` if the file operation already ran.
 - If the final native readback is incomplete, it reports `nativeStateUnconfirmed`. The receipt still reports independently verified persistence and whether any native changes were observed. `memoryApplied: null` means that a native change could neither be confirmed nor ruled out.

@@ -9,7 +9,7 @@
  "install.filesPlaced": "files placed",
  "install.folderGone": "the folder is gone",
  "install.freshInstall": "a fresh install",
- "install.leftoverProbe": "a probe was left over from a previous run, removing it",
+ "install.leftoverProbe": "the probe directory already exists, stopping without modifying it",
  "install.mergeMode": "mode",
  "install.mergeOverlay": "merge: laying the selection over",
  "install.metaIniUntouched": "meta.ini was left alone",

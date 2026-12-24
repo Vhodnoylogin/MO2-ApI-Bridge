@@ -5,9 +5,7 @@ It works only with a mod OF ITS OWN, whose name cannot be confused with a real o
 removes that mod and its folder at the end. Nothing belonging to anyone else is touched: not
 one existing mod is even named.
 
-This is also the single place where the irreversible key is passed with the correct value -
-otherwise there is nothing to remove our own probe with, and the "key accepted" path goes
-unchecked entirely.
+Replacement and removal require explicit acknowledgement.
 """
 import io
 import os
@@ -15,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
@@ -24,7 +23,7 @@ T = common.T
 common.need_live()
 r = common.Report(T('install.title'))
 
-PROBE = 'MO2 ApI Bridge - install probe'
+PROBE = 'MO2 ApI Bridge - install probe ' + uuid.uuid4().hex[:12]
 KEY = {'iUnderstandTheRisk': 'yes-I-read-the-docs-and-accept-irreversible-changes'}
 
 
@@ -40,8 +39,7 @@ if not SEVEN:
 
 def make_archive(tag, files):
     """A tiny archive with a Data folder inside - like a real mod has."""
-    work = os.path.join(tempfile.gettempdir(), 'mo2aibridge-probe-' + tag)
-    shutil.rmtree(work, ignore_errors=True)
+    work = tempfile.mkdtemp(prefix='mo2aibridge-probe-' + tag)
     os.makedirs(os.path.join(work, 'src', 'SKSE', 'Plugins'))
     for rel, text in files.items():
         full = os.path.join(work, 'src', rel)
@@ -74,7 +72,7 @@ _, ping = common.call('GET', '/ping')
 target = os.path.join(ping['modsPath'].replace('/', os.sep), PROBE)
 if os.path.isdir(target):
     r.note(T('install.cleanup'), T('install.leftoverProbe'))
-    common.call('POST', '/mods/remove', dict(KEY, mod=PROBE))
+    raise SystemExit(1)
 
 try:
     r.head(T('install.freshInstall'))
@@ -108,8 +106,13 @@ try:
                    encoding='utf-8').read(), 'version=B')
 
     r.head(T('install.replaceToRecycleBin'))
-    _, res = common.call('POST', '/install',
-                         {'archive': A, 'name': PROBE, 'mode': 'replace'})
+    request = dict(archive=A, name=PROBE, mode='replace')
+    _, denied = common.call('POST', '/install', request)
+    r.case(T('install.replaceMode'), denied.get('applied'), False)
+    r.case(T('install.contentsUpdated'),
+           io.open(os.path.join(target, 'SKSE', 'Plugins', 'probe.ini'),
+                   encoding='utf-8').read(), 'version=B')
+    _, res = common.call('POST', '/install', dict(KEY, **request))
     r.case(T('install.replaceMode'), res.get('mode'), 'replace')
     r.case(T('install.somethingRecycled'), (res.get('removedToRecycleBin') or 0) > 0, True)
     r.case(T('install.noFileFromB'),

@@ -9,7 +9,7 @@
  "install.filesPlaced": "файлов положено",
  "install.folderGone": "папки нет",
  "install.freshInstall": "свежая установка",
- "install.leftoverProbe": "пробник остался от прошлого прогона, сношу",
+ "install.leftoverProbe": "каталог пробного мода уже существует, останавливаю проверку без изменений",
  "install.mergeMode": "режим",
  "install.mergeOverlay": "слияние: кладём поверх",
  "install.metaIniUntouched": "meta.ini не тронут",

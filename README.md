@@ -1,8 +1,12 @@
 # MO2 ApI Bridge
 
+## Changes in 2.4.0
+
+Version 2.4.0 adds `POST /analyze/paths` to inspect selected mod files, providers and conflict winners. Bridge checks the exact installed mod name and restores the selected profile if MO2 switches to a newly created clone.
+
 MO2 ApI Bridge is **free and open source** under the [MIT License](LICENSE). You can use, modify and redistribute it, including in modlists. Keep the copyright and license notices with copies.
 
-The `develop` branch contains the 2.3.9 release candidate. It adds required-
+Version 2.3.9 adds required-
 master checks and an optional deactivation cascade, preserves per-operation recovery
 files, and reports separate native and saved mod activation evidence. See the
 [runtime changelog](development/src/main/plugin_mo2aibridge/README.md) for the API details.
