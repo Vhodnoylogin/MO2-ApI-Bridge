@@ -1,5 +1,7 @@
 # MO2 ApI Bridge
 
+MO2 ApI Bridge is **free and open source** under the [MIT License](LICENSE). You can use, modify and redistribute it, including in modlists. Keep the copyright and license notices with copies.
+
 The `develop` branch contains the 2.3.9 release candidate. It adds required-
 master checks and an optional deactivation cascade, preserves per-operation recovery
 files, and reports separate native and saved mod activation evidence. See the
