@@ -9,6 +9,12 @@ from . import (base, busy, config, install, installationaudit, launch, loadorder
 from .base import DANGER_KEY, DANGER_VALUE, one as _one  # noqa: F401
 
 
+def _forward(owner, field):
+    """Expose a compatibility field without copying state from its owner."""
+    return property(attrgetter(f'{owner}.{field}'),
+                    lambda service, value: setattr(getattr(service, owner), field, value))
+
+
 class Endpoint:
     """Bind one route directly to a domain method for the service lifetime."""
 
@@ -48,39 +54,21 @@ class Services(object):
         self.launcher = launch.Launcher(ctx, self.guard)
         self.updater = updates.Updates(ctx, self.guard)
 
-    # ================================================== is MO2 busy
-    def on_about_to_run(self, path, *rest):
-        return self.guard.on_about_to_run(path, *rest)
+    # Resolve the current domain method on access, as for HTTP endpoints.
+    on_about_to_run = property(attrgetter('guard.on_about_to_run'))
+    on_finished_run = property(attrgetter('guard.on_finished_run'))
+    prime = property(attrgetter('guard.prime'))
+    _busy = property(attrgetter('guard.busy'))
+    _blocked_while_busy = property(attrgetter('guard.refusal'))
+    _window_locked = property(attrgetter('guard.window_locked'))
+    _write_plugins_txt = property(attrgetter('loadorder.write_plugins_txt'))
 
-    def on_finished_run(self, path, exit_code=0):
-        return self.guard.on_finished_run(path, exit_code)
-
-    def prime(self):
-        return self.guard.prime()
-
-    def _busy(self):
-        return self.guard.busy()
-
-    def _blocked_while_busy(self, op_key):
-        return self.guard.refusal(op_key)
-
-    def _window_locked(self):
-        return self.guard.window_locked()
-
-    # Compatibility snapshots/seeding for existing offline callers. Production launch
-    # bookkeeping is changed only through the host-lifetime LaunchState owner.
-    launched = property(lambda s: s.guard.launched,
-                        lambda s, v: setattr(s.guard, 'launched', v))
-    game_exe = property(lambda s: s.guard.game_exe,
-                        lambda s, v: setattr(s.guard, 'game_exe', v))
-    _self_hwnd = property(lambda s: s.guard._self_hwnd,
-                          lambda s, v: setattr(s.guard, '_self_hwnd', v))
-    _starting = property(lambda s: s.guard._starting,
-                         lambda s, v: setattr(s.guard, '_starting', v))
-    procs = property(lambda s: s.launcher.procs,
-                     lambda s, v: setattr(s.launcher, 'procs', v))
-    seq = property(lambda s: s.launcher.seq,
-                   lambda s, v: setattr(s.launcher, 'seq', v))
+    launched = _forward('guard', 'launched')
+    game_exe = _forward('guard', 'game_exe')
+    _self_hwnd = _forward('guard', '_self_hwnd')
+    _starting = _forward('guard', '_starting')
+    procs = _forward('launcher', 'procs')
+    seq = _forward('launcher', 'seq')
 
     # ================================================== reads
     def _session(self, q=None):
@@ -117,9 +105,6 @@ class Services(object):
             if evidence is not None:
                 result['launch'] = evidence
         return result
-
-    def _write_plugins_txt(self, wanted):
-        return self.loadorder.write_plugins_txt(wanted)
 
     def _windows_modals(self, q=None):
         return self.run_main(modalui.inspect_modals)

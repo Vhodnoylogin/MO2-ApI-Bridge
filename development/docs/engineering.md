@@ -61,7 +61,7 @@ The table describes the intended boundaries between the host, transport and doma
 | `operations.py` | retry keys and worker outcomes | MO2, Qt widgets |
 | `runtime.py` | threads, sockets, JSON, the token | what the routes do |
 | `services.py` and the domain files | `mobase` and the setup | HTTP, JSON, tokens |
-| `modui.py` | exact MO2 2.5.2 ModList Qt removal and confirmation | HTTP, profile persistence policy |
+| `nativeui.py` | MO2 2.5.2 ModList removal, exact confirmation and native profile dialogs | HTTP, profile persistence policy |
 | `plugin.py` | the MO2 plugin lifecycle | it does nothing by hand, it only wires things |
 | `i18n.py` | strings | across all layers |
 | `journal.py` | levels and sinks | where a written line goes, and what happens when a sink dies |

@@ -13,7 +13,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common
 
-modui = import_module(common.NAME + '.modui')
+modui = import_module(common.NAME + '.nativeui')
 try:
     from PyQt6.QtCore import (QAbstractTableModel, QCoreApplication, QModelIndex,
                              QSortFilterProxyModel, QTimer, Qt)

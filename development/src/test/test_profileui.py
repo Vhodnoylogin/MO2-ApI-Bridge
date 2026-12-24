@@ -26,7 +26,7 @@ except ImportError:
     raise SystemExit(77)
 
 from importlib import import_module
-profileui = import_module(common.NAME + '.profileui')
+profileui = import_module(common.NAME + '.nativeui')
 r = common.Report(common.T('profileui.title'))
 app = QApplication.instance() or QApplication([])
 app.setQuitOnLastWindowClosed(False)
@@ -182,7 +182,7 @@ class MainWindow(QWidget):
             self.box.blockSignals(True)
             self.box.clear()
             self.box.addItems(['<Manage...>'] + sorted(os.listdir(self.root)))
-            self.box.setCurrentText(dialog.selected or 'Claude')
+            self.box.setCurrentText('Renamed' if self.mode == 'autoSelected' else dialog.selected or 'Claude')
             self.box.blockSignals(False)
             # MainWindow recursively activates the selected profile before the
             # outer ProfilesDialog is destroyed, including when it was rejected.
@@ -210,7 +210,7 @@ def exercise(mode, old='Second', action='rename'):
             error = exc
         elapsed = time.monotonic() - started
         destination = os.path.join(root, 'Renamed')
-        success = mode in ('success', 'blockedListing', 'closeAfterInput') or (mode == 'missingControls'
+        success = mode in ('autoSelected', 'success', 'blockedListing', 'closeAfterInput') or (mode == 'missingControls'
                                                            and action == 'select')
         if success and old == 'Second':
             r.case(common.T('profileui.success'), error, None)
@@ -272,6 +272,7 @@ exercise('unexpectedChild')
 exercise('earlyEscape')
 exercise('closeAfterInput')
 exercise('success', action='clone')
+exercise('autoSelected', action='clone')
 exercise('blockedListing', action='clone')
 exercise('cancel', action='clone')
 exercise('missingControls', action='clone')

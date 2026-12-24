@@ -25,6 +25,16 @@ class BusyState(unittest.TestCase):
         self.guard.game_exe = 'game.exe'
         self.guard.window_locked = lambda: False
 
+    def test_nested_launch_restores_owner_after_exception(self):
+        self.assertFalse(self.state.is_starting())
+        with self.guard.starting():
+            with self.assertRaisesRegex(RuntimeError, 'launch failed'):
+                with self.guard.starting():
+                    self.assertTrue(self.state.is_starting())
+                    raise RuntimeError('launch failed')
+            self.assertTrue(self.state.is_starting())
+        self.assertFalse(self.state.is_starting())
+
     def own(self, path):
         with self.guard.starting():
             self.state.on_about_to_run(path)

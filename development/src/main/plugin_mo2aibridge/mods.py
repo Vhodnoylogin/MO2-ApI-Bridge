@@ -14,7 +14,7 @@ import os
 
 import mobase
 
-from . import i18n, modui, winapi
+from . import i18n, nativeui, winapi
 from .base import Domain, flag, safe
 from .archives import selection_mappings
 from .reading import read_provenance
@@ -107,7 +107,7 @@ class ModOps(Domain):
 
     def __init__(self, ctx, guard, refresh, plugin_snapshot):
         super().__init__(ctx, guard)
-        self.remove_native = modui.remove
+        self.remove_native = nativeui.remove
         self.refresh_tracker = refresh
         self.plugin_snapshot = plugin_snapshot
 
@@ -315,7 +315,7 @@ class ModOps(Domain):
             stop = self.guard.refusal('op.remove')
             if stop:
                 running = stop.get('running') or {}
-                # Only modui's already validated exact confirmation may account
+                # Only nativeui's already validated exact confirmation may account
                 # for this window lock. Launch callbacks/process evidence still holds.
                 window_only = (running.get('windowLocked') is True
                     and running.get('app', False) is None
@@ -422,7 +422,7 @@ class ModOps(Domain):
                     out['nativeRemoval'] = receipt
                     state['touched'] = state['touched'] or bool(receipt.get('invoked'))
                 error = (i18n.t('err.nativeRemove', reason=exc.code)
-                         if isinstance(exc, modui.NativeRemovalError) else str(exc))
+                         if isinstance(exc, nativeui.NativeRemovalError) else str(exc))
                 out.update(failed=True, partial=state['touched'] or state['preservationStarted'],
                            preservationStarted=state['preservationStarted'], reason='removal',
                            phase=state['phase'], error=error, reconciliationRequired=True)

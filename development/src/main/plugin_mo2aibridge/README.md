@@ -1185,9 +1185,8 @@ The defaults contain no machine-specific paths: the `7z.exe` candidates are asse
 | `provenance.py` | pure policy | historical receipt comparison, without IO or current-byte certification |
 | `nativeinstall.py` | MO2 installer | one-use explicit selection through MO2's original-archive installation pipeline |
 | `mods.py` | domain | enable, disable, refresh; priority, rename, remove |
-| `modui.py` | native Qt adapter | exact target removal through MO2 2.5.2's complete ModList model path |
+| `nativeui.py` | native Qt adapter | exact target removal through MO2 2.5.2's complete ModList model path and native profile management |
 | `profiles.py` | domain | profile rename, names, conflict checks and both locks |
-| `profileui.py` | MO2 UI | native Qt profile manager, without manually renaming its folders |
 | `loadorder.py` | domain | plugin states and load order, writing `plugins.txt` |
 | `launch.py` | domain | launching programs and their windows |
 | `updates.py` | domain | updates from live Nexus: the request through MO2, the daily allowance, the mod cards |

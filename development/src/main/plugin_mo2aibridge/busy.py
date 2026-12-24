@@ -20,6 +20,8 @@ Any of the three can establish busy. An incomplete process scan also blocks chan
 """
 import os
 import threading
+from contextlib import contextmanager
+from operator import attrgetter
 
 from . import i18n, winapi
 
@@ -149,11 +151,8 @@ class BusyGuard(object):
     _starting = property(lambda s: s.launches._starting,
                          lambda s, v: setattr(s.launches, '_starting', v))
 
-    def on_about_to_run(self, path, *rest):
-        return self.launches.on_about_to_run(path, *rest)
-
-    def on_finished_run(self, path, exit_code=0):
-        return self.launches.on_finished_run(path, exit_code)
+    on_about_to_run = property(attrgetter('launches.on_about_to_run'))
+    on_finished_run = property(attrgetter('launches.on_finished_run'))
 
     def prime(self):
         """Remember the game's executable name. Called FROM the main thread, directly."""
@@ -170,27 +169,14 @@ class BusyGuard(object):
                 self._self_hwnd = 0
         return self.game_exe
 
-    class Starting(object):
-        """The "this launch is ours" flag, for the span of one startApplication.
-
-        It lives inside a single main-thread job: MO2 calls onAboutToRun synchronously from
-        startApplication, and jobs run one at a time, so the flag cannot confuse our launch
-        with somebody else's.
-        """
-
-        def __init__(self, guard):
-            self.guard = guard
-
-        def __enter__(self):
-            self.previous = self.guard.launches.set_starting(True)
-            return self
-
-        def __exit__(self, *_exc):
-            self.guard.launches.set_starting(self.previous)
-            return False
-
+    @contextmanager
     def starting(self):
-        return BusyGuard.Starting(self)
+        """MO2 calls onAboutToRun synchronously inside the serialized Qt job."""
+        previous = self.launches.set_starting(True)
+        try:
+            yield
+        finally:
+            self.launches.set_starting(previous)
 
     # ================================================== the three sources
     def game_binary(self):

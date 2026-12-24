@@ -3,7 +3,7 @@
 import os
 import re
 
-from . import i18n, profileui
+from . import i18n, nativeui
 from .base import Domain, inside
 
 
@@ -20,9 +20,9 @@ def profile_name(value):
 class ProfileOps(Domain):
     def __init__(self, ctx, guard):
         super().__init__(ctx, guard)
-        self.rename_native = profileui.rename
-        self.clone_native = profileui.clone
-        self.select_native = profileui.select
+        self.rename_native = nativeui.rename
+        self.clone_native = nativeui.clone
+        self.select_native = nativeui.select
 
     def capabilities(self, q=None):
         return {'profileRename': 'nativeQt', 'profileClone': 'nativeQt',
