@@ -3,7 +3,8 @@
 ## Product state at relocation
 
 Source revision `84ce507b70ca0d35d552880da47472844a322a04` on develop, version 2.3.9 candidate.
-The [route refactor and point query](graph/bridge-contracts-20261216.md) retained 36 bindings and added a fresh POST /analyze/paths.
+The [route refactor and point query](graph/bridge-contracts-20261216.md) retained 36 bindings and added a read-only point query.
+See the [current HTTP API](../development/src/main/plugin_mo2aibridge/API.md).
 The [isolated MO2 audit](graph/product-evidence/bridge-live-1216.md) records dates, measurements and coverage limits.
 The [engineering guide](../development/docs/engineering.md) describes runtime boundaries and installation hazards.
 

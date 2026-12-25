@@ -64,21 +64,24 @@ r.note(T('live.busy'), T('live.busyValue', app=busy['app'], pids=busy['pids'],
                          game=busy['isGame']))
 
 r.head(T('live.readsMustWork'))
+plugins = []
 for route, key in (('/mods', 'count'), ('/plugins', 'count'), ('/profiles', 'current')):
     code, res = common.call('GET', route, timeout=60)
     r.case(T('live.readAnswersWhileBusy', route=route), code, 200)
     r.note(T('live.blank2'), '%s = %s' % (key, res.get(key)))
+    if route == '/plugins':
+        plugins = [row['plugin'] for row in res.get('plugins', [])]
 
 r.head(T('live.writesMustRefuse'))
-_, mods = common.call('GET', '/mods')
-_, pl = common.call('GET', '/plugins')
-some = mods['mods'][5]['mod']
+# Ensure that a failed read or a tiny profile cannot skip window cleanup.
+some = 'BridgeMissingBusyProbe'
+plugin = plugins[0] if plugins else 'BridgeMissingBusyProbe.esp'
 for route, body in (
         ('/refresh', {}),
         ('/install', {'archive': os.path.join(os.sep, 'no-such.7z'), 'name': 'BusyProbe'}),
         ('/toggle', {'mod': some, 'active': True}),
-        ('/plugins/state', {'set': {pl['plugins'][0]['plugin']: True}, 'apply': True}),
-        ('/plugins/order', {'order': [x['plugin'] for x in pl['plugins']], 'apply': True}),
+        ('/plugins/state', {'set': {plugin: True}, 'apply': True}),
+        ('/plugins/order', {'order': plugins or [plugin], 'apply': True}),
         ('/run', {'binary': APP}),
         ('/mods/priority', {'mod': some, 'priority': 5}),
         ('/mods/rename', {'mod': some, 'newName': some + ' X'}),
@@ -87,8 +90,8 @@ for route, body in (
     r.case(T('live.writeRefused', route=route), res.get('busy') is True and res.get('applied') is False, True)
 
 r.head(T('live.previewStaysAvailable'))
-_, res = common.call('POST', '/plugins/state', {'set': {pl['plugins'][0]['plugin']: True}})
-r.case(T('live.noApplyIsNotAChange'), res.get('busy'), None)
+code, res = common.call('POST', '/plugins/state', {'set': {plugin: True}})
+r.case(T('live.noApplyIsNotAChange'), (code, res.get('busy')), (200, None))
 
 r.head(T('live.closingViaBridge'))
 # The window is waited for rather than glanced at once: the process appears before its

@@ -26,10 +26,10 @@ everywhere else - including the translation checks and the winapi work that run 
 live manager. The import is deferred into the function, so the lower layers stay testable
 on their own.
 
-Documentation: README.md and README.ru.md next to this file.
+Installation and settings are in README.md and README.ru.md. API.md covers the HTTP interface.
 """
 
-__version__ = '2.4.0'
+__version__ = '2.5.0'
 
 # Capture the packaged identity at import, once for the lifetime of this loaded package.
 # Direct source installs have no generated build declaration.
@@ -45,6 +45,18 @@ except ModuleNotFoundError as exc:
 # it is plugin_mo2aibridge, so the module name is not repeated three times over - which is
 # why this is a literal here rather than something derived from the file location.
 PLUGIN_ID = 'mo2aibridge'
+
+
+AUTHOR = 'Vhodnoylogin'
+
+
+def version_info():
+    """VersionInfo out of __version__: the number is stated once, in __init__.py."""
+    import mobase
+    parts = [int(x) for x in __version__.split('.')[:3]]
+    while len(parts) < 3:
+        parts.append(0)
+    return mobase.VersionInfo(parts[0], parts[1], parts[2], 0)
 
 
 def createPlugins():

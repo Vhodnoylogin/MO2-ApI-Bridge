@@ -67,10 +67,16 @@ class HealthLoggingTests(unittest.TestCase):
             self.assertIsNone(self.svc.game_exe)
 
     def test_warm_degraded_ping_keeps_foreign_busy_record(self):
-        result = self.cold_timeout('skyrimvr.exe', {'not-running.exe': {'n': 1, 'mine': False}})
-        self.assertTrue(result['busyKnown'])
-        self.assertTrue(result['busy']['heldByUnknown'])
-        self.assertTrue(result['busy']['viaMO2'])
+        # A live SkyrimVR from a different test must not change this fixture.
+        for pids in ({}, {42: 'SkyrimVR.exe'}):
+            with self.subTest(pids=pids), patch.object(
+                    winapi, 'pids_by_exe', return_value=winapi.ProcessScan(pids, True)):
+                result = self.cold_timeout('skyrimvr.exe', {'not-running.exe': {'n': 1, 'mine': False}})
+                self.assertTrue(result['busyKnown'])
+                self.assertEqual(result['busy']['heldByUnknown'], not pids)
+                self.assertEqual(result['busy']['isGame'], bool(pids))
+                self.assertEqual(result['busy']['pids'], list(pids))
+                self.assertTrue(result['busy']['viaMO2'])
 
     def test_warm_ping_reports_incomplete_process_scan_with_healthy_main_thread(self):
         self.svc.game_exe = 'skyrimvr.exe'

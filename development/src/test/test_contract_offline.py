@@ -10,8 +10,7 @@ else's chat, when an undo will not assemble.
 MO2 is replaced here by fake_mo2 over a temporary folder of real files, so the suite runs in
 seconds and on any machine, and the routes that write to disk are checked by reading the files
 back: plugins.txt after /plugins/state, the mod folder after /install and /mods/remove, the CSV
-after /vfsexport. The expected keys are taken from the return statements in services.py and from
-the README sections "The bridge executes, the caller remembers" and "While the game is running".
+after /vfsexport. The expected keys follow the public contract in API.md.
 
 What is not really checked: /run and /window - the stand-in startApplication starts nothing, and
 the stand-in MO2 has no windows. Of those, only the refusals and the reply keys are checked.
@@ -42,22 +41,23 @@ services, i18n, winapi = pkg.services, pkg.i18n, pkg.winapi
 i18n.set_language('ru')
 r = common.Report(T('contract.title'))
 
-# The key to the irreversible operations - the one printed in the README, section "Irreversible
-# operations". A literal rather than a constant out of the package: the contract IS the
-# documented value.
+# Pin the literal from API.md independently of the implementation.
 KEY = {'iUnderstandTheRisk': 'yes-I-read-the-docs-and-accept-irreversible-changes'}
 FOREIGN_RUN = {'C:' + chr(92) + 'x' + chr(92) + 'foo.exe': {'n': 1, 'mine': False}}
 
-GET_ROUTES = ['/ping', '/api', '/mods', '/mod', '/analyze', '/profiles', '/plugins', '/vfs',
-              '/origins', '/resolve', '/dirs', '/procs', '/windows', '/windows/modals', '/updates',
-              '/session', '/operations', '/profiles/capabilities']
-POST_ROUTES = ['/refresh', '/install', '/install/preview', '/install/verify', '/toggle', '/plugins/state', '/plugins/order',
+GET_ROUTES = ['/fomod/options', '/runtime/dll', '/help', '/snapshot', '/dependencies',
+              '/diagnostics', '/overwrite', '/ping', '/api', '/mods', '/mod', '/mod/files', '/mod/conflicts',
+              '/analyze', '/profiles', '/profile', '/plugins', '/install/target', '/vfs',
+              '/origins', '/resolve', '/programs', '/procs', '/windows', '/windows/modals', '/updates',
+              '/session', '/events', '/operations', '/profiles/capabilities']
+POST_ROUTES = ['/programs/edit', '/mods/preview', '/run/preview', '/snapshot/diff', '/fomod/validate', '/fomod/plan', '/vfs/lookup', '/refresh',
+               '/install', '/install/preview', '/install/verify', '/toggle', '/plugins/state', '/plugins/order',
                '/vfsexport', '/vfs/verify', '/analyze/paths', '/run', '/window', '/mods/priority', '/mods/rename',
-               '/mods/remove', '/profiles/rename', '/profiles/clone', '/profiles/select', '/profiles/local']
-# Routes that must refuse while MO2 is busy (README, "While the game is running")
-MUTATING = ['/refresh', '/install', '/toggle', '/run', '/plugins/state', '/plugins/order',
+               '/mods/remove', '/profiles/rename', '/profiles/clone', '/profiles/select']
+# Requests that must refuse while MO2 is busy.
+MUTATING = ['/programs/edit', '/refresh', '/install', '/toggle', '/run', '/plugins/state', '/plugins/order',
             '/mods/priority', '/mods/rename', '/mods/remove', '/profiles/rename',
-            '/profiles/clone', '/profiles/select', '/profiles/local']
+            '/profiles/clone', '/profiles/select']
 
 # The key sets of the replies - from the return statements in services.py. Compared sorted.
 PING_KEYS = sorted(['busy', 'ok', 'profile', 'game', 'mo2Version', 'modsPath', 'overwrite',
@@ -98,7 +98,7 @@ def make():
     fixtures.append(fx)
     log = []
     svc = services.Services(fx.organizer, run_main=lambda f, timeout=None: f(),
-                            docs_path='README.md', note=log.append)
+                            docs_path='API.md', note=log.append)
     svc.modops.remove_native = fake_mo2.remove_via_model
     svc.modops.plugin_snapshot = lambda: fake_mo2.plugin_snapshot(svc)
     svc.game_exe = 'NoSuchProcess.exe'.lower()
@@ -319,7 +319,7 @@ res = get['/origins']({'path': ['meshes' + chr(92) + 'shared.nif']})
 r.case(T('contract.originsKeys'), has(res, ['origins', 'path']), ['origins', 'path'])
 r.case(T('contract.originsFirstWins'), res['origins'], ['Beta Mod', 'Alpha Mod'])
 r.case(T('contract.originsUnknownEmpty'), get['/origins']({'path': ['nope.esp']})['origins'], [])
-res = get['/dirs']({})
+res = get['/vfs']({'kind': 'dirs'})
 r.case(T('contract.dirsKeys'), has(res, ['dirs', 'path']), ['dirs', 'path'])
 r.case(T('contract.dirsRootSubfolders'), sorted(res['dirs']), ['meshes', 'scripts', 'textures'])
 res = get['/resolve']({'path': ['textures' + chr(92) + 'gamma.dds']})
@@ -514,186 +514,13 @@ r.case(T('contract.installArchiveMissing'),
 dummy = fx.path('downloads', 'Alpha Mod-101-1-0.7z')
 r.case(T('contract.installNeedsName'),
        is_clean_error(raised(post['/install'], {'archive': dummy}), 'err.needName'), True)
-r.case(T('contract.installBadMode'),
-       is_clean_error(raised(post['/install'], {'archive': dummy, 'name': 'X', 'mode': 'ovr'}),
-                      'err.badMode', mode='ovr'), True)
-r.case(T('contract.installTakenNoMode'),
-       is_clean_error(raised(post['/install'], {'archive': dummy, 'name': 'Alpha Mod'}),
-                      'err.modExists', mod='Alpha Mod'), True)
-r.case(T('contract.installRefusalCreatedNothing'), os.path.isdir(fx.mod_path('X')), False)
-
-r.head(T('contract.hInstallModes'))
-archive = fake_mo2.build_archive(fx.path('downloads', 'Zeta Mod-999-1-0.7z'))
-if archive is None:
-    r.note(T('contract.installSkipNo7z'), '7-Zip not found - installing from an archive is not checked')
-elif not shutil.which('7z'):
-    # The package looks for 7z.exe in its own way; PATH is the only place we answer for.
-    # It is added to this process's environment only, and nothing on disk is changed.
-    os.environ['PATH'] = os.path.dirname(fake_mo2.seven_zip()) + os.pathsep + \
-        os.environ.get('PATH', '')
-    r.note(T('contract.install7zOnPath'), os.path.dirname(fake_mo2.seven_zip()))
-if archive is not None:
-    # Unpacking goes through %TEMP%; for the length of the check it leads into the temporary
-    # setup, so as not to disturb somebody else's unpacking if a real bridge is working right now.
-    temp_was = os.environ.get('TEMP')
-    os.environ['TEMP'] = fx.path('temp')
-    os.makedirs(fx.path('temp'))
-    recycle_was = winapi.recycle
-    winapi.recycle = fake_recycle
-    res = None
-    try:
-        # Installing one variant - the way a FOMOD is installed once its options are taken apart.
-        # If the package did not find 7z.exe, that is a skip and not a failure: there was nothing
-        # to check with.
-        try:
-            res = post['/install']({'archive': archive, 'name': 'Zeta Mod',
-                                    'paths': ['00 Core']})
-        except RuntimeError as exc:
-            if str(exc) != i18n.t('err.no7z'):
-                raise
-            r.note(T('contract.installSkipNoTemp'), 'the package did not find 7z.exe - installing is not checked')
-            res = None
-    finally:
-        if res is None:
-            winapi.recycle = recycle_was
-            if temp_was is None:
-                os.environ.pop('TEMP', None)
-            else:
-                os.environ['TEMP'] = temp_was
-if archive is not None and res is not None:
-    try:
-        r.case(T('contract.installKeys'), has(res, INSTALL_KEYS), INSTALL_KEYS)
-        r.case(T('contract.installCreatedModeNew'), (res['created'], res['existed'], res['mode']),
-               (True, False, 'new'))
-        r.case(T('contract.installVariantCopied'), res['files'], 2)
-        r.case(T('contract.installNoFomodSeen'), res['fomodSkipped'], False)
-        r.case(T('contract.installArchiveName'), res['archive'], 'Zeta Mod-999-1-0.7z')
-        r.case(T('contract.installPathIsModFolder'), res['path'], fx.mod_path('Zeta Mod'))
-        r.case(T('contract.installUndoRemoves'), res['undo'],
-               {'route': '/mods/remove', 'body': {'mod': 'Zeta Mod'}})
-        r.case(T('contract.installFilesBeforeZero'), res['filesBefore'], 0)
-        # meta.ini is in added - createMod writes it before the copying, and "before" is empty
-        # for a new folder
-        r.case(T('contract.installAddedAtRootLower'), res['added'],
-               sorted(['zeta.esp', os.path.join('textures', 'zeta.dds'), 'meta.ini']))
-        r.case(T('contract.installAddedCount'), res['addedCount'], 3)
-        r.case(T('contract.installOverwrittenEmpty'), (res['overwritten'], res['overwrittenCount']), ([], 0))
-        r.case(T('contract.installNothingRecycled'), res['removedToRecycleBin'], 0)
-        r.case(T('contract.installDiskMatchesAdded'), sorted(fake_mo2.tree_files(fx.mod_path('Zeta Mod'))),
-               res['added'])
-        r.case(T('contract.installModVisibleAfterRefresh'),
-               'Zeta Mod' in [m['mod'] for m in get['/mods']({})['mods']], True)
-        r.case(T('contract.installModDisabledAfter'),
-               get['/mod']({'name': ['Zeta Mod']})['active'], False)
-
-        # The whole archive: the variant subfolders land as they are, fomod and the meta.ini at
-        # the root are skipped
-        res = post['/install']({'archive': archive, 'name': 'Zeta Whole', 'paths': ['']})
-        r.case(T('contract.installWholeFomodSkipped'), res['fomodSkipped'], True)
-        r.case(T('contract.installWholeFileCount'), res['files'], 3)
-        r.case(T('contract.installWholeSubfolders'), res['added'],
-               sorted([os.path.join('00 core', 'zeta.esp'),
-                       os.path.join('00 core', 'textures', 'zeta.dds'),
-                       os.path.join('10 extra', 'meshes', 'zeta.nif'), 'meta.ini']))
-        r.case(T('contract.installWholeNoFomodOnDisk'),
-               os.path.isdir(fx.path('mods', 'Zeta Whole', 'fomod')), False)
-        r.case(T('contract.installWholeMetaKept'),
-               'modid=0' in read_text(fx.path('mods', 'Zeta Whole', 'meta.ini')), True)
-
-        # merging: only 00 Core over Zeta Mod - two files overlaid
-        res = post['/install']({'archive': archive, 'name': 'Zeta Mod', 'paths': ['00 Core'],
-                                'mode': 'merge'})
-        r.case(T('contract.mergeSameKeys'), has(res, INSTALL_KEYS), INSTALL_KEYS)
-        r.case(T('contract.mergeExistedMode'), (res['created'], res['existed'], res['mode']),
-               (False, True, 'merge'))
-        # overwritten is counted as the intersection of "before" and "after", so it also holds
-        # what lay in the folder and was not overwritten (meta.ini). The contract here is that
-        # the files really overlaid are in the list, and that the counter equals its length.
-        r.case(T('contract.mergeOverwrittenListed'),
-               {'zeta.esp', os.path.join('textures', 'zeta.dds')} <= set(res['overwritten']),
-               True)
-        r.case(T('contract.mergeOverwrittenCount'), res['overwrittenCount'],
-               len(res['overwritten']))
-        r.case(T('contract.mergeNothingAdded'), (res['added'], res['addedCount']), ([], 0))
-        r.case(T('contract.mergeUndoNone'), res['undo'], None)
-        r.case(T('contract.mergeFileCountSame'), res['filesBefore'], res['filesAfter'])
-        r.case(T('contract.mergeFomodUntouched'), res['fomodSkipped'], False)
-        r.case(T('contract.mergeFilesInPlace'), sorted(fake_mo2.tree_files(fx.mod_path('Zeta Mod'))),
-               sorted(['meta.ini', 'zeta.esp', os.path.join('textures', 'zeta.dds')]))
-
-        # replace without the key: it carries the previous contents off to the Recycle Bin, that
-        # is, it loses somebody's work, and is therefore behind the irreversible lock alongside
-        # removal. Merging and an ordinary install need no key - they lose nothing.
-        res = post['/install']({'archive': archive, 'name': 'Zeta Mod', 'paths': ['10 Extra'],
-                                'mode': 'replace'})
-        r.case(T('contract.replaceNoKeyRefused'), (res['applied'], res['reason']),
-               (False, 'danger'))
-        r.case(T('contract.replaceNoKeyFilesKept'),
-               sorted(fake_mo2.tree_files(fx.mod_path('Zeta Mod'))),
-               sorted(['meta.ini', 'zeta.esp', os.path.join('textures', 'zeta.dds')]))
-
-        # replace: the previous contents to the Recycle Bin, meta.ini stays, another variant is laid down
-        res = post['/install'](dict(KEY, archive=archive, name='Zeta Mod',
-                                    paths=['10 Extra'], mode='replace'))
-        r.case(T('contract.replaceSameKeys'), has(res, INSTALL_KEYS), INSTALL_KEYS)
-        r.case(T('contract.replaceMode'), res['mode'], 'replace')
-        r.case(T('contract.replaceTwoRecycled'),
-               res['removedToRecycleBin'], 2)
-        r.case(T('contract.replaceDiskOnlyNewAndMeta'),
-               sorted(fake_mo2.tree_files(fx.mod_path('Zeta Mod'))),
-               sorted(['meta.ini', os.path.join('meshes', 'zeta.nif')]))
-        r.case(T('contract.replaceFileCounts'), (res['filesBefore'], res['filesAfter']),
-               (3, 2))
-        r.case(T('contract.replaceAddedNew'),
-               (res['added'], res['addedCount']), ([os.path.join('meshes', 'zeta.nif')], 1))
-        r.case(T('contract.replaceOverwrittenEmpty'), (res['overwritten'], res['overwrittenCount']),
-               ([], 0))
-        r.case(T('contract.replaceUndoNone'), res['undo'], None)
-        r.case(T('contract.replaceMetaSurvived'),
-               'modid=0' in read_text(fx.path('mods', 'Zeta Mod', 'meta.ini')), True)
-        r.case(T('contract.installTempCleaned'), os.listdir(fx.path('temp')), [])
-        r.case(T('contract.installNoPathInArchive'),
-               is_clean_error(raised(post['/install'], {'archive': archive, 'name': 'Zeta Mod',
-                                                        'paths': ['99 Nope'], 'mode': 'merge'}),
-                              'err.noPathInArchive', path='99 Nope'), True)
-        r.case(T('contract.installPathRefusalPlacedNothing'),
-               sorted(fake_mo2.tree_files(fx.mod_path('Zeta Mod'))),
-               sorted(['meta.ini', os.path.join('meshes', 'zeta.nif')]))
-        r.note(T('contract.installTempAfterRefusal'), os.listdir(fx.path('temp')))
-
-        # --- the mod name never leaves mods\ ----------------------------------------
-        # The name is substituted into a path, and on Windows os.path.join throws the first part
-        # away if the second is absolute: 'C:\\Users\\...' would point at somebody else's folder,
-        # and '..' at the level above, where the profiles, the downloads and overwrite live. With
-        # mode=replace that would mean somebody else's files in the Recycle Bin, so the name is
-        # checked before any work at all.
-        outside = fx.path('outside')
-        os.makedirs(outside, exist_ok=True)
-        io.open(os.path.join(outside, 'precious.txt'), 'w', encoding='utf-8').write('do not touch')
-        for bad in (outside, '..', os.path.join('..', 'profiles'), 'a/b', 'a' + os.sep + 'b',
-                    'C:', '.'):
-            r.case(T('contract.nameOutsideModsRejected', name=bad),
-                   is_clean_error(raised(post['/install'],
-                                         dict(KEY, archive=archive, name=bad,
-                                              mode='replace')), 'err.badName', name=bad),
-                   True)
-        r.case(T('contract.installOutsideFolderIntact'),
-               sorted(os.listdir(outside)), ['precious.txt'])
-    finally:
-        winapi.recycle = recycle_was
-        if temp_was is None:
-            os.environ.pop('TEMP', None)
-        else:
-            os.environ['TEMP'] = temp_was
-
-# ================================================================ the irreversible
 r.head(T('contract.hPriority'))
 res = post['/mods/priority']({'mod': 'Alpha Mod', 'priority': 2})
 r.case(T('contract.priorityNoKeyKeys'), has(res, ['applied', 'blocked', 'docs', 'from', 'mod', 'to', 'why']), ['applied', 'blocked', 'docs', 'from', 'mod', 'to', 'why'])
 r.case(T('contract.priorityNoKeyNotApplied'), res['applied'], False)
 r.case(T('contract.priorityBlockedNamesOp'), res['blocked'], i18n.t('op.priority'))
 r.case(T('contract.priorityWhyMentionsKey'), res['why'], i18n.t('danger.why', key='iUnderstandTheRisk'))
-r.case(T('contract.priorityDocsPath'), res['docs'], 'README.md')
+r.case(T('contract.priorityDocsPath'), res['docs'], 'API.md')
 r.case(T('contract.priorityFromToShown'), (res['from'], res['to']), (0, 2))
 r.case(T('contract.priorityUntouched'), get['/mod']({'name': ['Alpha Mod']})['priority'], 0)
 res = post['/mods/priority'](dict({'mod': 'Alpha Mod', 'priority': 2}, **KEY))
@@ -703,7 +530,7 @@ r.case(T('contract.priorityFromTo'), (res['from'], res['to']), (0, 2))
 r.case(T('contract.priorityOrderChanged'), [m['mod'] for m in get['/mods']({})['mods']][:3],
        ['Beta Mod', 'Gamma Mod', 'Alpha Mod'])
 r.case(T('contract.priorityReverseFromFrom'),
-       post['/mods/priority'](dict({'mod': 'Alpha Mod', 'priority': res['from']}, **KEY))['to'],
+       post['/mods/priority'](dict(res['undo']['body'], **KEY))['to'],
        0)
 r.case(T('contract.priorityNeedsMod'),
        is_clean_error(raised(post['/mods/priority'], {'priority': 1}), 'err.needMod'), True)
@@ -778,8 +605,7 @@ r.case(T('contract.removeCardTakenBefore'), (has(res['card'], REMOVAL_CARD_KEYS)
        (REMOVAL_CARD_KEYS, 4))
 r.case(T('contract.removeArchiveKept'), (res['archiveKept'], res['archiveRecycled']), (True, False))
 r.case(T('contract.removeUndoReinstall'), res['undo'],
-       {'route': '/install', 'body': {'archive': fx.path('downloads', 'Beta Mod-202-2-1.7z'),
-                                      'name': 'Beta Mod'}})
+       None)
 r.case(T('contract.removeFolderGone'), os.path.isdir(fx.mod_path('Beta Mod')), False)
 r.case(T('contract.removeArchiveInPlace'), os.path.isfile(fx.path('downloads', 'Beta Mod-202-2-1.7z')), True)
 r.case(T('contract.removeMo2Forgot'),
@@ -826,6 +652,7 @@ BODIES = {
     '/refresh': {},
     '/install': {'archive': fx.path('downloads', 'Alpha Mod-101-1-0.7z'), 'name': 'New'},
     '/toggle': {'mod': 'Alpha Mod', 'active': False},
+    '/programs/edit': {},
     '/run': {'binary': 'FakeTool'},
     '/plugins/state': {'set': {'Alpha.esp': False}, 'apply': True},
     '/plugins/order': {'order': ['Gamma.esl', 'Alpha.esp', 'Beta.esp'], 'apply': True},
@@ -835,14 +662,12 @@ BODIES = {
     '/profiles/rename': dict({'profile': 'Second', 'newName': 'Renamed'}, **KEY),
     '/profiles/clone': dict({'profile': 'Second', 'newName': 'Clone'}, **KEY),
     '/profiles/select': dict({'profile': 'Second'}, **KEY),
-    '/profiles/local': {'profile': 'Second', 'localSaves': False},
 }
 OPS = {'/refresh': 'op.refresh', '/install': 'op.install', '/toggle': 'op.toggle',
-       '/run': 'op.run', '/plugins/state': 'op.pluginState', '/plugins/order': 'op.pluginOrder',
+       '/programs/edit': 'op.programs', '/run': 'op.run', '/plugins/state': 'op.pluginState', '/plugins/order': 'op.pluginOrder',
        '/mods/priority': 'op.priority', '/mods/rename': 'op.rename',
        '/mods/remove': 'op.remove', '/profiles/rename': 'op.profileRename',
-       '/profiles/clone': 'op.profileClone', '/profiles/select': 'op.profileSelect',
-       '/profiles/local': 'op.profileLocalFlags'}
+       '/profiles/clone': 'op.profileClone', '/profiles/select': 'op.profileSelect'}
 r.case(T('contract.busyAllWritesListed'), sorted(set(MUTATING) - set(post)), [])
 why_expected = i18n.t('busy.whyUnknown', run=', '.join(sorted(FOREIGN_RUN)))
 for route in MUTATING:
@@ -929,7 +754,7 @@ r.case(T('contract.windowDeadHwnd'),
 # ================================================================ the texts of the errors
 r.head(T('contract.hI18nTexts'))
 for key in ('op.toggle', 'op.remove', 'busy.whyUnknown', 'danger.why', 'err.noSuchMod',
-            'err.orderIncomplete', 'err.modExists'):
+            'err.orderIncomplete', 'err.nativeNewOnly'):
     text = i18n.t(key, mod='m', run='r', key='k', missing=1, extra=2)
     r.case(T('contract.substituted', key=key), '%(' in text or 'multiple values' in text, False)
 r.case(T('contract.tAcceptsKeyKwarg'), i18n.t('danger.why', key='X').count('X') >= 1, True)
@@ -1023,7 +848,7 @@ r.case(T('contract.apiDelta404'), (by['Delta Mod']['verdict'], 'HTTP 404' in by[
 r.case(T('contract.apiModeChosenOnce'), svc.updater._mode, 'api')
 winapi.read_generic_credential = lambda target: None
 svc2 = services.Services(fx.organizer, run_main=lambda f, timeout=None: f(),
-                         docs_path='README.md')
+                         docs_path='API.md')
 svc2.game_exe = 'NoSuchProcess.exe'.lower()
 svc2._self_hwnd = 0
 svc2.cfg.values['updates']['delaySec'] = 0
@@ -1041,7 +866,7 @@ def sweep(http, names=('Alpha Mod', 'Beta Mod', 'Delta Mod'), key='fake-key'):
     """One sweep against a stand-in network reply. Returns (reply, how many times it asked)."""
     f = make()[0]
     s = services.Services(f.organizer, run_main=lambda fn, timeout=None: fn(),
-                          docs_path='README.md')
+                          docs_path='API.md')
     s.game_exe = 'NoSuchProcess.exe'.lower()
     s._self_hwnd = 0
     s.cfg.values['updates']['delaySec'] = 0
@@ -1109,7 +934,7 @@ r.case(T('contract.quotaKeyStaysUsable'), res['unchecked'], 2)
 r.head(T('contract.hDomain'))
 fx_d = make()[0]
 svc_d = services.Services(fx_d.organizer, run_main=lambda fn, timeout=None: fn(),
-                          docs_path='README.md')
+                          docs_path='API.md')
 # The override table is empty, but MO2 knows the section of its managed game.
 svc_d.cfg.values['nexusDomains'] = {}
 svc_d.cfg.values['nexusDomainDefault'] = ''
@@ -1123,7 +948,7 @@ r.case(T('contract.domainNoUrlWithoutDomain'), svc_d.updater.nexus_url('ForeignG
 # MO2 is silent and there is no override - an honest refusal, rather than a foreign section with
 # the same mod number.
 svc_e = services.Services(make()[0].organizer, run_main=lambda fn, timeout=None: fn(),
-                          docs_path='README.md')
+                          docs_path='API.md')
 svc_e.cfg.values['nexusDomains'] = {}
 svc_e.cfg.values['nexusDomainDefault'] = ''
 svc_e.o.managedGame().nexus_name = ''

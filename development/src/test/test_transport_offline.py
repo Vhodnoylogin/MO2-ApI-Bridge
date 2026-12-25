@@ -151,6 +151,9 @@ try:
 
     code, res = ask(port, '/badpost', TOKEN, body={})
     r.case(T('transport.postBadRequestToo'), (code, res.get('code')), (400, 'badRequest'))
+    for value in ([], 'not a request', True):
+        code, res = ask(port, '/do', TOKEN, body=value)
+        r.case(T('transport.postBadRequestToo'), (code, res.get('code')), (400, 'badRequest'))
 
     r.head(T('transport.noSuchRoute'))
     code, res = ask(port, '/no-such-route', TOKEN)

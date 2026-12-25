@@ -1,57 +1,10 @@
 # MO2 ApI Bridge
 
-## Changes in 2.4.0
+[Русский](README.ru.md) · [HTTP API reference](development/src/main/plugin_mo2aibridge/API.md) · [Testing](development/docs/testing/README.md)
 
-Version 2.4.0 adds `POST /analyze/paths` to inspect selected mod files, providers and conflict winners. Bridge checks the exact installed mod name and restores the selected profile if MO2 switches to a newly created clone.
+A Windows plugin that connects scripts and AI agents to Mod Organizer 2. Version 2.5.0 is in development on `develop`.
 
 MO2 ApI Bridge is **free and open source** under the [MIT License](LICENSE). You can use, modify and redistribute it, including in modlists. Keep the copyright and license notices with copies.
-
-Version 2.3.9 adds required-
-master checks and an optional deactivation cascade, preserves per-operation recovery
-files, and reports separate native and saved mod activation evidence. See the
-[runtime changelog](development/src/main/plugin_mo2aibridge/README.md) for the API details.
-
-Release 2.3.8 protects launch records during native startup and
-detects Bridge mutations during installation previews and verification. It also
-adds a loaded-package build fingerprint, validates plugin changes before saving
-them, and corrects VFS CSV, modal, launch, Nexus and HTTP edge cases.
-
-Version 2.3.7 adds operation draining/exclusion, failure-safe retries,
-update correlation/pacing, explicit reversal/snapshot evidence, selected game files
-under original `fomod/` sources and read-only installation preview/current verification.
-It also reads MO2 Qt modals, observes Skyrim process identity per launch, and
-verifies batches of VFS file winners and loose-file hashes. A launch without a
-usable MO2 process handle now returns an unconfirmed result. The Bridge logs
-at WARN and above. See the runtime README for the full changelog.
-
-A local HTTP API inside a running Mod Organizer 2, for scripts and AI agents.
-
-**Version 2.3.6** fixes archive listing/extraction edge cases and distinguishes
-historical installation receipts from current native metadata. Native installation
-now saves an explicitly incomplete metadata checkpoint before strict source-ID
-verification. Removal uses MO2's complete native model path, preserving unrelated
-choices and refusing pending edits or known modlist locks before deletion.
-
-The exact packaged runtime passed isolated MO2 2.5.2 checks with a synthetic ZIP
-and positive source IDs: selected installation, metadata/provenance persistence,
-native Installed accounting, removal with Uninstalled accounting, retries and
-readback after actual manager restarts. These checks did not launch a game.
-RAR4/RAR5 STORE fixtures were checked with real 7-Zip outside MO2; native RAR
-installation and compressed/solid RAR coverage are not established by those fixtures.
-
-[Русская версия](README.ru.md) · [API documentation](development/src/main/plugin_mo2aibridge/README.md)
-· [Checks](development/docs/testing/README.md)
-
-The opt-in native installation backend targets MO2 2.5.2. The caller chooses FOMOD
-options and verifies recursive requirements/runtime compatibility; the Bridge executes
-the explicit selection and verifies original-archive accounting. Independent mods and
-their dependencies remain separate installations. Generated outputs use separate mods.
-
-The architecture review separates pure archive/selection and provenance rules from
-MO2 orchestration, gives 7-Zip scratch resources one owner, and preserves profile
-bytes when changing plugin markers. Launch validation precedes process creation;
-update decisions are isolated by Nexus game and reuse each successful page within
-a sweep. No measured speedup is claimed.
 
 ## Source and release layout
 
@@ -80,7 +33,7 @@ junction to it at that installed path. Restart MO2 to load changed code.
 
 ## Build and verify
 
-From the repository root:
+Run these commands from the repository root.
 
 ```text
 python development/src/test/run.py --offline
@@ -90,7 +43,7 @@ python development/tools/pack.py
 The packer writes `target/release/mo2aibridge-<version>.zip`; an explicit output directory
 may be passed as its argument. The packer writes only the ZIP and replaces a
 previous ZIP after closing the new one. It includes runtime `.py` files, both user
-READMEs, `LICENSE` and translation JSON sections. Credentials, tokens, config,
+READMEs, the API reference, `LICENSE` and translation JSON sections. Credentials, tokens, config,
 logs, tests and bytecode must stay outside Git and the package.
 
 Offline checks never probe the owner's manager. Optional Qt tests require PyQt6. Run

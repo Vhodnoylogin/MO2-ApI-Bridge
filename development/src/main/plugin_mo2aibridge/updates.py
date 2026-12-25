@@ -15,6 +15,7 @@ The verdicts are the same words the build index uses: UPDATE-AVAILABLE, UP-TO-DA
 CANNOT-MATCH, REUPLOADED, DOWNLOADED-NOT-INSTALLED, NO-NEXUS-ID, ERROR.
 """
 
+from functools import cache
 import io
 import json
 import os
@@ -127,6 +128,10 @@ class Updates(Domain):
         self._net_fails = 0
 
     # ---- MO2's own Nexus bridge -------------------------------------------
+    def _require_open(self):
+        if self._closed.is_set():
+            raise SweepStop('upd.closed')
+
     def _ensure_bridge(self):
         """Create the Nexus bridge once and subscribe to its replies. Called FROM the main
         thread.
@@ -137,8 +142,7 @@ class Updates(Domain):
         _api_files.
         """
         with self._lock:
-            if self._closed.is_set():
-                raise SweepStop('upd.closed')
+            self._require_open()
             if self._bridge is not None:
                 return self._bridge
         bridge = self.o.createNexusBridge()
@@ -190,10 +194,7 @@ class Updates(Domain):
                 return
             self._closed.set()
             self._generation = uuid.uuid4().hex
-            for slot in self._pending.values():
-                slot['state'] = 'closed'
-                slot['event'].set()
-            self._pending.clear()
+            self._retire_pending_locked('closed')
             bridge, subscriptions = self._bridge, self._subscriptions
             self._bridge, self._subscriptions, self._api_key = None, [], None
         if bridge is not None:
@@ -208,8 +209,7 @@ class Updates(Domain):
         """Once per session: is MO2's bridge usable, or do we ask the API directly with
         MO2's key."""
         with self._lock:
-            if self._closed.is_set():
-                raise SweepStop('upd.closed')
+            self._require_open()
             if self._mode:
                 return self._mode
         try:
@@ -219,8 +219,7 @@ class Updates(Domain):
             self.note(i18n.t('log.nexusDirect', error=exc))
             mode = 'api'
         with self._lock:
-            if self._closed.is_set():
-                raise SweepStop('upd.closed')
+            self._require_open()
             # A missing-token callback may already have retired native correlation.
             if not self._mode:
                 self._mode = mode
@@ -234,15 +233,13 @@ class Updates(Domain):
         route and never writes it to the log.
         """
         with self._lock:
-            if self._closed.is_set():
-                raise SweepStop('upd.closed')
+            self._require_open()
             key = self._api_key
         if key is None:
             target = self.cfg.get('updates', {}).get('credentialTarget') or ''
             key = winapi.read_generic_credential(target) or ''
             with self._lock:
-                if self._closed.is_set():
-                    raise SweepStop('upd.closed')
+                self._require_open()
                 self._api_key = key
         return key
 
@@ -253,30 +250,17 @@ class Updates(Domain):
             return r.status, dict(r.headers), r.read().decode('utf-8', 'replace')
 
     def _absorb_quota(self, hdrs):
-        """Take the allowance headers off a reply - any reply, a failure included.
-
-        The parsing used to sit on the successful path only, so a 429 - the one reply that MUST
-        refresh the remaining count and carry Retry-After - never reached it at all.
-        """
+        """Include failure responses such as 429. Never replenish reserved quota."""
         low = {str(k).lower(): v for k, v in dict(hdrs or {}).items()}
         with self._lock:
             if self._closed.is_set():
                 return
-            for h in ('x-rl-daily-remaining', 'x-rl-hourly-remaining', 'x-rl-daily-limit'):
-                if h in low:
-                    value = low[h]
-                    if h == 'x-rl-daily-remaining':
-                        try:
-                            # Admission already reserved known quota. Out-of-order
-                            # replies cannot restore allowance spent by other callers.
-                            observed = int(value)
-                            self._quota_budget = (observed if self._quota_budget is None else
-                                                  min(observed, self._quota_budget))
-                        except (ValueError, TypeError):
-                            pass
-                    # Public quota fields preserve the observed response headers;
-                    # the reservation budget is separate process-local bookkeeping.
-                    self._quota[h[5:]] = value
+            for field in ('daily-remaining', 'hourly-remaining', 'daily-limit'):
+                header = 'x-rl-' + field
+                if header in low:
+                    self._quota[field] = low[header]
+            if 'x-rl-daily-remaining' in low:
+                self._quota_budget = self._remaining_quota()
             if 'retry-after' in low:
                 self._quota['retry-after'] = low['retry-after']
 
@@ -295,19 +279,13 @@ class Updates(Domain):
                 left <= int(self.cfg.get('updates', {}).get('quotaReserve') or 50))
 
     def quota_exhausted(self):
-        """Is there room left in the daily allowance, or must we stop here.
-
-        The key belongs not to the bridge but to MO2 itself: spend it and the person is left
-        without updates and without downloads in the manager, and will look for the cause
-        anywhere but in this plugin. So a small reserve is always left behind.
-        """
+        """Reserve enough of MO2's shared allowance for the user's own downloads."""
         with self._lock:
             return self._quota_low()
 
     def _try_admit_locked(self):
         """Commit dispatch now or return its delay; never wait or call transport here."""
-        if self._closed.is_set():
-            raise SweepStop('upd.closed')
+        self._require_open()
         if self._quota_low():
             raise SweepStop('upd.quotaLow', left=self._remaining_quota())
         now = self._clock()
@@ -349,8 +327,7 @@ class Updates(Domain):
         try:
             status, hdrs, body = self._http_get(url, headers, timeout)
         except urllib.error.HTTPError as e:
-            if self._closed.is_set():
-                raise SweepStop('upd.closed')
+            self._require_open()
             self._absorb_quota(getattr(e, 'headers', None))
             # A PAGE failing and the CHANNEL failing are different things, and they used to
             # be one. A bad key or a spent allowance applies not to one mod but to all of
@@ -366,8 +343,7 @@ class Updates(Domain):
             return None, 'HTTP %d %s' % (e.code, (e.reason or '')[:80])
         except Exception as exc:
             with self._lock:
-                if self._closed.is_set():
-                    raise SweepStop('upd.closed')
+                self._require_open()
                 self._net_fails += 1
                 fails = self._net_fails
             stop_at = int(upd.get('netFailsBeforeStop') or 5)
@@ -376,14 +352,29 @@ class Updates(Domain):
                                 error=str(exc)[:120])
             return None, str(exc)[:200]
         with self._lock:
-            if self._closed.is_set():
-                raise SweepStop('upd.closed')
+            self._require_open()
             self._net_fails = 0
         self._absorb_quota(hdrs)
         try:
             return _api_file_records(json.loads(body)), ''
         except (KeyError, TypeError, ValueError, RecursionError):
             return None, i18n.t('upd.badFileList')
+
+    def _finish_locked(self, token, state, **result):
+        slot = self._pending.pop(token)
+        slot.update(result, state=state)
+        slot['event'].set()
+
+    def _retire_pending_locked(self, state):
+        for token in tuple(self._pending):
+            self._finish_locked(token, state)
+
+    def _pending_locked(self, token):
+        slot = self._pending.get(token)
+        if slot is None or self._clock() < slot['deadline']:
+            return slot
+        self._finish_locked(token, 'timeout')
+        return None
 
     def _take(self, user_data, game=None, mod_id=None):
         page = self._page_key(game, mod_id) if mod_id is not None else None
@@ -397,53 +388,39 @@ class Updates(Domain):
                 # the uncorrelated files/error never satisfy any slot.
                 if page is not None and any(s['page'] == page for s in self._pending.values()):
                     self._mode = 'api'
-                    for slot in self._pending.values():
-                        slot['state'] = 'uncorrelated'
-                        slot['event'].set()
-                    self._pending.clear()
+                    self._retire_pending_locked('uncorrelated')
                 return None
             token = str(user_data)
             slot = self._pending.get(token)
-            if slot is not None:
-                if page is not None and slot['page'] != page:
-                    return None
-                if self._clock() >= slot['deadline']:
-                    self._pending.pop(token)
-                    slot['state'] = 'timeout'
-                    slot['event'].set()
-                    return None
-                # Keep the slot registered until publishing under the same lock.
-                # close() must also retire replies currently being converted.
-                return slot
-            return None
+            if slot is None or (page is not None and slot['page'] != page):
+                return None
+            return self._pending_locked(token)
 
-    def _complete(self, user_data, slot, **result):
-        with self._lock:
-            token = str(user_data)
-            if self._closed.is_set() or self._pending.get(token) is not slot:
-                return
-            self._pending.pop(token)
-            if self._clock() >= slot['deadline']:
-                slot['state'] = 'timeout'
-            else:
-                slot.update(result, state='done')
-            slot['event'].set()
-
-    def _on_files(self, game, mod_id, user_data, files):
+    def _complete(self, game, mod_id, user_data, *, files=None, error=None):
         slot = self._take(user_data, game, mod_id)
         if slot is None:
             return
-        self._complete(user_data, slot, files=[_file_record(f) for f in (files or [])])
+        # Conversion can re-enter Qt. Keep it outside the lock, then verify the slot again.
+        result = dict(error=error) if error else dict(files=[_file_record(f) for f in (files or [])])
+        token = str(user_data)
+        with self._lock:
+            if not self._closed.is_set() and self._pending_locked(token) is slot:
+                self._finish_locked(token, 'done', **result)
+
+    def _on_files(self, game, mod_id, user_data, files):
+        self._complete(game, mod_id, user_data, files=files)
 
     def _on_failed(self, game, mod_id, *rest):
         # Signatures differ between MO2 builds: (game, modId, fileId, userData, error) or
         # (game, modId, userData, error). The error message is always last.
         error = str(rest[-1]) if rest else ''
         user_data = rest[-2] if len(rest) >= 2 else None
-        slot = self._take(user_data, game, mod_id)
-        if slot is None:
-            return
-        self._complete(user_data, slot, error=error or 'request failed')
+        self._complete(game, mod_id, user_data, error=error or 'request failed')
+
+    def _direct_files(self, game, mod_id, timeout):
+        result = self._api_files(game, mod_id, timeout)
+        self._require_open()
+        return result
 
     def _fetch(self, game, mod_id, timeout):
         """The page's file list, or an error.
@@ -456,8 +433,7 @@ class Updates(Domain):
             return None, i18n.t('upd.noDomain', game=game or '?')
         self._choose_mode(timeout)
         with self._lock:
-            if self._closed.is_set():
-                raise SweepStop('upd.closed')
+            self._require_open()
             if self._mode == 'api':
                 slot = None
             else:
@@ -469,20 +445,12 @@ class Updates(Domain):
                 token = 'upd%s-%d' % (self._generation, self._seq)
                 self._pending[token] = slot
         if slot is None:
-            result = self._api_files(game, mod_id, timeout)
-            if self._closed.is_set():
-                raise SweepStop('upd.closed')
-            return result
+            return self._direct_files(game, mod_id, timeout)
 
         def request():
             bridge = self._ensure_bridge()
             with self._lock:
-                if self._closed.is_set() or self._pending.get(token) is not slot:
-                    return
-                if self._clock() >= slot['deadline']:
-                    self._pending.pop(token)
-                    slot['state'] = 'timeout'
-                    slot['event'].set()
+                if self._closed.is_set() or self._pending_locked(token) is not slot:
                     return
                 # Qt may have stalled after the worker queued this job. Commit
                 # timing/quota only here, immediately before actual native dispatch.
@@ -505,31 +473,21 @@ class Updates(Domain):
                 # A deferred Qt job returns immediately. Only its HTTP worker
                 # waits, then requeues the same token under the same deadline.
                 self._wait(min(wait_for or 0, max(0.0, slot['deadline'] - self._clock())))
-        except SweepStop:
-            with self._lock:
-                self._pending.pop(token, None)
-                slot['state'] = 'closed' if self._closed.is_set() else 'failed'
-                slot['event'].set()
-            raise
         except Exception as exc:
             with self._lock:
                 if slot['state'] == 'pending':
-                    self._pending.pop(token, None)
-                    slot.update(state='failed', error=str(exc))
-                    slot['event'].set()
+                    self._finish_locked(token, 'failed', error=str(exc))
+            if isinstance(exc, SweepStop):
+                raise
         slot['event'].wait(max(0.0, slot['deadline'] - self._clock()))
         with self._lock:
             if slot['state'] == 'pending':
-                self._pending.pop(token, None)
-                slot['state'] = 'timeout'
+                self._finish_locked(token, 'timeout')
             state = slot['state']
         if self._closed.is_set() or state == 'closed':
             raise SweepStop('upd.closed')
         if state == 'uncorrelated':
-            result = self._api_files(game, mod_id, timeout)
-            if self._closed.is_set():
-                raise SweepStop('upd.closed')
-            return result
+            return self._direct_files(game, mod_id, timeout)
         if state == 'timeout':
             return None, i18n.t('upd.timeout', sec=timeout)
         return slot['files'], slot['error']
@@ -580,39 +538,44 @@ class Updates(Domain):
     def _targets(self, names, want_all, offset, limit):
         """The mod cards to check. Called ON the main thread."""
         ml = self.o.modList()
-        everyone = list(ml.allModsByProfilePriority())
         managed_game = safe(lambda: self.o.managedGame().gameShortName(), '') or ''
-        # Page -> the archives ALL of its mods were built from: the "downloaded but not
-        # installed" decision is made per page rather than per mod, so the page neighbours are
-        # needed even when a single mod was asked about.
-        pages = {}
-        for n in everyone:
-            m = ml.getMod(n)
-            nid = int(safe(m.nexusId, 0) or 0) if m is not None else 0
-            arc = (safe(m.installationFile, '') or '') if m is not None else ''
-            if nid and arc:
-                game = safe(m.gameName, '') or managed_game
-                pages.setdefault(self._page_key(game, nid), []).append(arc)
-        if want_all:
-            names = everyone
-        out, total = [], 0
-        for n in names:
+        # Page neighbours matter even for a single requested mod. Keep the native
+        # read to one pass and retain only requested cards, in caller order.
+        everyone = dict.fromkeys(ml.allModsByProfilePriority(), True)
+        requested = set() if want_all else set(names)
+        for name in requested:
+            everyone.setdefault(name, False)  # A case alias may resolve, but is no extra page neighbour.
+        pages, rows, total = {}, {}, 0
+        for n, listed in everyone.items():
             m = ml.getMod(n)
             if m is None:
-                out.append({'mod': n, 'missing': True})
+                if want_all or n in requested:
+                    rows[n] = {'mod': n, 'missing': True}
                 continue
-            if want_all and safe(m.isSeparator, False):
+            # Real MO2 also returns -1 for local mods. Keep the native value
+            # in the row, but never use it as a Nexus page or contact Nexus.
+            nid = safe(lambda: _api_integer(m.nexusId()), 0)
+            arc = safe(m.installationFile, '') or ''
+            game = (safe(m.gameName, '') or managed_game) if nid > 0 and arc else None
+            if game is not None and listed:
+                pages.setdefault(self._page_key(game, nid), []).append(arc)
+            if want_all:
+                if safe(m.isSeparator, False):
+                    continue
+                total += 1
+                if total <= offset or len(rows) >= limit:
+                    continue
+            elif n not in requested:
                 continue
-            total += 1
-            if want_all and (total <= offset or len(out) >= limit):
-                continue
-            out.append({'mod': n,
-                        'nexusId': int(safe(m.nexusId, 0) or 0),
-                        'game': safe(m.gameName, '') or managed_game,
-                        'installationFile': safe(m.installationFile, '') or '',
-                        'version': safe(lambda: m.version().displayString(), ''),
-                        'mo2NewestVersion': safe(lambda: m.newestVersion().displayString(), ''),
-                        'ignoredVersion': safe(lambda: m.ignoredVersion().displayString(), '')})
+            rows[n] = {'mod': n, 'nexusId': nid,
+                       'game': game if game is not None else safe(m.gameName, '') or managed_game,
+                       'installationFile': arc,
+                       'version': safe(lambda: m.version().displayString(), ''),
+                       'mo2NewestVersion': safe(lambda: m.newestVersion().displayString(), ''),
+                       'ignoredVersion': safe(lambda: m.ignoredVersion().displayString(), '')}
+        out = list(rows.values()) if want_all else [rows[n] for n in names]
+        if not want_all:
+            total = sum('missing' not in row for row in out)
         return out, total, pages
 
     # ---- the route ---------------------------------------------------------
@@ -635,28 +598,24 @@ class Updates(Domain):
 
         targets, total, pages = self.run_main(
             lambda: self._targets(names, want_all, offset, limit))
-        got_all, dl_root = self._downloads_meta()
+        got_all, dl_root = (self._downloads_meta() if any(t.get('nexusId', 0) > 0 for t in targets)
+                            else ({}, ''))
         rows, stopped = [], ''
         file_cache = {}
+        # One disk observation per archive for this sweep, even across page neighbours.
+        installed_time = cache(self._installed_time)
         for t in targets:
-            # The daily-allowance reserve is checked BEFORE the request, not after: the key
-            # here is shared with MO2 itself, and eating it down to zero leaves the person
-            # without updates and without downloads in the manager.
             if self.quota_exhausted():
                 with self._lock:
                     left = self._remaining_quota()
                 stopped = i18n.t('upd.quotaLow', left=left)
                 break
             try:
-                rows.append(self._check_one(t, got_all, dl_root, timeout, pages, file_cache))
+                rows.append(self._check_one(t, got_all, dl_root, timeout, pages, file_cache, installed_time))
             except SweepStop as exc:
                 stopped = str(exc)
-                # The mod the sweep stumbled on still goes into the answer. Otherwise the
-                # answer does not show where it stopped, and for a single-mod request nothing
-                # would be left at all - only a general reason tied to no mod.
-                row = dict(t)
-                row.update(checked=False, verdict='ERROR', why=stopped, error=stopped)
-                rows.append(row)
+                # Retain the failing target even if it was the only one requested.
+                rows.append(dict(t, checked=False, verdict='ERROR', why=stopped, error=stopped))
                 self.note(i18n.t('log.sweepStopped', why=stopped))
                 break
         with self._lock:
@@ -675,42 +634,40 @@ class Updates(Domain):
                        more=offset + len(rows) < total)
         return res
 
-    def _check_one(self, t, got_all, dl_root, timeout, pages=None, file_cache=None):
-        row = dict(t)
-        row['checked'] = False
+    def _check_one(self, t, got_all, dl_root, timeout, pages=None, file_cache=None, installed_time=None):
+        installed_time = installed_time or self._installed_time
         if t.get('missing'):
-            row.update(verdict='ERROR', why=i18n.t('err.noSuchMod', mod=t['mod']))
-            return row
-        if not t['nexusId']:
-            row.update(verdict='NO-NEXUS-ID', why=i18n.t('upd.noNexusId'))
-            return row
+            return dict(t, checked=False, verdict='ERROR', why=i18n.t('err.noSuchMod', mod=t['mod']))
+        if t['nexusId'] <= 0:
+            return dict(t, checked=False, verdict='NO-NEXUS-ID', why=i18n.t('upd.noNexusId'))
+        if file_cache is None:
+            file_cache = {}
         page = self._page_key(t['game'], t['nexusId'])
-        if file_cache is not None and page in file_cache:
+        if page in file_cache:
             files, error = file_cache[page], ''
         else:
             files, error = self._fetch(t['game'], t['nexusId'], timeout)
-            if files is not None and file_cache is not None:
+            if files is not None:
                 file_cache[page] = files
         if files is None:
-            row.update(verdict='ERROR', why=i18n.t('upd.failed', error=error), error=error)
-            return row
+            return dict(t, checked=False, verdict='ERROR', why=i18n.t('upd.failed', error=error), error=error)
         # Keep accepting the older unscoped snapshots supplied to this helper;
         # route snapshots above always use the qualified page identity.
         got = got_all.get(page, got_all.get(t['nexusId'], {}))
         got_names = set(got.values())
-        inst_time = self._installed_time(t['installationFile'], dl_root)
+        inst_time = installed_time(t['installationFile'], dl_root)
         inst_id = next((fid for fid, arc in got.items() if arc == t['installationFile']), 0)
         # The install moment is taken per page: the latest among the archives all of its mods
         # were built from. A patch built from an old archive does not mean the page's newest
         # file is not installed - it stands as a neighbouring mod.
         mates = list((pages or {}).get(page, (pages or {}).get(t['nexusId'], []))) + [t['installationFile']]
-        page_time = max([self._installed_time(a, dl_root) or 0 for a in mates] or [0]) or None
+        page_time = max([installed_time(a, dl_root) or 0 for a in mates] or [0]) or None
         disk_time = max([page_time or 0] +
-                        [self._installed_time(a, dl_root) or 0 for a in got_names]) or None
+                        [installed_time(a, dl_root) or 0 for a in got_names]) or None
         d = decide(files, set(got), got_names, page_time,
                    limit=int(self.cfg.get('updates', {}).get('newerLimit') or 3),
                    disk_time=disk_time)
-        row.update(checked=True, verdict=d['verdict'],
+        return dict(t, checked=True, verdict=d['verdict'],
                    why=i18n.t(d['why'], **d['whyArgs']),
                    installed={'file': t['installationFile'], 'fileId': inst_id,
                               'time': inst_time, 'date': stamp(inst_time),
@@ -718,7 +675,6 @@ class Updates(Domain):
                    downloaded=sorted(got.values()),
                    newest=d['newest'], items=d['items'], extra=d['extra'],
                    files=len(files))
-        return row
 
 
 # ================================================================ mobase plumbing
@@ -746,15 +702,8 @@ def _connect(bridge, name, callback, subscriptions=None):
 
 def _secs(value):
     """A QDateTime, a number or a string -> seconds since the epoch, or 0."""
-    if value is None:
-        return 0
-    f = getattr(value, 'toSecsSinceEpoch', None)
-    if callable(f):
-        return int(safe(f, 0) or 0)
-    try:
-        return int(value)
-    except Exception:
-        return 0
+    convert = getattr(value, 'toSecsSinceEpoch', None)
+    return int(safe(convert, 0) or 0) if callable(convert) else safe(lambda: int(value), 0)
 
 
 def _text(value):
@@ -767,11 +716,7 @@ def _text(value):
 def _file_record(f):
     """A flat file record out of ModRepositoryFileInfo: only what the decision needs."""
     g = lambda attr, default=None: safe(lambda: getattr(f, attr), default)
-    cat = g('fileCategory', 0)
-    try:
-        cat = int(cat)
-    except Exception:
-        cat = 0
+    cat = safe(lambda: int(g('fileCategory')), 0)
     return {'name': _text(g('name', '')) or '',
             'fileName': _text(g('fileName', '')) or '',
             'fileId': int(g('fileID', 0) or 0),

@@ -10,42 +10,20 @@ import hashlib
 import json
 import ntpath
 import os
+from functools import partialmethod
 
 import mobase
 
 from . import nativeinstall
-from .archives import file_sha256, tree_files
-from .base import Domain, inside
+from .archives import file_sha256, in_downloads, tree_files
+from .base import Domain, folder_name, parameters, inside, path_key as _canonical, setting_bool
+from .provenance import native_id
 from .reading import installed_file_metadata
 
 
 class _Refusal(Exception):
     def __init__(self, reason, check='context', state='unavailable'):
         self.reason, self.check, self.state = reason, check, state
-
-
-def _canonical(path):
-    return os.path.normcase(os.path.realpath(path))
-
-
-def _positive(value):
-    if isinstance(value, bool) or not isinstance(value, (int, str)):
-        return None
-    try:
-        value = int(value)
-        return value if value > 0 else None
-    except ValueError:
-        return None
-
-
-def _boolean(value):
-    if isinstance(value, bool):
-        return value
-    if type(value) is int and value in (0, 1):
-        return bool(value)
-    if isinstance(value, str) and value.lower() in ('true', 'false', '1', '0'):
-        return value.lower() in ('true', '1')
-    return None
 
 
 class InstallAudit(Domain):
@@ -114,13 +92,24 @@ class InstallAudit(Domain):
         result['phase'] = 'native-preflight'
         return values
 
+    def target(self, q):
+        body = parameters(q)
+        name = folder_name(body.get('name'))
+        result = dict(mod=name, phase='native-preflight', checks=[])
+        try:
+            self._preflight(body, None, name, result, existing=False)
+            return dict(result, ready=True, accepted=True, phase='complete')
+        except Exception as exc:
+            return self._refused(result, exc)
+
     def _preflight(self, body, arc, name, result, *, existing):
         before = self.run_main(lambda: self._boundary(body, name, readiness=not existing))
         result['path'] = before['target']
         result['snapshot'] = self.reader.snapshot_evidence({'before': before['identity'], 'after': None})
-        if _canonical(os.path.dirname(arc)) != _canonical(before['downloads']):
-            raise _Refusal('archive-outside-downloads', 'archive-location', 'mismatch')
-        self._check(result, 'archive-location', 'verified')
+        if arc is not None:
+            if not in_downloads(arc, before['downloads']):
+                raise _Refusal('archive-outside-downloads', 'archive-location', 'mismatch')
+            self._check(result, 'archive-location', 'verified')
         if existing:
             if not before['targetExists'] or not os.path.isdir(before['target']):
                 raise _Refusal('target-unavailable', 'target')
@@ -190,41 +179,47 @@ class InstallAudit(Domain):
         self._check(result, name, state, reason)
         return result
 
-    def preview(self, body):
-        result = self._result('preview')
+    def _audit(self, body, *, existing):
+        result = self._result('verify' if existing else 'preview')
+        if existing:
+            result['scope'] = 'current-archive-selection-payload-native-accounting'
         try:
             arc, name, files, selection, expected = self._inputs(body, result)
-            before = self._preflight(body, arc, name, result, existing=False)
-            self._evidence(arc, files, selection, expected, result)
-            ready = self._finish(body, arc, expected, name, before, result)
-            result.update(accepted=True, ready=ready, phase='complete')
+            if existing:
+                self._reference(body, result)
+            before = self._preflight(body, arc, name, result, existing=existing)
+            evidence = self._evidence(arc, files, selection, expected, result)
+            if existing:
+                self._payload(before['target'], evidence['files'], result)
+                self._accounting(arc, before['target'], before['identity'], result)
+            result['verified' if existing else 'ready'] = self._finish(body, arc, expected, name, before, result)
+            result.update(accepted=True, phase='complete')
             return result
         except Exception as exc:
             return self._refused(result, exc)
 
+    preview = partialmethod(_audit, existing=False)
+    verify = partialmethod(_audit, existing=True)
+
     def _payload(self, target, manifest, result):
         result['phase'] = 'payload'
-        wanted = {row['destination'].replace('/', os.sep).lower() for row in manifest}
-        actual = tree_files(target) - {'meta.ini'}
-        missing, extra = sorted(wanted - actual), sorted(actual - wanted)
-        self._check(result, 'payload-inventory', 'mismatch' if missing or extra else 'verified',
-                    'payload-inventory' if missing or extra else None,
-                    expectedFiles=len(wanted), observedFiles=len(actual),
-                    missingCount=len(missing), extraCount=len(extra),
-                    missing=missing[:max(0, self.limit())], extra=extra[:max(0, self.limit())])
-        if missing or extra:
+        actual, delta = self.installer.payload_inventory(target, manifest, self.limit())
+        mismatch = delta['missingCount'] or delta['extraCount']
+        self._check(result, 'payload-inventory', 'mismatch' if mismatch else 'verified',
+                    'payload-inventory' if mismatch else None,
+                    expectedFiles=delta.pop('expectedCount'), observedFiles=delta.pop('observedCount'),
+                    **delta)
+        if mismatch:
             self._check(result, 'payload-hashes', 'not-run', 'inventory-mismatch')
             return
-        mismatches = []
-        for row in manifest:
-            path = os.path.join(target, *row['destination'].split('/'))
-            if (not inside(target, path) or not os.path.isfile(path)
-                    or os.path.getsize(path) != row['bytes'] or file_sha256(path) != row['sha256']):
-                mismatches.append(row['destination'])
-        self._check(result, 'payload-hashes', 'mismatch' if mismatches else 'verified',
-                    'payload-hash' if mismatches else None,
-                    files=len(manifest), mismatchCount=len(mismatches),
-                    mismatches=mismatches[:max(0, self.limit())])
+        mismatches, count, limit = [], 0, max(0, self.limit())
+        for dest in self.installer.payload_mismatches(target, manifest):
+            count += 1
+            if count <= limit:
+                mismatches.append(dest)
+        self._check(result, 'payload-hashes', 'mismatch' if count else 'verified',
+                    'payload-hash' if count else None,
+                    files=len(manifest), mismatchCount=count, mismatches=mismatches)
         # Detect inventories changing while hashes were being read.
         stable = tree_files(target) - {'meta.ini'} == actual
         self._check(result, 'payload-inventory-after', 'verified' if stable else 'mismatch',
@@ -240,7 +235,7 @@ class InstallAudit(Domain):
         download.setFallbacksEnabled(False)
         if download.status() != QSettings.Status.NoError:
             raise _Refusal('download-metadata-unreadable', 'source-identity')
-        mod_id, file_id = (_positive(download.value(key)) for key in ('modID', 'fileID'))
+        mod_id, file_id = (native_id(download.value(key)) for key in ('modID', 'fileID'))
         valid_ids = mod_id is not None and file_id is not None
         self._check(result, 'source-identity', 'verified' if valid_ids else 'unavailable',
                     None if valid_ids else 'source-identity-missing-or-invalid',
@@ -249,7 +244,7 @@ class InstallAudit(Domain):
         same_archive = ntpath.basename(native.get('installationFile') or '').casefold() == ntpath.basename(arc).casefold()
         self._check(result, 'archive-association', 'verified' if same_archive else 'mismatch',
                     None if same_archive else 'archive-association-mismatch')
-        same_mod = valid_ids and _positive(native.get('nexusId')) == mod_id
+        same_mod = valid_ids and native_id(native.get('nexusId')) == mod_id
         self._check(result, 'native-mod-id', 'verified' if same_mod else 'mismatch',
                     None if same_mod else 'native-mod-id-mismatch')
         for field, key in (('gameName', 'gameName'), ('version', 'version')):
@@ -263,7 +258,7 @@ class InstallAudit(Domain):
             self._check(result, 'native-' + field, 'verified' if matches else 'mismatch',
                         None if matches else 'source-value-mismatch')
         rows, error = installed_file_metadata(target, self.limit())
-        pairs = None if rows is None else [(_positive(row.get('modId')), _positive(row.get('fileId')))
+        pairs = None if rows is None else [(native_id(row.get('modId')), native_id(row.get('fileId')))
                                           for row in rows]
         exact_ids = (valid_ids and pairs is not None and
                      all(mod is not None and file is not None for mod, file in pairs) and
@@ -272,8 +267,8 @@ class InstallAudit(Domain):
                     'verified' if exact_ids else 'mismatch',
                     None if exact_ids else error or 'installed-file-identity',
                     observedPairs=pairs)
-        installed = _boolean(download.value('installed'))
-        uninstalled = _boolean(download.value('uninstalled', False))
+        installed = setting_bool(download.value('installed'))
+        uninstalled = setting_bool(download.value('uninstalled', False))
         accounted = installed is True and uninstalled is False
         self._check(result, 'download-sidecar', 'verified' if accounted else 'mismatch',
                     None if accounted else 'download-accounting',
@@ -299,12 +294,10 @@ class InstallAudit(Domain):
         link = {'id': identifier, 'referenceAvailable': False,
                 'requestBinding': 'not-verified', 'suppliedRequestBoundToOriginal': False}
         result['originalOperation'] = link
-        prior = self.ctx.retired.status(identifier)
-        if prior is None:
-            try:
-                prior = self.ctx.operations.status(identifier)
-            except ValueError:
-                return
+        try:
+            prior = self.ctx.operation(identifier)
+        except ValueError:
+            return
         if prior.get('route') != '/install':
             link['reason'] = 'original-route-mismatch'
             return
@@ -316,19 +309,3 @@ class InstallAudit(Domain):
                 if type(original.get(key)) is bool:
                     outcome[key] = original[key]
         link.update(referenceAvailable=True, outcome=outcome)
-
-    def verify(self, body):
-        result = self._result('verify')
-        result['scope'] = 'current-archive-selection-payload-native-accounting'
-        try:
-            arc, name, files, selection, expected = self._inputs(body, result)
-            self._reference(body, result)
-            before = self._preflight(body, arc, name, result, existing=True)
-            evidence = self._evidence(arc, files, selection, expected, result)
-            self._payload(before['target'], evidence['files'], result)
-            self._accounting(arc, before['target'], before['identity'], result)
-            verified = self._finish(body, arc, expected, name, before, result)
-            result.update(accepted=True, verified=verified, phase='complete')
-            return result
-        except Exception as exc:
-            return self._refused(result, exc)

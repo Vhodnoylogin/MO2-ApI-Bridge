@@ -79,7 +79,7 @@ for code in sorted(common.import_package().i18n.languages()):
     r.case(T('sources.languageInArchive', code=code),
            any(x.startswith(os.path.join('locale', code)) for x in taken), True)
 r.case(T('sources.codeShips'), '__init__.py' in taken, True)
-r.case(T('sources.docsShip'), [x for x in ('README.md', 'README.ru.md', 'LICENSE')
+r.case(T('sources.docsShip'), [x for x in ('API.md', 'README.md', 'README.ru.md', 'LICENSE')
                                 if x not in taken], [])
 r.case(T('sources.localOnlyStays'),
        [x for x in taken if 'token' in x or x.endswith('.log') or 'config.json' in x], [])

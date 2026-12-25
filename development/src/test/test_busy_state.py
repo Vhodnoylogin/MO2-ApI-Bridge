@@ -207,6 +207,20 @@ class BusyState(unittest.TestCase):
         kernel.Process32NextW.assert_not_called()
         self.assertEqual(kernel.CloseHandle.call_count, 2)
 
+    @unittest.skipUnless(os.name == 'nt', 'requires Windows process snapshot types')
+    def test_process_consumers_keep_distinct_names_and_close_each_snapshot(self):
+        kernel = Mock()
+        kernel.CreateToolhelp32Snapshot.return_value = 123
+        self.configure_snapshot(kernel, 'Tool.EXE', next_error=18)
+        with patch.object(busy.winapi, 'kernel32', kernel):
+            self.assertEqual(busy.winapi._process_rows(), {42: (0, 'tool.exe')})
+            found, complete = busy.winapi.pids_by_exe({'tool.exe'})
+            self.assertEqual(found, {42: 'Tool.EXE'})
+            self.assertTrue(complete)
+            with self.assertRaises(ValueError):
+                busy.winapi._scan_processes(Mock(side_effect=ValueError))
+        self.assertEqual(kernel.CloseHandle.call_count, 3)
+
     @staticmethod
     def configure_snapshot(kernel, name, next_error):
         def first(_handle, entry):

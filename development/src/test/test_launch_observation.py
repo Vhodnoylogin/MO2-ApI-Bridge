@@ -79,11 +79,15 @@ class LaunchObservationTests(unittest.TestCase):
             self.assertEqual(winapi.open_process_descendants(parents, {'skyrimse.exe'}), [])
             close.assert_called_once_with(202)
 
-    def test_missing_owned_handle_has_no_fabricated_identity_or_exit(self):
+    def test_missing_identity_has_no_fabricated_identity_or_game_exit(self):
         self.fixture.organizer.start_result = 704
-        with patch.object(winapi, 'duplicate_process_handle', return_value=None), \
-                patch.object(winapi, 'process_id', return_value=182), \
-                patch.object(winapi, 'process_identity') as identify, \
+        closer = patch.object(winapi, 'close_process_handle')
+        closer.start()
+        self.addCleanup(closer.stop)
+        self.addCleanup(self.svc.launcher.close)
+        with patch.object(winapi, 'process_id', return_value=182), \
+                patch.object(winapi, 'process_running', return_value=None), \
+                patch.object(winapi, 'process_identity', return_value=None) as identify, \
                 patch.object(winapi, 'open_process_descendants') as descend:
             _, launch_result = self.invoke()
             record = self.svc.operation_status({'id': launch_result['operationRecordId']})['launch']
@@ -95,12 +99,80 @@ class LaunchObservationTests(unittest.TestCase):
             self.assertIsNone(record['gameAlive'])
             self.assertIsNone(record['gameExit'])
             self.assertEqual(record['gameExitStatus'], 'unknown')
-            identify.assert_not_called()
+            identify.assert_called_once_with(704)
             descend.assert_not_called()
+
+    def test_confirmed_wait_allows_one_qt_sample_but_keeps_the_write_lease(self):
+        ctx = self.svc.ctx
+        lease = ctx.mutations.acquire('run', ctx.boot_id)
+        try:
+            with self.assertRaisesRegex(ValueError, 'mutation active'):
+                self.svc.plugins({})
+        finally:
+            lease.release()
+
+        def waiting(handle, timeout):
+            self.assertEqual(handle, 704)
+            self.assertEqual(ctx.mutations.snapshot()['op'], 'run')
+            self.assertTrue(ctx.mutations.observation()['active'])
+            self.assertGreater(self.svc.plugins({})['count'], 0)
+            with self.assertRaises(ValueError):
+                self.svc.plugins({'expectedProfile': 'WrongProfile'})
+            with self.assertRaisesRegex(ValueError, 'mutation active'):
+                ctx.read_boundary({})
+            with self.assertRaisesRegex(ValueError, 'mutation active'):
+                ctx.mutations.read_generation(sampling_boot='different-server')
+            self.assertEqual(self.svc.toggle(dict(mod='Alpha Mod', active=False))['reason'],
+                             'mutationBusy')
+            return 0
+
+        self.fixture.organizer.start_result = 704
+        with patch.object(winapi, 'process_id', return_value=182), \
+                patch.object(winapi, 'process_identity', return_value=None), \
+                patch.object(winapi, 'process_running', return_value=None), \
+                patch.object(winapi, 'wait_process', side_effect=waiting), \
+                patch.object(winapi, 'close_process_handle'):
+            try:
+                result = self.svc.run({base.DANGER_KEY: base.DANGER_VALUE,
+                                       'binary': 'Tool', 'wait': True})
+                self.assertEqual(result['exit'], 0)
+                self.assertIsNone(ctx.mutations.snapshot())
+            finally:
+                self.svc.launcher.close()
+
+    def test_button_inventory_and_click_share_exact_control_evidence(self):
+        controls = {21: 'Edit', 22: 'Button', 23: 'WindowsForms10.BUTTON.app.0.34f5582',
+                    24: 'WindowsForms10.Window.8.app.0.x', 25: 'WindowsForms10.BUTTON.app.1'}
+        captions = {22: '&Cancel', 23: 'Close', 25: ''}
+        posted, validated = [], []
+        def children(parent, visit, data):
+            for child in controls:
+                visit(child, data)
+        user = SimpleNamespace(EnumChildWindows=children,
+                               PostMessageW=lambda *args: posted.append(args) or True)
+        with patch.object(winapi, 'user32', user), \
+                patch.object(winapi, 'WNDENUMPROC', lambda f: f, create=True), \
+                patch.object(winapi, 'class_name', side_effect=controls.__getitem__), \
+                patch.object(winapi, 'window_text', side_effect=captions.__getitem__):
+            count, buttons = winapi.window_buttons(20)
+            self.assertEqual(count, 5)
+            self.assertEqual([row['hwnd'] for row in buttons], [22, 23])
+            for caption, handle in [('Cancel', 22), ('&Cancel', 22), ('close', 23)]:
+                self.assertEqual(winapi.click_by_caption(20, caption, validated.append), captions[handle])
+                self.assertEqual(posted[-1], (handle, winapi.BM_CLICK, 0, 0))
+            self.assertIsNone(winapi.click_by_caption(20, 'Other', validated.append))
+            self.assertEqual(len(posted), 3)
+            self.assertEqual(validated, [22, 22, 23])
+
+    @unittest.skipUnless(winapi.available(), 'Windows error handling')
+    def test_rejected_window_message_does_not_report_success(self):
+        with patch.object(winapi, 'user32', SimpleNamespace(PostMessageW=lambda *_: False)):
+            with self.assertRaises(OSError):
+                winapi.close(456)
 
     def test_invalid_native_handle_is_not_the_manager_pseudo_handle(self):
         body = {base.DANGER_KEY: base.DANGER_VALUE, 'binary': 'Failed launcher'}
-        with patch.object(winapi, 'duplicate_process_handle') as duplicate, \
+        with patch.object(winapi, 'close_process_handle') as close, \
                 patch.object(winapi, 'process_id') as pid, \
                 patch.object(winapi, 'process_identity') as identify:
             for invalid in (None, 0, -1, winapi.INVALID_HANDLE):
@@ -110,14 +182,13 @@ class LaunchObservationTests(unittest.TestCase):
                 self.assertEqual(result['pid'], 0)
                 self.assertIsNone(result['process'])
                 self.assertEqual(result['gameExitStatus'], 'unknown')
-            duplicate.assert_not_called()
+            close.assert_not_called()
             pid.assert_not_called()
             identify.assert_not_called()
 
     def test_explicit_host_handle_is_not_a_launch_root(self):
         self.fixture.organizer.start_result = 704
-        with patch.object(winapi, 'duplicate_process_handle', return_value=705), \
-                patch.object(winapi, 'process_id', return_value=os.getpid()), \
+        with patch.object(winapi, 'process_id', return_value=os.getpid()), \
                 patch.object(winapi, 'process_identity') as identify, \
                 patch.object(winapi, 'close_process_handle') as close:
             _, result = self.invoke()
@@ -126,12 +197,11 @@ class LaunchObservationTests(unittest.TestCase):
             self.assertIsNone(result['process'])
             self.assertEqual(result['gameExitStatus'], 'unknown')
             identify.assert_not_called()
-            close.assert_called_once_with(705)
+            close.assert_called_once_with(704)
 
     def test_handle_without_a_process_id_cannot_confirm_a_launch(self):
         self.fixture.organizer.start_result = 704
-        with patch.object(winapi, 'duplicate_process_handle', return_value=705), \
-                patch.object(winapi, 'process_id', return_value=0), \
+        with patch.object(winapi, 'process_id', return_value=0), \
                 patch.object(winapi, 'process_identity', return_value=None) as identify, \
                 patch.object(winapi, 'wait_process', return_value=0) as wait, \
                 patch.object(winapi, 'close_process_handle') as close:
@@ -150,13 +220,12 @@ class LaunchObservationTests(unittest.TestCase):
             self.assertEqual(len(self.fixture.organizer.started), 1)
             identify.assert_not_called()
             wait.assert_not_called()
-            close.assert_called_once_with(705)
+            close.assert_not_called()
 
     def test_only_edition_matched_loader_is_listed(self):
         self.fixture.organizer.start_result = 704
         identity = process(182, 100, 'sksevr_loader.exe')
-        with patch.object(winapi, 'duplicate_process_handle', return_value=705), \
-                patch.object(winapi, 'process_id', return_value=182), \
+        with patch.object(winapi, 'process_id', return_value=182), \
                 patch.object(winapi, 'process_identity', return_value=identity), \
                 patch.object(winapi, 'process_running', side_effect=lambda h: False if h else None), \
                 patch.object(winapi, 'wait_process', return_value=0), \
@@ -216,8 +285,7 @@ class LaunchObservationTests(unittest.TestCase):
             release.wait(3)
             return [(706, child)] if include(child['path']) else []
 
-        with patch.object(winapi, 'duplicate_process_handle', return_value=705), \
-                patch.object(winapi, 'process_id', return_value=182), \
+        with patch.object(winapi, 'process_id', return_value=182), \
                 patch.object(winapi, 'process_identity', return_value=root), \
                 patch.object(winapi, 'process_running', side_effect=lambda h: True if h else None), \
                 patch.object(winapi, 'open_process_descendants', side_effect=discover), \
@@ -232,7 +300,7 @@ class LaunchObservationTests(unittest.TestCase):
                 worker = self.svc.launcher._observer
                 if worker:
                     worker.join(2)
-            self.assertCountEqual([call.args[0] for call in close.call_args_list], [705, 706])
+            self.assertCountEqual([call.args[0] for call in close.call_args_list], [704, 706])
             current = self.svc.launcher.operation_launch(result['operationRecordId'])
             self.assertEqual(current['gameChildren'], [])
             self.assertEqual(current['gameExitStatus'], 'unknown')
@@ -267,7 +335,7 @@ class LaunchObservationTests(unittest.TestCase):
                                          '-c', child_script, str(child_pid_file), str(release)],
                                         env=environment, creationflags=subprocess.CREATE_NO_WINDOW)
                 loaders.append(proc)
-                return proc._handle
+                return fake_mo2.transferred_handle(proc)
 
             decoy = subprocess.Popen([str(game), '-c', 'import time; time.sleep(8)'],
                                      env=environment, creationflags=subprocess.CREATE_NO_WINDOW)

@@ -261,16 +261,49 @@ class OrderHarness:
 
 
 class OrderPersistence(OrderHarness, unittest.TestCase):
-    def test_plain_refresh_acknowledges_request_without_claiming_completion(self):
+    def test_plain_refresh_does_not_claim_completion_on_timeout(self):
         self.refresh_mode = 'hold'
         result = self.svc.refresh({'expectedProfile': self.o.profile().name()})
 
         self.assertEqual(self.refreshes, [self.o.profile().name()])
         self.assertEqual(self.completed_refreshes, 0)
-        self.assertTrue(result['applied'])
-        self.assertTrue(result['refreshed'])
+        self.assert_failure(result)
+        self.assertFalse(result['refreshed'])
         self.assertTrue(result['refreshRequested'])
-        self.assertEqual(result['refreshCompletion'], 'unobserved')
+        self.assertEqual(result['refreshCompletion'], 'timeout')
+        self.assertFalse(self.svc.loadorder.order_refresh.waits)
+        self.complete_refresh()
+        self.assertFalse(result['refreshed'])
+
+    def test_plain_refresh_observes_async_directory_then_plugin_list(self):
+        self.refresh_mode = 'async'
+        result = self.svc.refresh()
+        self.assertTrue(result['applied'], result)
+        self.assertEqual(result['refreshCompletion'], 'observed')
+        self.assertEqual(self.completed_refreshes, 1)
+        self.assertFalse(self.svc.loadorder.order_refresh.waits)
+
+    def test_foreign_refresh_is_not_acknowledged_or_restarted(self):
+        self.o.onNextRefresh = lambda callback, immediate: self.on_next_refresh(callback, False)
+        result = self.svc.refresh()
+        self.assertEqual(result['reason'], 'refreshInProgress')
+        self.assertFalse(result['refreshRequested'])
+        self.assertFalse(self.refreshes)
+        self.complete_refresh()
+        self.assertFalse(result['refreshed'])
+
+    def test_plain_refresh_requires_the_same_final_profile_and_both_signals(self):
+        with patch.object(self.pl, 'emit_refreshed'):
+            result = self.svc.refresh()
+            self.assertEqual(result['refreshCompletion'], 'timeout')
+        def switched(save):
+            self.refresh(save)
+            self.o._profile = 'Second'
+        self.o.refresh = switched
+        result = self.svc.refresh()
+        self.assert_failure(result)
+        self.assertFalse(result['refreshed'])
+        self.assertEqual(result['refreshCompletion'], 'profile-changed')
 
     def test_unreplaceable_lists_refuse_before_memory_or_native_write(self):
         with patch.object(winapi, 'check_file_replaceable', side_effect=PermissionError('held')):

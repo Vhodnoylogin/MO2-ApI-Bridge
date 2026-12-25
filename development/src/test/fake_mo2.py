@@ -343,6 +343,14 @@ class FakeModList(object):
 
     # --- changes
     def setActive(self, name, active):
+        if isinstance(name, list):
+            found = [n for n in name if n in self._active]
+            for n in found:
+                if n not in self._essential:
+                    self._active[n] = active
+            self._o._save_modlist()
+            self._o._rebuild()
+            return len(found)
         if name not in self._active:
             return False
         self._active[name] = bool(active)
@@ -781,6 +789,8 @@ class FakeOrganizer(object):
         return list(self._vfs.get(self._norm(rel), ([], ''))[0])
 
     def listDirectories(self, path):
+        if path == '.':  # Unlike findFiles, MO2 treats "." as a literal child here.
+            return []
         d = self._norm(path)
         out = {}
         for key in self._vfs:
@@ -897,6 +907,14 @@ def _write(path, text=''):
         os.makedirs(d)
     with io.open(path, 'w', encoding='utf-8', newline='') as fh:
         fh.write(text)
+
+
+def transferred_handle(process):
+    """Simulate MO2 relinquishing its process handle while Popen retains its own."""
+    import _winapi
+    host = _winapi.GetCurrentProcess()
+    return _winapi.DuplicateHandle(host, int(process._handle), host, 0, False,
+                                   _winapi.DUPLICATE_SAME_ACCESS)
 
 
 class Fixture(object):

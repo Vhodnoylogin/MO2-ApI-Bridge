@@ -1,6 +1,6 @@
 # The checks
 
-*Эта страница на русском: [README.ru.md](README.ru.md).*
+[Русский](README.ru.md) · [HTTP API reference](../../src/main/plugin_mo2aibridge/API.md)
 
 Run from the repository root against an isolated MO2. Add `--offline` for local checks.
 
@@ -34,15 +34,16 @@ to be loud, not papered over.
 | `test_policy.py` | no | the update rules against a table of made-up Nexus pages: the verdict and the reason for each, and that the rules import nothing of the network, MO2 or the disk |
 | `test_transport_offline.py` | no | the transport on a real loopback socket: a taken port refuses, a bad request is 400 and a broken bridge is 500, no token means 403, and the port falls silent after a stop |
 | `test_contract_offline.py` | no | the route contract against a stand-in `mobase` (`fake_mo2.py`): reply keys, both locks, writing `plugins.txt`, installing into a real temporary folder |
-| `test_mutation_failures.py` | no | Failed persistence, retry repair and backup preservation; partial copy, unreadable selections and uncertain inventories; dispatch-time busy checks |
+| `test_inspection.py` | no | API coverage, individual and aggregate reads, profile consistency, FOMOD and file evidence |
+| `test_mutation_failures.py` | no | Failed persistence, retry repair, backup preservation, unreadable selections, uncertain inventories and dispatch-time busy checks |
 | `test_order_persistence.py` | no; some checks need PyQt6 | native-shaped disk/order persistence, primary omissions, disabled-plugin priorities, partial writes/recovery, identity/busy guards and real Qt asynchronous refresh completion |
 | `test_native_adapter.py` | no; some checks need PyQt6 | one-use native installer selection, original native tree identity, cancellation and exact Downloads source-row refresh/readback with mocked MO2 APIs |
 | `test_install_accounting.py` | no; metadata checks need PyQt6 | archive/hash/selection identity, exact file mapping and payload verification, native metadata/provenance readback, incomplete accounting and foreign-target rollback refusals over scratch files |
 | `test_mod_removal.py` | no | pending-profile preservation, asynchronous refresh, stale setup, persistence failures, archive retention and same-operation replay |
 | `test_modui.py` | no; needs PyQt6 | real nested Qt confirmations, canonical model-row binding, native false/cancel/failure, stale identities, unsupported controls and timer cleanup |
 | `test_routes.py` | yes | live route and lock checks on a disposable profile |
-| `test_plugins_txt.py` | yes | that plugin state reaches `plugins.txt` and survives `/refresh` |
-| `test_install_modes.py` | yes | install, merge and replace in a sandbox |
+| `test_plugins_txt.py` | yes | that plugin state reaches `plugins.txt` and survives a refresh |
+| `test_install_modes.py` | yes | FOMOD options and plan, native install, verify, remove and reinstall in a disposable instance with local Downloads fixtures |
 | `test_busy_live.py` | yes | the lock against a real running program |
 
 **The standalone suites and the acceptance suites see different code until MO2 is restarted.**
@@ -65,7 +66,7 @@ location, and the port comes from `MO2AIBRIDGE_PORT` (8930 by default).
 `test_busy_live.py` starts a tool through MO2 so that the tool occupies the manager. The name
 comes from `MO2AIBRIDGE_TEST_APP` (`TexGen` by default) and must be **registered in MO2**:
 `startApplication` takes a name from the list of executables, not a path. The tool is closed
-through the same `/window` route the bridge uses for windows in general.
+through its window using the bridge.
 
 `fake_mo2.py` is a stand-in `mobase` and `IOrganizer` over a real temporary folder with a
 profile, a `plugins.txt` and a few mods. It exists so that the contract can be checked without a
@@ -86,7 +87,7 @@ plugin is not something it waits for. Found by a live run against a tool — the
 the bridge still considered itself busy.
 
 **Plugin state did not reach the file.** `setState` changed the list in memory, MO2 rewrote the
-file on exit, the game started from the file, and a `/refresh` between the edit and the exit
+file on exit, the game started from the file, and a refresh between the edit and the exit
 read the file back. Three runs in a row the plugin stayed disabled while the reply said
 `applied: true`.
 

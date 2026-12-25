@@ -19,26 +19,17 @@ createPlugins factory; merely constructing a Python object does not register it.
 """
 import os
 
-from . import __version__, i18n
-from .archives import selection_mappings
+from . import AUTHOR, i18n, version_info
+from .archives import in_downloads, selection_mappings
+from .base import NativeOperationError, folder_name, path_key as _canonical
 
 
 INSTALLER_NAME = 'MO2 ApI Bridge Native Installer'
 _controller = None
 
 
-class NativeInstallError(RuntimeError):
-    """A machine-readable failure with the native continuation's evidence."""
-
-    def __init__(self, code, receipt=None):
-        self.code = code
-        self.receipt = dict(receipt or {})
-        self.receipt['failure'] = code
-        super().__init__(i18n.t('err.nativeInstall', reason=code))
-
-
-def _canonical(path):
-    return os.path.normcase(os.path.realpath(os.path.abspath(path)))
+class NativeInstallError(NativeOperationError):
+    message_key = 'err.nativeInstall'
 
 
 def _host(organizer):
@@ -55,10 +46,11 @@ def _mappings(values):
         raise NativeInstallError('empty-selection' if not values else 'invalid-mapping') from None
 
 
-def _new_target(organizer, name):
-    if (not isinstance(name, str) or not name.strip() or name != name.strip()
-            or name in ('.', '..') or any(c in name for c in '/\\:\x00')):
-        raise NativeInstallError('invalid-name')
+def new_target(organizer, name):
+    try:
+        folder_name(name)
+    except ValueError:
+        raise NativeInstallError('invalid-name') from None
     target = os.path.join(organizer.modsPath(), name)
     if (os.path.lexists(target)
             or organizer.modList().getMod(name) is not None):
@@ -98,7 +90,7 @@ class _Controller:
             if plan['consumed']:
                 raise NativeInstallError('selection-already-consumed')
             plan['consumed'] = True
-            _new_target(self.organizer, plan['name'])
+            new_target(self.organizer, plan['name'])
             entries = []
             for item in plan['mappings']:
                 entry = tree.find(item['source'])
@@ -151,14 +143,13 @@ def create_installer():
             return i18n.t('plugin.nativeInstallerName')
 
         def author(self):
-            return 'Vhodnoylogin'
+            return AUTHOR
 
         def description(self):
             return i18n.t('plugin.nativeInstallerDescription')
 
         def version(self):
-            parts = [int(part) for part in __version__.split('.')[:3]]
-            return mobase.VersionInfo(*(parts + [0] * (3 - len(parts))), 0)
+            return version_info()
 
         def settings(self):
             return []
@@ -271,8 +262,7 @@ def _inspect_downloads(organizer, archive, require_installed, *, refresh):
             raise NativeInstallError('preexisting-modal', receipt)
         if not isinstance(require_installed, bool):
             raise NativeInstallError('invalid-download-verification', receipt)
-        if (not os.path.isfile(archive)
-                or _canonical(os.path.dirname(archive)) != _canonical(organizer.downloadsPath())):
+        if not os.path.isfile(archive) or not in_downloads(archive, organizer.downloadsPath()):
             raise NativeInstallError('archive-outside-downloads', receipt)
         button, _view, box, _model = _download_ui(organizer)
         was_hidden = box.isChecked()
@@ -377,12 +367,11 @@ def install(organizer, archive, name, mappings, metadata=None, *, poll_ms=25):
         raise NativeInstallError('invalid-poll-interval')
     check_available(organizer)
     controller = _controller
-    _new_target(organizer, name)
+    new_target(organizer, name)
     # Preserve the actual basename spelling for MO2's case-sensitive download
     # lookup. normcase is for identity checks, never the native install argument.
     archive = os.path.realpath(os.path.abspath(archive))
-    if (not os.path.isfile(archive)
-            or _canonical(os.path.dirname(archive)) != _canonical(organizer.downloadsPath())):
+    if not os.path.isfile(archive) or not in_downloads(archive, organizer.downloadsPath()):
         raise NativeInstallError('archive-outside-downloads')
     mappings = _mappings(mappings)
     if metadata is not None and not isinstance(metadata, dict):

@@ -70,8 +70,19 @@ r.case(T('routes.originsNamedProvider'), len(org.get('origins') or []) > 0, True
 code, res = get('/resolve', {'path': one})
 r.case(T('routes.resolveGaveFile'), bool(res.get('real')), True)
 
-code, d = get('/dirs', {'path': 'meshes'})
+code, d = get('/vfs', {'path': 'meshes', 'kind': 'dirs'})
 r.case(T('routes.dirsFoundMeshes'), len(d.get('dirs') or []) > 0, True)
+
+code, catalog = get('/programs')
+r.case('GET /programs', (code, catalog.get('profile')), (200, ping.get('profile')))
+for entry in catalog.get('programs', []):
+    title = entry['title']
+    if '/' in title or '\\' in title:
+        continue
+    code, preview = common.call('POST', '/run/preview', {'binary': title})
+    r.case('POST /run/preview', (code, preview.get('started'), preview.get('program') == entry,
+                                 preview.get('effectiveArguments') == entry.get('arguments')),
+           (200, False, True, True))
 
 code, pr = get('/procs')
 r.case(T('routes.procsAnswers'), 'procs' in pr, True)

@@ -32,7 +32,9 @@ Production code, locale, runtime user documentation and licence live in
 `development/src/main/plugin_mo2aibridge/`. Packaging source is `development/tools/pack.py`.
 Tests and fixtures live in `development/src/test/` with [instructions](testing/README.md); generated artifacts
 belong in ignored `target/` or an explicit external build directory. Root READMEs
-describe build/install commands; runtime READMEs document every module/API contract.
+describe build and installation. The plugin READMEs cover settings and module ownership.
+The [HTTP reference](../src/main/plugin_mo2aibridge/API.md) is also the response document
+for `GET /help`. The offline tests compare each method and path against `Services.routes()`.
 
 Only runtime package files ship. The installed directory in MO2 must be
 `plugins/mo2aibridge/`, because Python takes the package name from that directory.
@@ -77,7 +79,7 @@ validates paths/listings/mappings, `provenance.py` compares metadata, and
 normalization and plugin-marker transformation are also pure. Keep organizer,
 filesystem, process and network access in adapters; do not add stateful classes
 for calculations. `ArchiveExtractor` owns process/scratch lifecycle; `Installer`
-coordinates native/copy installation; `Reader` snapshots host state and attaches
+coordinates native installation. `Reader` snapshots host state and attaches
 metadata evidence. Retain the Services facade and existing HTTP contracts.
 
 Historical receipt decoding rejects nonfinite numbers, including exponent overflow,
@@ -88,8 +90,8 @@ default NaN/Infinity output is not interoperable JSON. Keep this check before re
 
 **Busy lock.** While a game or tool runs under MO2, the virtual `Data` is mounted into another
 process. Changing mods, order or plugins then means the running program sees one setup while
-the files on disk describe another. So all thirteen setup-write routes refuse, and every read keeps
-working. Busy is decided by three independent sources, and that is not redundancy:
+the files on disk describe another. Setup changes are blocked while the manager is busy.
+Reads remain available. Three independent observations determine whether MO2 is busy.
 
 1. MO2's own callbacks (`onAboutToRun` / `onFinishedRun`) — they know about launches through
    the manager but do not survive a missed `onFinishedRun`.
@@ -98,15 +100,9 @@ working. Busy is decided by three independent sources, and that is not redundanc
    `sksevr_loader.exe`, which exits immediately, leaving `SkyrimVR.exe` under a different name.
 3. Whether MO2's main window is enabled — the closest thing to what a person sees.
 
-**Irreversible lock.** Priority, mod/profile rename, remove, `/run`, and `/install` with `mode=replace`
-require this in the request body:
-
-```json
-{ "iUnderstandTheRisk": "yes-I-read-the-docs-and-accept-irreversible-changes" }
-```
-
-Without it the route does nothing and returns the path to `README.md` **inside the package** —
-which is why the documentation must ship with the code.
+**Irreversible lock.** Operations marked `!` in the
+[HTTP reference](../src/main/plugin_mo2aibridge/API.md#irreversible-operations)
+require explicit acknowledgement. A refusal gives the caller the path to `API.md`.
 
 ---
 
@@ -165,9 +161,9 @@ is unproved, not excluded. Candidate 2.3.7 does not claim to fix that native cra
   behaviour.** Changing the meaning of an existing parameter, its default, or the shape of a
   reply silently breaks other callers. Reply shapes may gain keys; they may not lose or rename
   them.
-- **Never edit, rename, hide or delete files inside other people's mods.** The bridge changes
-  a setup by enabling, disabling and reordering. `/install` and `/mods/remove` write only
-  within the mod folder they were asked about, and deletions go to the Recycle Bin.
+- **Keep existing mod contents intact.** MO2 owns installation and removal of the
+  selected mod. Recycling its archive is a separate, opt-in step guarded by a
+  Downloads path and file identity check.
 - **Install independent mods and dependencies separately, preserving each source identity.**
   A shared asset fixture does not replace actual CBBE/3BA/HIMBO or other third-party
   installations. Genuine generated BodySlide outputs and our compatibility patches have
@@ -184,8 +180,9 @@ python development/src/test/run.py --offline
 
 The [offline suites](testing/README.md) never probe a running manager. Use a disposable manager for live checks.
 
-Version 2.3.5 adds native installer/accounting checks over mocked APIs and scratch files.
-The native backend is opt-in (`native: true`), new-mod only, and targets MO2 2.5.2.
+Version 2.3.5 introduced an opt-in native installer and accounting checks over mocked
+APIs and scratch files. In 2.5 the native installer is the only backend. It creates
+new mods and targets MO2 2.5.2.
 Its registered companion is created by `createPlugins`; do not restore `createPlugin`, which
 MO2 prioritizes over the multiple-plugin factory. The native source archive must remain the
 original download, with explicit selected file mappings and hash-pinned provenance. FOMOD
@@ -216,5 +213,5 @@ Do not close these in passing.
 | Graded danger levels | The owner ranked the operations: enable/disable/reorder/rename are cheap and reversible; install is more involved; removal is worse; **launching programs is the most dangerous of all**. Today there is one key for all of them. A graded model has not been agreed |
 | Nexus page and release | Name, presentation and the release archive are the owner's call. `development/tools/pack.py` builds the archive; nothing is published automatically |
 
-Version 2.3.0: read the reliable-request and profile-capability sections in the plugin README.
+See [request handling](../src/main/plugin_mo2aibridge/API.md#requests-retries-and-process-identity).
 Never retry an uncertain launch with a new key. HTTP 202 is pollable; 504 means queued work was cancelled.

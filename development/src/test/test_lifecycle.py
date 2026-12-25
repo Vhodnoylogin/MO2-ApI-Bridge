@@ -76,7 +76,6 @@ class Harness:
         self.stack.enter_context(patch.object(winapi, 'is_window', side_effect=lambda hwnd: hwnd == 12345))
         self.stack.enter_context(patch.object(winapi, 'is_enabled', return_value=True))
         self.stack.enter_context(patch.object(winapi, 'pids_by_exe', self.pids))
-        self.stack.enter_context(patch.object(winapi, 'duplicate_process_handle', return_value=900))
         self.stack.enter_context(patch.object(winapi, 'process_id', return_value=700))
         self.stack.enter_context(patch.object(winapi, 'process_identity', return_value={
             'pid': 700, 'creationTime': 123, 'path': 'FakeTool.exe', 'exitTime': None}))
@@ -131,7 +130,7 @@ with Harness() as h:
     operation_id = outcome['operation']['id']
     old_runner = h.bridge._runner
     h.bridge.stop()
-    check('closedHandleOnce', h.closed_handles, [900])
+    check('closedHandleOnce', h.closed_handles, [800])
     check('oldOperationsClosed', old_operations.closed)
     check('closedRunner', raises(RuntimeError, lambda: old_runner.call(lambda: None)))
     check('socketClosed', h.servers[-1].stopped and h.servers[-1].closed)
@@ -164,7 +163,7 @@ with Harness() as h:
     h.alive.clear()
     check('ownRetiresAfterExit', svc._busy(), None)
     h.bridge.stop()
-    check('noHandleDoubleClose', h.closed_handles, [900])
+    check('noHandleDoubleClose', h.closed_handles, [800])
 
 # Callbacks remain active before first start and throughout a stopped interval.
 with Harness() as h:

@@ -16,25 +16,17 @@ The stock confirmation's acceptance signals are suppressed only for our automate
 Yes. Arbitrary application close-event filters or observers on the button itself
 can still reenter native code and are outside this pinned stock adapter's scope.
 """
+from functools import partial
 import math
 import os
 import time
 
 from . import i18n
+from .base import NativeOperationError, path_key as _canonical
 
 
-class NativeRemovalError(RuntimeError):
-    """Machine-readable refusal/failure with the native operation's evidence."""
-
-    def __init__(self, code, receipt=None):
-        self.code = code
-        self.receipt = dict(receipt or {})
-        self.receipt['failure'] = code
-        super().__init__(i18n.t('err.nativeRemove', reason=code))
-
-
-def _canonical(path):
-    return os.path.normcase(os.path.realpath(os.path.abspath(path)))
+class NativeRemovalError(NativeOperationError):
+    message_key = 'err.nativeRemove'
 
 
 def _target(organizer, name, path):
@@ -123,6 +115,12 @@ def remove(organizer, name, path, *, timeout, poll_ms, before_confirm):
         raise NativeRemovalError('invalid-removal-options', receipt)
     timer = None
     state = {'error': None, 'accepted': None}
+
+    def readback():
+        receipt['folderAbsent'] = not os.path.lexists(path)
+        receipt['modAbsent'] = organizer.modList().getMod(name) is None
+        receipt['removed'] = receipt['folderAbsent'] and receipt['modAbsent']
+
     try:
         if organizer.appVersion().canonicalString() not in ('2.5.2', '2.5.2.0'):
             raise NativeRemovalError('unsupported-mod-ui-version')
@@ -146,6 +144,12 @@ def remove(organizer, name, path, *, timeout, poll_ms, before_confirm):
         existing = set(app.topLevelWidgets())
         deadline = time.monotonic() + timeout
         receipt['sourceRow'] = row
+
+        def confirm_identity():
+            if _source(view) is not model:
+                raise NativeRemovalError('mod-identity-changed')
+            _target(organizer, name, path)
+            _row(organizer, model, name, names)
 
         def check():
             try:
@@ -172,16 +176,10 @@ def remove(organizer, name, path, *, timeout, poll_ms, before_confirm):
                     state['error'] = state['error'] or 'confirmation-mismatch'
                 if state['error'] is None:
                     try:
-                        if _source(view) is not model:
-                            raise NativeRemovalError('mod-identity-changed')
-                        _target(organizer, name, path)
-                        _row(organizer, model, name, names)
+                        confirm_identity()
                         if before_confirm() is False:
                             raise NativeRemovalError('confirmation-refused')
-                        if _source(view) is not model:
-                            raise NativeRemovalError('mod-identity-changed')
-                        _target(organizer, name, path)
-                        _row(organizer, model, name, names)
+                        confirm_identity()
                         if time.monotonic() >= deadline:
                             raise NativeRemovalError('removal-timeout')
                     except Exception as exc:
@@ -217,9 +215,7 @@ def remove(organizer, name, path, *, timeout, poll_ms, before_confirm):
         receipt['invoked'] = True
         result = model.removeRows(row, 1, QModelIndex())
         receipt.update(nativeReturned=True, nativeResult=bool(result))
-        receipt['folderAbsent'] = not os.path.lexists(path)
-        receipt['modAbsent'] = organizer.modList().getMod(name) is None
-        receipt['removed'] = receipt['folderAbsent'] and receipt['modAbsent']
+        readback()
         if state['error']:
             raise NativeRemovalError(state['error'])
         if not receipt['confirmationAccepted']:
@@ -239,22 +235,12 @@ def remove(organizer, name, path, *, timeout, poll_ms, before_confirm):
             receipt['timerStopped'] = True
         if receipt['invoked'] and 'folderAbsent' not in receipt:
             try:
-                receipt['folderAbsent'] = not os.path.lexists(path)
-                receipt['modAbsent'] = organizer.modList().getMod(name) is None
-                receipt['removed'] = receipt['folderAbsent'] and receipt['modAbsent']
+                readback()
             except Exception:
                 receipt['readbackAvailable'] = False
     if state['error']:
         raise NativeRemovalError(state['error'], receipt)
     return receipt
-
-
-def rename(old, new, timeout, poll_ms):
-    return operate('rename', old, new, timeout, poll_ms)
-
-
-def clone(old, new, timeout, poll_ms):
-    return operate('clone', old, new, timeout, poll_ms)
 
 
 def _profile_box():
@@ -418,3 +404,7 @@ def operate(action, old, new, timeout, poll_ms):
     # Restore only that specific transition, after the dialog and its writers are gone.
     if action == 'clone' and box.currentText() == new and previous != new:
         select(previous, timeout, poll_ms)
+
+
+rename = partial(operate, 'rename')
+clone = partial(operate, 'clone')

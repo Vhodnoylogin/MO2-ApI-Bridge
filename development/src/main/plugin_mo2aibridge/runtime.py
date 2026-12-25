@@ -139,7 +139,13 @@ class MainThreadRunner(QObject):
                 record.job = job
             record.stage('nativeQueued', job.identifier)
         self._fire.emit(job)
-        if not job.done.wait(max(0, float(timeout))):
+        if job.done.wait(max(0, float(timeout))):
+            # An ordinary read exposes no job ID. Free its potentially large result
+            # now. Started jobs that returned 202 and tracked POSTs remain pollable.
+            if record is None and job.state != 'cancelled':
+                with self.lock:
+                    self.jobs.pop(job.identifier, None)
+        else:
             if job.cancel_queued():
                 raise operations.QueueExpired(job)
             if record is None:
@@ -297,7 +303,7 @@ def make_handler(token, routes_get, routes_post, operation_store=None, untracked
 
         def _send(self, code, payload):
             self._finish_input()
-            body = json.dumps(payload, ensure_ascii=False, indent=1).encode('utf-8')
+            body = json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
             try:
                 self.send_response(code)
                 self.send_header('Content-Type', 'application/json; charset=utf-8')
@@ -327,6 +333,8 @@ def make_handler(token, routes_get, routes_post, operation_store=None, untracked
                                         'get': sorted(routes_get),
                                         'post': sorted(routes_post)})
             try:
+                if self.command == 'POST' and not isinstance(arg, dict):
+                    raise ValueError(i18n.t('err.operationBody'))
                 if (self.command == 'POST' and operation_store is not None
                         and u.path not in untracked_post):
                     code, result = operation_store.invoke(u.path, arg, fn)
@@ -365,7 +373,7 @@ def make_handler(token, routes_get, routes_post, operation_store=None, untracked
                 return self._http_error(400, 'http.incompleteBody', 'badRequest')
             try:
                 body = json.loads(raw or b'{}')
-            except (ValueError, UnicodeError):
+            except (ValueError, UnicodeError, RecursionError):
                 return self._http_error(400, 'http.invalidJson', 'badRequest')
             self._dispatch(routes_post, body)
 

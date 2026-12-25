@@ -24,6 +24,37 @@ class StateBytes(unittest.TestCase):
         svc.guard.refusal = lambda *_: None
         return fx, svc, fx.organizer.pluginList(), Path(fx.plugins_txt())
 
+    def test_prepared_edit_is_reused_only_for_the_original_file(self):
+        _, svc, plugins, path = self.host()
+        plugins._masters = {}
+        plugins.setState('Beta.esp', fake_mo2.PluginState.INACTIVE)
+        path.write_bytes(b'Beta.esp\r\n')
+        with patch.object(loadorder, 'plugin_state_bytes', wraps=loadorder.plugin_state_bytes) as edits:
+            result = svc.plugins_state({'apply': True, 'set': {'Beta.esp': True}})
+        self.assertTrue(result['applied'], result)
+        self.assertEqual(edits.call_count, 2)  # forward plus inverse, no repeated forward parse
+        self.assertEqual(path.read_bytes(), b'*Beta.esp\r\n')
+        original = path.read_bytes()
+        wanted = {'beta.esp': False}
+        prepared = loadorder.plugin_state_bytes(original, wanted, bytes.decode)
+        external = original + b'# external change\r\n'
+        path.write_bytes(external)
+        stale = svc.loadorder.write_plugins_txt(wanted, expected_sha256=sha256(original).hexdigest(),
+                                                prepared=prepared)
+        self.assertEqual(stale['reason'], 'stalePluginFile')
+        self.assertEqual(path.read_bytes(), external)
+
+    def test_failed_flush_leaves_no_truncated_recovery_or_draft(self):
+        _, _, _, path = self.host()
+        original = path.read_bytes()
+        before = set(path.parent.iterdir())
+        with patch.object(loadorder.os, 'fsync', side_effect=OSError('flush failed')):
+            for suffix in ('.recovery', '.new', '.bak.new', '-plugins.txt.recovery'):
+                with self.assertRaises(OSError):
+                    loadorder.staged_bytes(path.parent, original, suffix)
+                self.assertEqual(set(path.parent.iterdir()), before)
+                self.assertEqual(path.read_bytes(), original)
+
     def test_rejected_master_skips_its_dependent_but_keeps_independent_progress(self):
         fx, svc, plugins, path = self.host()
         plugins.masters = lambda name: ['Alpha.esp'] if name == 'Beta.esp' else []

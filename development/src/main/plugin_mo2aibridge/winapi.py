@@ -57,14 +57,22 @@ def class_name(hwnd):
     return buf.value
 
 
-def children(hwnd):
-    out = []
+def window_buttons(hwnd):
+    """Count all controls, reading captions only for supported native button classes."""
+    count, buttons = 0, []
 
-    def cb(h, _):
-        out.append({'hwnd': int(h), 'class': class_name(h), 'text': window_text(h)})
+    def collect(child, _):
+        nonlocal count
+        count += 1
+        cls = class_name(child)
+        if cls.lower().startswith(('button', 'windowsforms10.button.')):
+            text = window_text(child)
+            if text:
+                buttons.append({'hwnd': int(child), 'class': cls, 'text': text})
         return True
-    user32.EnumChildWindows(hwnd, WNDENUMPROC(cb), 0)
-    return out
+
+    user32.EnumChildWindows(hwnd, WNDENUMPROC(collect), 0)
+    return count, buttons
 
 
 def window_pid(hwnd):
@@ -86,16 +94,13 @@ def windows_of(pid):
     found = []
 
     def cb(hwnd, _):
-        wpid = wintypes.DWORD()
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(wpid))
-        if wpid.value == pid:
-            kids = children(hwnd)
-            btns = [k for k in kids if k['class'].lower().startswith('button') and k['text']]
+        if window_pid(hwnd) == pid:
+            count, btns = window_buttons(hwnd)
             cn = class_name(hwnd)
             rec = {'hwnd': int(hwnd), 'title': window_text(hwnd), 'class': cn,
                    'visible': bool(user32.IsWindowVisible(hwnd)),
-                   'children': len(kids), 'buttons': btns}
-            if not kids and cn.startswith('Qt'):
+                   'children': count, 'buttons': btns}
+            if not count and cn.startswith('Qt'):
                 rec['qtWindow'] = True
             found.append(rec)
         return True
@@ -118,9 +123,7 @@ def main_window(pid):
     found = []
 
     def visit(hwnd, _l):
-        owner = wintypes.DWORD()
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-        if owner.value == pid and user32.IsWindowVisible(hwnd):
+        if window_pid(hwnd) == pid and user32.IsWindowVisible(hwnd):
             if class_name(hwnd).startswith('Qt'):
                 found.append(hwnd)
                 return False
@@ -146,10 +149,15 @@ def is_window(hwnd):
     return bool(user32.IsWindow(hwnd))
 
 
-def close(hwnd, before_post=None):
+def _post(hwnd, message, before_post):
     if before_post is not None:
         before_post(hwnd)
-    user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+    if not user32.PostMessageW(hwnd, message, 0, 0):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+def close(hwnd, before_post=None):
+    _post(hwnd, WM_CLOSE, before_post)
 
 
 def click_by_caption(hwnd, caption, before_post=None):
@@ -161,13 +169,12 @@ def click_by_caption(hwnd, caption, before_post=None):
     want = (caption or '').strip().lower()
     if not want:
         return None
-    for k in children(hwnd):
-        if k['class'].lower().startswith('button') and \
-                k['text'].replace('&', '').strip().lower() == want:
-            if before_post is not None:
-                before_post(k['hwnd'])
-            user32.PostMessageW(k['hwnd'], BM_CLICK, 0, 0)
-            return k['text']
+    _, buttons = window_buttons(hwnd)
+    for button in buttons:
+        text = button['text']
+        if text.strip().lower() == want or text.replace('&', '').strip().lower() == want:
+            _post(button['hwnd'], BM_CLICK, before_post)
+            return text
     return None
 
 
@@ -212,8 +219,6 @@ if wintypes is not None:
                 (kernel32, 'CloseHandle', (H,), B),
                 (kernel32, 'CreateFileW', (wintypes.LPCWSTR, D, D, ctypes.c_void_p,
                                           D, D, H), H),
-                (kernel32, 'GetCurrentProcess', (), H),
-                (kernel32, 'DuplicateHandle', (H, H, H, ctypes.POINTER(H), D, B, D), B),
                 (kernel32, 'WaitForSingleObject', (H, D), D),
                 (kernel32, 'GetExitCodeProcess', (H, ctypes.POINTER(D)), B),
                 (kernel32, 'GetProcessId', (H,), D),
@@ -294,18 +299,6 @@ def process_id(handle):
         return 0
 
 
-def duplicate_process_handle(handle):
-    """Own a copy; MO2 may close the borrowed handle after startApplication returns."""
-    if kernel32 is None or not valid_process_handle(handle):
-        return None
-    current = kernel32.GetCurrentProcess()
-    target = wintypes.HANDLE()
-    if not kernel32.DuplicateHandle(current, wintypes.HANDLE(int(handle)), current,
-                                    ctypes.byref(target), 0, False, 2):
-        return None
-    return int(target.value)
-
-
 def close_process_handle(handle):
     if kernel32 is not None and valid_process_handle(handle):
         kernel32.CloseHandle(wintypes.HANDLE(int(handle)))
@@ -347,16 +340,6 @@ def _open_process(pid):
     return kernel32.OpenProcess(access, False, int(pid))
 
 
-def identity_by_pid(pid):
-    handle = _open_process(pid)
-    if not handle:
-        return None
-    try:
-        return process_identity(handle)
-    finally:
-        close_process_handle(handle)
-
-
 def same_process(first, second):
     return bool(first and second and first['pid'] == second['pid']
                 and first['creationTime'] == second['creationTime']
@@ -373,20 +356,35 @@ def identity_alive(identity):
         close_process_handle(handle)
 
 
-def _process_rows():
+def _scan_processes(visit):
+    """Visit borrowed entries synchronously. Only a clean end confirms completeness."""
     snap = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
-    if snap == INVALID_HANDLE:
-        return {}
-    rows = {}
+    if not snap or snap == INVALID_HANDLE:
+        return False
     try:
-        e = PROCESSENTRY32W()
-        e.dwSize = ctypes.sizeof(e)
-        more = kernel32.Process32FirstW(snap, ctypes.byref(e))
-        while more:
-            rows[int(e.th32ProcessID)] = (int(e.th32ParentProcessID), e.szExeFile.casefold())
-            more = kernel32.Process32NextW(snap, ctypes.byref(e))
+        row = PROCESSENTRY32W()
+        row.dwSize = ctypes.sizeof(row)
+        entry = ctypes.byref(row)
+        # A snapshot includes at least the caller, so even NO_MORE_FILES here is a failure.
+        if not kernel32.Process32FirstW(snap, entry):
+            return False
+        next_row = kernel32.Process32NextW
+        while True:
+            visit(row)
+            ctypes.set_last_error(0)
+            if not next_row(snap, entry):
+                return ctypes.get_last_error() == ERROR_NO_MORE_FILES
     finally:
         kernel32.CloseHandle(snap)
+
+
+def _process_rows():
+    rows = {}
+
+    def collect(row):
+        rows[int(row.th32ProcessID)] = (int(row.th32ParentProcessID), row.szExeFile.casefold())
+
+    _scan_processes(collect)
     return rows
 
 
@@ -463,23 +461,6 @@ def open_process_descendants(parents, names, limit=None, include=None):
             close_process_handle(handle)
 
 
-def game_descendants(parent, game_exe):
-    """Read-only compatibility view of causal game descendants without retaining handles."""
-    if not parent or not game_exe:
-        return []
-    root_handle = _open_process(parent['pid'])
-    if not root_handle:
-        return []
-    found = []
-    try:
-        found = open_process_descendants([(root_handle, parent)], {game_exe})
-        return [dict(identity, role='game') for _, identity in found]
-    finally:
-        close_process_handle(root_handle)
-        for handle, _ in found:
-            close_process_handle(handle)
-
-
 def wait_process(handle, timeout_sec=None):
     """Wait for a process to end, by handle. The exit code, or None once the time is up.
 
@@ -491,6 +472,8 @@ def wait_process(handle, timeout_sec=None):
     """
     if kernel32 is None:
         _require()
+    if not process_id(handle):
+        raise RuntimeError(i18n.t('err.processWait', code=6))  # ERROR_INVALID_HANDLE
     ms = INFINITE if timeout_sec is None else max(0, int(float(timeout_sec) * 1000))
     r = kernel32.WaitForSingleObject(wintypes.HANDLE(int(handle)), wintypes.DWORD(ms))
     if r == WAIT_TIMEOUT:
@@ -545,27 +528,15 @@ def pids_by_exe(names):
     if kernel32 is None:
         return ProcessScan({}, False)
     found = {}
+
+    def collect(row):
+        name = row.szExeFile
+        if name.lower() in want:
+            found[int(row.th32ProcessID)] = name
+
     try:
-        snap = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
-        if not snap or snap == INVALID_HANDLE:
-            return ProcessScan(found, False)
-        try:
-            e = PROCESSENTRY32W()
-            e.dwSize = ctypes.sizeof(e)
-            entry = ctypes.byref(e)
-            # TH32CS_SNAPPROCESS includes at least the caller. A failed first
-            # read (even ERROR_NO_MORE_FILES) can mean no process information.
-            if not kernel32.Process32FirstW(snap, entry):
-                return ProcessScan(found, False)
-            next_row = kernel32.Process32NextW
-            while True:
-                if e.szExeFile.lower() in want:
-                    found[int(e.th32ProcessID)] = e.szExeFile
-                ctypes.set_last_error(0)
-                if not next_row(snap, entry):
-                    return ProcessScan(found, ctypes.get_last_error() == ERROR_NO_MORE_FILES)
-        finally:
-            kernel32.CloseHandle(snap)
+        complete = _scan_processes(collect)
+        return ProcessScan(found, complete)
     except Exception:
         return ProcessScan(found, False)
 

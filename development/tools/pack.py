@@ -36,7 +36,7 @@ SOURCE_ROOT = os.path.join(ROOT, 'development', 'src', 'main')
 
 # What ships. Everything else does not, however useful it may look.
 SHIP_SUFFIX = ('.py',)
-SHIP_EXACT = ('README.md', 'README.ru.md', 'LICENSE')
+SHIP_EXACT = ('API.md', 'README.md', 'README.ru.md', 'LICENSE')
 LOCALE_DIR = 'locale'
 BUILD_MODULE = '_build.py'
 

@@ -62,6 +62,36 @@ def requested_paths(body, limit):
     return paths
 
 
+class PathBatch:
+    """Validate once, sample each distinct path once per pass, then restore caller order."""
+    def __init__(self, body, limit):
+        self.paths = requested_paths(body, limit)
+        self.distinct = tuple(dict.fromkeys(self.paths))
+
+    def origins(self, organizer):
+        return {path: origin_row(organizer, path) for path in self.distinct}
+
+    def lookup(self, organizer):
+        return native_rows(organizer, self.distinct)
+
+    def result(self, rows, **fields):
+        return dict(count=len(self.paths), files=[rows[path] for path in self.paths], **fields)
+
+
+def providers(organizer, path):
+    """MO2 supplies the winner first. A failed native call is never an empty list."""
+    return list(organizer.getFileOrigins(path))
+
+
+def origin_row(organizer, path):
+    try:
+        origins = providers(organizer, path)
+    except Exception:
+        return dict(path=path, status='native-unavailable', origins=None, winner=None)
+    return dict(path=path, status='found' if origins else 'not-found',
+                origins=origins, winner=origins[0] if origins else None)
+
+
 def identity_allowed(found, exact, readable):
     """Native identity checks: 1 only when every flag is exactly 1, else 0."""
     if found == 1 and exact == 1 and readable == 1:
@@ -76,19 +106,19 @@ def loose_member(root, path):
     try:
         entry = os.lstat(root)
         for part in path.split('/'):
-            if not stat.S_ISDIR(entry.st_mode) or _redirected(entry):
+            if not stat.S_ISDIR(entry.st_mode) or redirected(entry):
                 return None
             root = os.path.join(root, part)
             try:
                 entry = os.lstat(root)
             except FileNotFoundError:
                 return False
-        return None if _redirected(entry) else stat.S_ISREG(entry.st_mode)
+        return None if redirected(entry) else stat.S_ISREG(entry.st_mode)
     except (OSError, ValueError):
         return None
 
 
-def _redirected(entry):
+def redirected(entry):
     return (stat.S_ISLNK(entry.st_mode) or
             getattr(entry, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
@@ -113,13 +143,15 @@ def native_rows(organizer, paths):
     """Run on Qt. Use the same winners and resolution as /origins and /resolve."""
     rows, directories = {}, defaultdict(list)
     for path in paths:
-        row = rows[path] = file_row(path, 'native-unavailable')
+        row = rows[path] = origin_row(organizer, path)
+        origins = row['origins']
+        row.update(status='native-unavailable', real=None, archive=None, sha256=None)
+        if origins is None:
+            continue
         try:
-            origins = list(organizer.getFileOrigins(path))
             real = organizer.resolvePath(path)
         except Exception:
             continue
-        row.update(origins=origins, winner=origins[0] if origins else None)
         if not origins and not real:
             row['status'] = 'not-found'
         elif (origins and real and os.path.isabs(real)
@@ -152,11 +184,11 @@ def native_rows(organizer, paths):
     return rows
 
 
-def _file_stamp(s):
+def file_stamp(s):
     return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns
 
 
-def _hash_file(path, budget, deadline):
+def _hash_file(path, budget, deadline, capture=None):
     """Read at most the observed size, and retain only an unchanged file handle."""
     read = 0
     try:
@@ -166,10 +198,10 @@ def _hash_file(path, budget, deadline):
         size = observed.st_size
         if size > budget:
             return 'byte-limit', None, None, read
-        stamp = _file_stamp(observed)
+        stamp = file_stamp(observed)
         digest = hashlib.sha256()
         with _open_shared_read(path) as stream:
-            opened = _file_stamp(os.fstat(stream.fileno()))
+            opened = file_stamp(os.fstat(stream.fileno()))
             # Windows path-stat and handle-stat can report different ctime values.
             # Compare ctime only within the same stat method.
             if opened[:-1] != stamp[:-1]:
@@ -181,8 +213,10 @@ def _hash_file(path, budget, deadline):
                 if not chunk:
                     return 'file-changed', None, None, read
                 digest.update(chunk)
+                if capture is not None:
+                    capture.extend(chunk)
                 read += len(chunk)
-            if _file_stamp(os.fstat(stream.fileno())) != opened:
+            if file_stamp(os.fstat(stream.fileno())) != opened:
                 return 'file-changed', None, None, read
     except FileNotFoundError:
         return 'file-missing', None, None, read
@@ -193,8 +227,10 @@ def _hash_file(path, budget, deadline):
     return 'verified', digest.hexdigest(), stamp, read
 
 
-def hash_rows(native, budget, seconds):
+def hash_rows(native, budget, seconds, capture=None):
     """Hash distinct loose physical paths off Qt, within a shared budget."""
+    if capture is not None and (capture or len(native) != 1):
+        raise ValueError('Content capture requires one path and an empty buffer')
     rows, observed = {}, {}
     deadline = time.monotonic() + seconds
     for path, mapping in native.items():
@@ -206,7 +242,7 @@ def hash_rows(native, budget, seconds):
             if time.monotonic() >= deadline:
                 observed[real] = 'time-limit', None, None, 0
             else:
-                observed[real] = _hash_file(real, budget, deadline)
+                observed[real] = _hash_file(real, budget, deadline, capture)
                 budget -= observed[real][3]
         row['status'], row['sha256'], _, _ = observed[real]
     return rows, {key: state[2] for key, state in observed.items() if state[2] is not None}
@@ -221,7 +257,7 @@ def recheck_files(rows, stamps):
         real = row['real']
         if real not in same:
             try:
-                same[real] = _file_stamp(os.stat(real)) == stamps[real]
+                same[real] = file_stamp(os.stat(real)) == stamps[real]
             except OSError:
                 same[real] = False
         if not same[real]:

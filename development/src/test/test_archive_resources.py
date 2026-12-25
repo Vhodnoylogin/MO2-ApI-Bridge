@@ -47,18 +47,14 @@ class Resources(unittest.TestCase):
         self.addCleanup(replacement.stop)
 
     def test_subprocess_timeout_or_spawn_failure_removes_all_scratch(self):
-        for selected in (False, True):
-            for error in (subprocess.TimeoutExpired('7z', 1), OSError('cannot start')):
-                with self.subTest(selected=selected, error=type(error)), \
-                        patch.object(archives.subprocess, 'run', side_effect=[
-                            SimpleNamespace(returncode=0, stdout=LISTING), error]):
-                    with self.assertRaises(type(error)):
-                        if selected:
-                            self.extractor.unpack_selected('original.zip', ['chosen.txt'])
-                        else:
-                            self.extractor.unpack('original.zip')
-                    self.assertTrue(self.directories)
-                    self.assertFalse(any(os.path.exists(p) for p in self.directories + self.lists))
+        for error in (subprocess.TimeoutExpired('7z', 1), OSError('cannot start')):
+            with self.subTest(error=type(error)), \
+                    patch.object(archives.subprocess, 'run', side_effect=[
+                        SimpleNamespace(returncode=0, stdout=LISTING), error]):
+                with self.assertRaises(type(error)):
+                    self.extractor.unpack_selected('original.zip', ['chosen.txt'])
+                self.assertTrue(self.directories)
+                self.assertFalse(any(os.path.exists(p) for p in self.directories + self.lists))
 
     def test_list_creation_failure_also_removes_allocated_directory(self):
         with patch.object(archives.subprocess, 'run', return_value=SimpleNamespace(
@@ -69,7 +65,7 @@ class Resources(unittest.TestCase):
         self.assertTrue(self.directories)
         self.assertFalse(any(os.path.exists(p) for p in self.directories))
 
-    def test_both_backends_reject_unsupported_volumes_before_output(self):
+    def test_listing_and_selection_reject_unsupported_volumes_before_output(self):
         listing = LISTING.replace('Type = zip', 'Type = Rar\nMultivolume = +')
         with patch.object(archives.subprocess, 'run', return_value=SimpleNamespace(
                 returncode=0, stdout=listing)):
@@ -78,14 +74,14 @@ class Resources(unittest.TestCase):
                     if selected:
                         self.extractor.unpack_selected('original.rar', ['chosen.txt'])
                     else:
-                        self.extractor.unpack('original.rar')
+                        self.extractor.members('original.rar')
         self.assertEqual(self.directories, [])
 
-    def test_full_backend_validates_traversal_before_output(self):
+    def test_archive_listing_validates_traversal_before_output(self):
         with patch.object(archives.subprocess, 'run', return_value=SimpleNamespace(
                 returncode=0, stdout=LISTING.replace('chosen.txt', '../outside.txt'))):
             with self.assertRaises(ValueError):
-                self.extractor.unpack('original.zip')
+                self.extractor.members('original.zip')
         self.assertEqual(self.directories, [])
 
 

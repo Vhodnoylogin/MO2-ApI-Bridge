@@ -179,33 +179,40 @@ try:
     selected = svc.profiles_select(dict(key, profile='Copied'))
     check('selectApplied', selected['current'], 'Copied')
     check('selectUndo', svc.profiles_select(dict(key, **selected['undo']['body']))['current'], 'Claude')
-    check('localFlagsRefused', svc.profiles_local({'profile': 'Second'})['reason'], 'unsupported')
+    check('profileCapabilities', (svc.session()['capabilities']['profiles'],
+                                  '/profiles/local' in svc.routes()[1]),
+          (svc.profiles_capabilities(), False))
 finally:
     fx.cleanup()
 
 if os.name == 'nt':
-    # Simulate MO2 closing its borrowed handle while the process remains alive.
+    # MO2 gives the plugin a process handle to own until the HTTP service stops.
     owner_fx = fake_mo2.Fixture()
     owner_svc = services.Services(owner_fx.organizer, lambda fn, timeout=None: fn(), 'README.md')
     owner_svc.game_exe, owner_svc._self_hwnd = 'nosuch.exe', 0
     owned_child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(10)'],
                                    creationflags=subprocess.CREATE_NO_WINDOW)
     try:
-        borrowed = winapi.duplicate_process_handle(owned_child._handle)
-        owner_fx.organizer.start_result = borrowed
-        result = owner_svc.run(dict(key, binary='BorrowedHandleTest'))
+        transferred = fake_mo2.transferred_handle(owned_child)
+        owner_fx.organizer.start_result = transferred
+        result = owner_svc.run(dict(key, binary='TransferredHandleTest'))
         owned_handle = owner_svc.procs[result['key']][0]
-        winapi.close_process_handle(borrowed)
-        check('ownsBorrowedHandle', result['processHandleOwned'] and owned_handle != borrowed)
+        check('ownsTransferredHandle', result['processHandleOwned'] and owned_handle == transferred)
         proc = owner_svc.procs_list({})['procs'][0]
-        check('aliveAfterMo2ClosesHandle', proc['alive'] and proc['pid'] == owned_child.pid)
+        check('aliveAfterTransfer', proc['alive'] and proc['pid'] == owned_child.pid)
         owned_child.terminate(); owned_child.wait(timeout=3)
         proc = owner_svc.procs_list({})['procs'][0]
         check('ownedHandleReadsExit', not proc['alive'] and proc['exit'] is not None)
         check('deadIdentityKeepsExitTime', bool(proc['process']['exitTime']))
         owner_svc.launcher.close()
         check('ownedHandleReleased', winapi.process_id(owned_handle), 0)
-        check('invalidWaitIsNotZeroExit', isinstance(error(lambda: winapi.wait_process(owned_handle, 0)), RuntimeError))
+        # A closed handle number can immediately be recycled for a different object.
+        # Both forms of INVALID_HANDLE_VALUE are pseudo-handles on Windows.
+        import msvcrt
+        with open(__file__, 'rb') as ordinary_file:
+            check('invalidWaitIsNotZeroExit', all(
+                isinstance(error(lambda: winapi.wait_process(invalid, 0)), RuntimeError)
+                for invalid in (0, -1, winapi.INVALID_HANDLE, msvcrt.get_osfhandle(ordinary_file.fileno()))))
     finally:
         if owned_child.poll() is None: owned_child.terminate(); owned_child.wait(timeout=3)
         owner_svc.launcher.close(); owner_fx.cleanup()
@@ -235,9 +242,16 @@ if os.name == 'nt':
         check('processPath', os.path.normcase(identity['path']), os.path.normcase(sys.executable))
         check('processAlive', winapi.identity_alive(identity))
         check('pidReuseRefused', winapi.identity_alive(dict(identity, creationTime=identity['creationTime'] - 1)), False)
-        parent = winapi.identity_by_pid(os.getpid())
-        descendants = winapi.game_descendants(parent, os.path.basename(sys.executable).lower())
-        check('childCausalMatch', child.pid in [c['pid'] for c in descendants])
+        parent = winapi._open_process(os.getpid())
+        descendants = []
+        try:
+            roots = [(parent, winapi.process_identity(parent))]
+            descendants = winapi.open_process_descendants(roots, {os.path.basename(sys.executable)})
+            check('childCausalMatch', any(row['pid'] == child.pid for _, row in descendants))
+        finally:
+            winapi.close_process_handle(parent)
+            for handle, _ in descendants:
+                winapi.close_process_handle(handle)
     finally:
         child.terminate(); child.wait(timeout=3)
     check('processDead', winapi.identity_alive(identity), False)
@@ -305,6 +319,17 @@ app.processEvents()
 observer_thread.join(2)
 check('readStartedPending', isinstance(read_errors[0], operations.JobPending))
 check('readEventuallyPolls', read_runner.status(read_errors[0].job.identifier)['result'], {'read': 42})
+pending_id = read_errors[0].job.identifier
+delivered = []
+def ordinary_reads():
+    for number in range(16):
+        delivered.append(read_runner.call(lambda: number, timeout=2))
+reader = threading.Thread(target=ordinary_reads)
+reader.start()
+assert drain_until(lambda: not reader.is_alive())
+reader.join()
+assert delivered == list(range(16))
+assert list(read_runner.jobs) == [pending_id]
 # Host busy can change after admission while the real Qt job is still queued.
 from PyQt6.QtCore import Qt
 busy_fx = fake_mo2.Fixture()

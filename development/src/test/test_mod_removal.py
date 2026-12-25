@@ -88,10 +88,7 @@ class Removal(unittest.TestCase):
         self.assertEqual(plan['body']['selection'], record['selection'])
         self.assertEqual(plan['body']['files'],
                          [{'source': '00 Core/chosen.esp', 'destination': 'chosen.esp'}])
-        # Keep the old archive/name undo contract while disclosing its limited scope.
-        self.assertEqual(result['undo']['body'], {'archive': record['archive'], 'name': 'Alpha Mod'})
-        self.assertEqual(result['undo']['scope'], 'archive-only')
-        self.assertFalse(result['undo']['reconstructsRecordedSelection'])
+        self.assertEqual(result['undo'], plan)
         self.assertEqual(self.call()[1]['card']['installProvenanceRaw'], raw)
 
         def selected_native(body):
@@ -105,10 +102,8 @@ class Removal(unittest.TestCase):
             return {'created': target.absolutePath(), 'backend': 'native'}
         # Mock only the host pipeline: exercise the returned request's backend choice
         # and selected-file reconstruction against a real archive containing alternatives.
-        with patch.object(self.svc.installer, '_install_native', side_effect=selected_native), \
-                patch.object(self.svc.installer, '_install') as legacy:
+        with patch.object(self.svc.installer, '_install_native', side_effect=selected_native):
             restored = self.svc.install(plan['body'])
-        legacy.assert_not_called()
         self.assertEqual(restored['backend'], 'native')
         self.assertEqual(fake_mo2._files_under(restored['created']), ['chosen.esp'])
         with open(os.path.join(restored['created'], 'chosen.esp'), 'rb') as payload:
@@ -387,6 +382,42 @@ class Removal(unittest.TestCase):
         self.assertTrue(result['filesystemRemoved'])
         self.assertFalse(result['profilePersisted'])
         self.assertFalse(result['removalComplete'])
+
+    def test_archive_must_belong_to_downloads_before_native_removal(self):
+        other = self.fx.path('profiles', 'Claude', 'plugins.txt')
+        with patch.object(fake_mo2.FakeMod, 'installationFile', return_value=other), \
+                patch.object(self.svc.modops, 'remove_native') as remove, \
+                patch.object(mods.winapi, 'recycle') as recycle:
+            code, result = self.call(withArchive=True)
+        self.assertEqual((code, result['code']), (400, 'badRequest'))
+        remove.assert_not_called()
+        recycle.assert_not_called()
+        self.assertEqual(self.o.refreshed, 0)
+        self.assertTrue(os.path.isfile(other))
+
+    def test_replaced_download_is_kept_after_native_removal(self):
+        original = self.svc.modops.remove_native
+        archive = self.fx.path('downloads', 'Alpha Mod-101-1-0.7z')
+        def replaced(*args, **kwargs):
+            receipt = original(*args, **kwargs)
+            with open(archive, 'wb') as data:
+                data.write(b'new')
+            return receipt
+        with patch.object(self.svc.modops, 'remove_native', side_effect=replaced), \
+                patch.object(mods.winapi, 'recycle') as recycle:
+            code, result = self.call(withArchive=True)
+        recycle.assert_not_called()
+        self.assertEqual(code, 500)
+        self.assertTrue(result['removalComplete'] and result['partial'] and result['archiveKept'])
+        self.assertEqual(result['phase'], 'archive')
+        self.assertEqual(self.fx.read_bytes('downloads', os.path.basename(archive)), b'new')
+
+    def test_refused_recycle_never_reports_full_success(self):
+        with patch.object(mods.winapi, 'recycle', return_value=False):
+            code, result = self.call(withArchive=True)
+        self.assertEqual(code, 500)
+        self.assertFalse(result['applied'] or result['archiveRecycled'])
+        self.assertTrue(result['failed'] and result['partial'] and result['archiveKept'])
 
     def test_native_true_without_deletion_never_recycles_archive_or_succeeds(self):
         receipt = {'invoked': True, 'nativeReturned': True, 'removed': False}

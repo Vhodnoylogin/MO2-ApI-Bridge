@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fake_mo2
@@ -45,6 +46,31 @@ class UpdatePolicyPurityTests(unittest.TestCase):
 
 
 class UpdateTargetsTests(unittest.TestCase):
+    def test_local_mo2_sentinel_does_not_consume_quota_or_scan_downloads(self):
+        self.mod_metadata('Alpha Mod', modid=-1, installationFile='local.zip')
+        with patch.object(self.updater, '_fetch', side_effect=AssertionError) as fetch, \
+                patch.object(self.updater, '_downloads_meta', side_effect=AssertionError):
+            result = self.updater.updates({'mod': ['Alpha Mod']})
+        fetch.assert_not_called()
+        self.assertEqual(result['checked'], 0)
+        self.assertEqual(result['mods'][0]['nexusId'], -1)
+        self.assertEqual(result['mods'][0]['verdict'], 'NO-NEXUS-ID')
+
+    def test_one_native_lookup_per_mod_keeps_request_order_and_neighbours(self):
+        ml = self.fx.organizer.modList()
+        names = ['Gamma Mod', 'Alpha Mod', 'Unknown', 'Alpha Mod']
+        with patch.object(ml, 'getMod', wraps=ml.getMod) as get:
+            result, total, pages = self.updater._targets(names, False, 0, 5)
+            self.assertEqual(get.call_count, len(ml.allModsByProfilePriority()) + 1)
+            self.assertEqual([r['mod'] for r in result], names)
+            self.assertTrue(result[2]['missing'])
+            self.assertEqual(total, 3)
+            get.reset_mock()
+            result, total, all_pages = self.updater._targets([], True, 1, 2)
+            self.assertEqual(get.call_count, len(ml.allModsByProfilePriority()))
+            self.assertEqual(len(result), 2)
+            self.assertEqual(pages, all_pages)
+
     def setUp(self):
         self.fx = fake_mo2.Fixture()
         self.svc = services.Services(self.fx.organizer,
@@ -197,7 +223,9 @@ class UpdateTargetsTests(unittest.TestCase):
             return files, ''
 
         self.updater._fetch = fetch
-        result = self.updater.updates({'mod': ['Alpha Mod', 'Alpha Mod']})
+        with patch.object(self.updater, '_installed_time', wraps=self.updater._installed_time) as times:
+            result = self.updater.updates({'mod': ['Alpha Mod', 'Alpha Mod']})
+            self.assertEqual(len(times.call_args_list), len({c.args for c in times.call_args_list}))
         self.assertEqual((result['count'], result['checked'], len(calls)), (2, 2, 1))
         self.assertTrue(all('got' not in record for record in files))
         self.updater.updates({'mod': ['Alpha Mod']})

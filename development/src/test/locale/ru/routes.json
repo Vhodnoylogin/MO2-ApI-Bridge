@@ -7,7 +7,7 @@
  "routes.blank": "",
  "routes.blocked": "%(route)s заблокирован",
  "routes.dangerKeyWithheld": "замок на необратимом: ключ намеренно не передан",
- "routes.dirsFoundMeshes": "/dirs нашёл подкаталоги meshes",
+ "routes.dirsFoundMeshes": "/vfs?kind=dirs нашёл подкаталоги meshes",
  "routes.eachEntryAlive": "у каждой записи сказано, жива ли она",
  "routes.modCard": "/mod вернул карточку",
  "routes.modsCount": "модов",

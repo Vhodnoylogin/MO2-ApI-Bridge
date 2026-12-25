@@ -154,11 +154,14 @@ class BusyGuard(object):
     on_about_to_run = property(attrgetter('launches.on_about_to_run'))
     on_finished_run = property(attrgetter('launches.on_finished_run'))
 
+    def _game_executable(self):
+        name = self.o.managedGame().binaryName()
+        return os.path.basename((name or '').strip()).lower()
+
     def prime(self):
         """Remember the game's executable name. Called FROM the main thread, directly."""
         try:
-            self.game_exe = os.path.basename(
-                (self.o.managedGame().binaryName() or '').strip()).lower()
+            self.game_exe = self._game_executable()
         except Exception:
             self.game_exe = ''
         # Remember the window at the same time: we are on the main thread, no hurry.
@@ -183,9 +186,7 @@ class BusyGuard(object):
         """The game name from cache. If it was never cached - ask, but not for long."""
         if self.game_exe is None:
             try:
-                name = self.run_main(lambda: self.o.managedGame().binaryName(),
-                                     timeout=self.ctx.cfg.timeout('gameName'))
-                self.game_exe = os.path.basename((name or '').strip()).lower()
+                self.game_exe = self.run_main(self._game_executable, timeout=self.ctx.cfg.timeout('gameName'))
             except Exception:
                 return ''
         return self.game_exe

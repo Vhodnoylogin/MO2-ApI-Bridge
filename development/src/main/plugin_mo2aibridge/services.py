@@ -3,10 +3,13 @@
 
 import os
 from operator import attrgetter
+from pathlib import Path
 
-from . import (base, busy, config, install, installationaudit, launch, loadorder, mods,
+from . import (base, busy, config, fomod, inspection, install, installationaudit, launch, loadorder, mods,
                modalui, profiles, reading, updates)
 from .base import DANGER_KEY, DANGER_VALUE, one as _one  # noqa: F401
+
+API_DOCUMENT = Path(__file__).with_name('API.md')
 
 
 def _forward(owner, field):
@@ -30,7 +33,7 @@ class Endpoint:
 
 class Services(object):
     def __init__(self, organizer, run_main, docs_path, note=None, cfg=None, launches=None,
-                 order_refresh=None, mutations=None, retired=None):
+                 order_refresh=None, mutations=None, retired=None, events=None):
         # note - where to record launches; without it the plugin works silently.
         # cfg - settings; without them the built-in defaults are used and no file read.
         ctx = base.Context(organizer, run_main, docs_path,
@@ -44,7 +47,10 @@ class Services(object):
         self.cfg = ctx.cfg
         self.guard = busy.BusyGuard(ctx, launches)
         self.reader = reading.Reader(ctx, self.guard)
+        self.inspect = inspection.Inspection(self.reader)
+        self.event_log = events or inspection.Events()
         self.installer = install.Installer(ctx, self.guard)
+        self.fomod = fomod.Fomod(ctx, self.installer.archives)
         self.install_audit = installationaudit.InstallAudit(ctx, self.guard, self.installer,
                                                           self.reader)
         self.profileops = profiles.ProfileOps(ctx, self.guard)
@@ -81,25 +87,34 @@ class Services(object):
                 'capabilities': {
                     'pendingRetryImmediate': True, 'mutationExclusion': 'bridge-host-lifetime',
                     'drainingRestart': True, 'retiredOperationReadback': True,
+                    'profiles': self.profileops.capabilities(),
+                    'apiHelp': '/help', 'installBackends': ['native'],
                     'selectedInstallPreview': True, 'currentInstallVerification': True,
                     'selectedSourcesUnderFomod': True,
                     'qtModalInspection': True,
                     'launchOperationEvidence': True,
                     'vfsBatchVerification': True,
+                    'vfsBatchPathLimit': self.reader.limit('vfsVerifyPathLimit'),
+                    'vfsOriginsOnly': True, 'modToggleBatchLimit': self.modops.limit(),
                     'modPathAnalysis': True,
                     'expectedTargets': ['expectedServerBootId', 'expectedInstance', 'expectedProfile'],
                     'snapshotAtomic': False, 'externalWritersTracked': False},
                 'mutation': self.ctx.mutations.snapshot()}
 
+    def _mods_preview(self, body):
+        return self.modops.preview(body, self.reader)
+
+    def _events(self, q):
+        return self.event_log.read(q, self.ctx)
+
     def _operation_status(self, q):
         identifier = _one(q, 'id', '')
-        if _one(q, 'jobId', ''):
+        job = _one(q, 'jobId', '')
+        if job:
             if self.ctx.runner is None:
-                raise ValueError(base.i18n.t('err.noOperation', id=_one(q, 'jobId', '')))
-            return self.ctx.runner.status(_one(q, 'jobId', ''))
-        result = self.ctx.retired.status(identifier)
-        if result is None:
-            result = self.ctx.operations.status(identifier)
+                raise ValueError(base.i18n.t('err.noOperation', id=job))
+            return self.ctx.runner.status(job)
+        result = self.ctx.operation(identifier)
         if result['route'] == '/run':
             evidence = self.launcher.operation_launch(result['id'])
             if evidence is not None:
@@ -108,6 +123,10 @@ class Services(object):
 
     def _windows_modals(self, q=None):
         return self.run_main(modalui.inspect_modals)
+
+    def _help(self, q):
+        from . import __version__
+        return {'version': __version__, 'markdown': API_DOCUMENT.read_text(encoding='utf-8')}
 
     def routes(self):
         """Validate the declarations once before starting the HTTP server."""
@@ -124,42 +143,71 @@ class Services(object):
                 fresh.add(path)
         return get, post, frozenset(fresh)
 
-    ping = Endpoint('/ping', 'reader.ping')
+    # Session and discovery
+    help = Endpoint('/help', '_help')
     session = Endpoint('/session', '_session')
-    operation_status = Endpoint('/operations', '_operation_status')
+    events = Endpoint('/events', '_events')
+    ping = Endpoint('/ping', 'reader.ping')
     api = Endpoint('/api', 'reader.api')
+    operation_status = Endpoint('/operations', '_operation_status')
+
+    # Mods and updates
     mods = Endpoint('/mods', 'reader.mods')
     mod = Endpoint('/mod', 'reader.mod')
+    mod_conflicts = Endpoint('/mod/conflicts', 'reader.mod_conflicts')
+    mod_files = Endpoint('/mod/files', 'reader.mod_files')
     analyze = Endpoint('/analyze', 'reader.analyze')
-    profiles = Endpoint('/profiles', 'reader.profiles')
+    analyze_paths = Endpoint('/analyze/paths', 'reader.analyze_paths', post=True, fresh=True)
+    updates = Endpoint('/updates', 'updater.updates')
+    toggle = Endpoint('/toggle', 'modops.toggle', post=True)
+    mods_priority = Endpoint('/mods/priority', 'modops.mods_priority', post=True)
+    mods_rename = Endpoint('/mods/rename', 'modops.mods_rename', post=True)
+    mods_remove = Endpoint('/mods/remove', 'modops.mods_remove', post=True)
+    refresh = Endpoint('/refresh', 'modops.refresh', post=True)
+
+    # Profiles and snapshots
+    profiles = Endpoint('/profiles', 'profileops.profiles')
+    profile = Endpoint('/profile', 'profileops.profile')
     profiles_capabilities = Endpoint('/profiles/capabilities', 'profileops.capabilities')
+    profiles_clone = Endpoint('/profiles/clone', 'profileops.clone', post=True)
+    profiles_select = Endpoint('/profiles/select', 'profileops.select', post=True)
+    profiles_rename = Endpoint('/profiles/rename', 'profileops.rename', post=True)
+    snapshot = Endpoint('/snapshot', 'inspect.snapshot')
+    snapshot_diff = Endpoint('/snapshot/diff', 'inspect.diff', post=True, fresh=True)
+
+    # Plugins and dependencies
     plugins = Endpoint('/plugins', 'reader.plugins')
+    mods_preview = Endpoint('/mods/preview', '_mods_preview', post=True, fresh=True)
+    dependencies = Endpoint('/dependencies', 'inspect.graph')
+    diagnostics = Endpoint('/diagnostics', 'inspect.diagnostics')
+    plugins_state = Endpoint('/plugins/state', 'loadorder.plugins_state', post=True)
+    plugins_order = Endpoint('/plugins/order', 'loadorder.plugins_order', post=True)
+
+    # Virtual Data and Overwrite
     vfs = Endpoint('/vfs', 'reader.vfs')
+    install_target = Endpoint('/install/target', 'install_audit.target')
     origins = Endpoint('/origins', 'reader.origins')
     resolve = Endpoint('/resolve', 'reader.resolve')
-    dirs = Endpoint('/dirs', 'reader.dirs')
+    vfs_lookup = Endpoint('/vfs/lookup', 'reader.vfs_lookup', post=True, fresh=True)
+    vfs_verify = Endpoint('/vfs/verify', 'reader.vfs_verify', post=True, fresh=True)
+    dll = Endpoint('/runtime/dll', 'reader.dll')
+    overwrite = Endpoint('/overwrite', 'inspect.overwrite')
+    vfsexport = Endpoint('/vfsexport', 'reader.vfsexport', post=True)
+
+    # FOMOD and installation
+    fomod_options = Endpoint('/fomod/options', 'fomod.options')
+    fomod_validate = Endpoint('/fomod/validate', 'fomod.validate', post=True, fresh=True)
+    fomod_plan = Endpoint('/fomod/plan', 'fomod.plan', post=True, fresh=True)
+    install_preview = Endpoint('/install/preview', 'install_audit.preview', post=True)
+    install = Endpoint('/install', 'installer.install', post=True)
+    install_verify = Endpoint('/install/verify', 'install_audit.verify', post=True)
+
+    # Programs and windows
+    programs = Endpoint('/programs', 'launcher.programs')
+    edit_program = Endpoint('/programs/edit', 'launcher.edit_program', post=True)
+    run_preview = Endpoint('/run/preview', 'launcher.preview', post=True, fresh=True)
+    run = Endpoint('/run', 'launcher.run', post=True)
     procs_list = Endpoint('/procs', 'launcher.procs_list')
     windows = Endpoint('/windows', 'launcher.windows')
     windows_modals = Endpoint('/windows/modals', '_windows_modals')
-    updates = Endpoint('/updates', 'updater.updates')
-
-    refresh = Endpoint('/refresh', 'modops.refresh', post=True)
-    install = Endpoint('/install', 'installer.install', post=True)
-    install_preview = Endpoint('/install/preview', 'install_audit.preview', post=True)
-    install_verify = Endpoint('/install/verify', 'install_audit.verify', post=True)
-    toggle = Endpoint('/toggle', 'modops.toggle', post=True)
-    plugins_state = Endpoint('/plugins/state', 'loadorder.plugins_state', post=True)
-    plugins_order = Endpoint('/plugins/order', 'loadorder.plugins_order', post=True)
-    vfsexport = Endpoint('/vfsexport', 'reader.vfsexport', post=True)
-    run = Endpoint('/run', 'launcher.run', post=True)
     window = Endpoint('/window', 'launcher.window', post=True)
-    mods_priority = Endpoint('/mods/priority', 'modops.mods_priority', post=True)
-    mods_rename = Endpoint('/mods/rename', 'modops.mods_rename', post=True)
-    profiles_rename = Endpoint('/profiles/rename', 'profileops.rename', post=True)
-    profiles_clone = Endpoint('/profiles/clone', 'profileops.clone', post=True)
-    profiles_select = Endpoint('/profiles/select', 'profileops.select', post=True)
-    profiles_local = Endpoint('/profiles/local', 'profileops.local_flags', post=True)
-    mods_remove = Endpoint('/mods/remove', 'modops.mods_remove', post=True)
-
-    vfs_verify = Endpoint('/vfs/verify', 'reader.vfs_verify', post=True, fresh=True)
-    analyze_paths = Endpoint('/analyze/paths', 'reader.analyze_paths', post=True, fresh=True)

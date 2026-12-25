@@ -150,14 +150,14 @@ try:
             if action == 'close':
                 state['alive'] = False
             return 'test'
-        def children(_):
+        def buttons(_):
             state['alive'] = False
-            return [{'hwnd': 789, 'class': 'Button', 'text': 'OK'}]
+            return 1, [{'hwnd': 789, 'class': 'Button', 'text': 'OK'}]
         with patch.object(winapi, 'is_window', return_value=True), \
                 patch.object(winapi, 'identity_alive', side_effect=lambda _: state['alive']), \
                 patch.object(winapi, 'window_pid', return_value=123), \
                 patch.object(winapi, 'window_text', side_effect=title), \
-                patch.object(winapi, 'children', side_effect=children), \
+                patch.object(winapi, 'window_buttons', side_effect=buttons), \
                 patch.object(winapi, 'user32', SimpleNamespace(PostMessageW=lambda *args: posted.append(args))):
             try:
                 svc.window({'key': key, 'hwnd': 456, 'action': action, 'button': 'OK'})
@@ -170,7 +170,7 @@ try:
             patch.object(winapi, 'identity_alive', return_value=True), \
             patch.object(winapi, 'window_pid', side_effect=lambda hwnd: 123 if hwnd == 456 else 999), \
             patch.object(winapi, 'window_text', return_value='test'), \
-            patch.object(winapi, 'children', return_value=[{'hwnd': 789, 'class': 'Button', 'text': 'OK'}]), \
+            patch.object(winapi, 'window_buttons', return_value=(1, [{'hwnd': 789, 'text': 'OK'}])), \
             patch.object(winapi, 'user32', SimpleNamespace(PostMessageW=lambda *args: posted.append(args))):
         try:
             svc.window({'key': key, 'hwnd': 456, 'action': 'click', 'button': 'OK'})

@@ -105,9 +105,6 @@ DEFAULTS = {
     # different mod with the same id. The value here is a last resort for anyone whose MO2
     # will not name the section.
     'nexusDomainDefault': '',
-    # Data root folders for the fallback breadth-first VFS walk.
-    'walkRoots': ['meshes', 'textures', 'scripts', 'sound', 'music', 'interface', 'seq',
-                  'strings', 'video', 'grass', 'lodsettings', 'shadersfx', 'skse', 'source'],
     # Update checks through Nexus: the pause between requests protects the daily API
     # allowance, maxPerCall bounds a single /updates?all=1 call, and newerLimit says how
     # many newer files to name per role.

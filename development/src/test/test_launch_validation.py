@@ -28,9 +28,10 @@ try:
     svc.guard.game_exe = 'game.exe'
     fx.organizer.start_result = 123
     with ExitStack() as mocks:
-        mocks.enter_context(patch.object(winapi, 'duplicate_process_handle', return_value=456))
         mocks.enter_context(patch.object(winapi, 'process_id', return_value=42))
         mocks.enter_context(patch.object(winapi, 'process_identity', return_value=None))
+        # A dummy handle may refer to a signalled object in the test process.
+        mocks.enter_context(patch.object(winapi, 'process_running', return_value=None))
         close = mocks.enter_context(patch.object(winapi, 'close_process_handle'))
         wait = mocks.enter_context(patch.object(winapi, 'wait_process', return_value=0))
         template = {'binary': 'FakeTool.exe', 'wait': True,
@@ -72,12 +73,11 @@ try:
               (200, True, 1, True, 'refused', 'nativeStartUnconfirmed', 'unknown'))
         wait.assert_not_called()
         fx.organizer.start_result = 123
-        with patch.object(winapi, 'duplicate_process_handle', return_value=None):
-            code, result = svc.ctx.operations.invoke('/run', dict(template, wait=False), svc.run)
-        check('borrowedWithoutDuplicate',
+        code, result = svc.ctx.operations.invoke('/run', dict(template, wait=False), svc.run)
+        check('ownershipWithoutIdentity',
               (code, result['applied'], result['started'], result['processHandleOwned'],
                result['gameExitStatus'], result['operation']['state']),
-              (200, True, True, False, 'unknown', 'succeeded'))
+              (200, True, True, True, 'unknown', 'succeeded'))
 
         for timeout, expected in ((None, 3600.0), (0, 3600.0), ('2.5', 2.5),
                                   (-1, 0.0), (-1e308, 0.0),
@@ -99,7 +99,7 @@ try:
         check('argvPreserved', (first['argv'], fx.organizer.started[-1][1]),
               (body['argv'], services.launch.Launcher.arguments(body)))
         svc.launcher.close()
-        check('handleOwned', close.call_args.args, (456,))
+        check('handleOwned', close.call_args.args, (123,))
 finally:
     fx.cleanup()
 

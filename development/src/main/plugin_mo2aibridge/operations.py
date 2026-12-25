@@ -58,6 +58,14 @@ class MutationOwner:
         with self.lock:
             return {'generation': self._generation, 'active': self._current is not None}
 
+    def read_generation(self, *, sampling_boot=None):
+        """Only one Qt sample on the launching server can overlap a confirmed process wait."""
+        with self.lock:
+            lease = self._current
+            if lease and not (lease.waiting_for_process and sampling_boot == lease.boot_id):
+                raise ValueError('Bridge mutation active')
+            return self._generation
+
     def snapshot(self):
         with self.lock:
             lease = self._current
@@ -69,6 +77,19 @@ class MutationLease:
     def __init__(self, owner, operation, boot_id):
         self.owner, self.operation, self.boot_id = owner, operation, boot_id
         self.references = 1
+        self.waiting_for_process = False
+
+    @contextmanager
+    def process_wait(self):
+        with self.owner.lock:
+            if self.operation != 'run' or self.owner._current is not self:
+                raise RuntimeError(i18n.t('err.runnerClosed'))
+            self.waiting_for_process = True
+        try:
+            yield
+        finally:
+            with self.owner.lock:
+                self.waiting_for_process = False
 
     def retain(self):
         with self.owner.lock:
@@ -159,13 +180,12 @@ class Operations:
         expected = body.get('expectedServerBootId')
         if expected is not None and expected != self.boot_id:
             raise ValueError(i18n.t('err.bootMismatch'))
-        key = body.get('idempotencyKey') or body.get('operationId')
-        if key and expected is None:
-            raise ValueError(i18n.t('err.expectedBoot'))
         # The caller's operation ID is an alternative retry key; explicit key and ID
         # must both refer to the same record. No eviction can re-enable an old launch.
         aliases = [(route, kind, value) for kind, value in
                    (('key', body.get('idempotencyKey')), ('id', body.get('operationId'))) if value]
+        if aliases and expected is None:
+            raise ValueError(i18n.t('err.expectedBoot'))
         digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False,
                                           separators=(',', ':')).encode('utf-8')).hexdigest()
         with self.lock:

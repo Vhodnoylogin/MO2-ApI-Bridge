@@ -7,7 +7,7 @@
  "routes.blank": "",
  "routes.blocked": "%(route)s is blocked",
  "routes.dangerKeyWithheld": "the irreversible lock: the key is withheld on purpose",
- "routes.dirsFoundMeshes": "/dirs found the subfolders of meshes",
+ "routes.dirsFoundMeshes": "/vfs?kind=dirs found the subfolders of meshes",
  "routes.eachEntryAlive": "every entry says whether it is still alive",
  "routes.modCard": "/mod returned a card",
  "routes.modsCount": "mods",

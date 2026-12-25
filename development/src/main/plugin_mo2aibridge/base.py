@@ -31,6 +31,11 @@ def one(q, key, default):
     return v[0] if isinstance(v, list) and v else (v if isinstance(v, str) else default)
 
 
+def parameters(q):
+    """Single-valued query fields, in the same shape as a JSON request."""
+    return {key: one(q, key, None) for key in (q or {})}
+
+
 def flag(body, key, default=False):
     """A boolean field of the request body, strictly.
 
@@ -56,23 +61,47 @@ def flag(body, key, default=False):
     raise ValueError(i18n.t('err.badFlag', key=key, value=v))
 
 
-def folder_name(name):
-    """A single-component folder name fit to be joined into a path, or ValueError.
+def setting_bool(value):
+    if isinstance(value, bool):
+        return value
+    if type(value) is int and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str) and value.lower() in ('true', 'false', '1', '0'):
+        return value.lower() in ('true', '1')
+    return None
 
-    A mod name arrives from outside and is joined into a path inside mods\\. A single
-    component cannot escape that folder; anything else can. os.path.join on Windows drops
-    the first part when the second is absolute, so 'C:\\Users\\...' would name a stranger's
-    folder, and '..' would climb one level up - to the profiles, the downloads and
-    overwrite. The price of a miss here is other people's files in the Recycle Bin, so the
-    check comes before any work at all.
-    """
-    n = (name or '').strip()
-    if not n:
+
+_RESERVED_NAMES = frozenset({'CON', 'PRN', 'AUX', 'NUL', 'CONIN$', 'CONOUT$'} | {
+    prefix + digit for prefix in ('COM', 'LPT') for digit in '123456789¹²³'})
+
+
+def valid_component(name):
+    """A Windows path component, excluding device names, streams and aliases."""
+    return (isinstance(name, str) and bool(name) and not name.endswith((' ', '.'))
+            and not any(c in '<>:"/\\|?*' or ord(c) < 32 for c in name)
+            and name.partition('.')[0].rstrip(' ').upper() not in _RESERVED_NAMES)
+
+
+def folder_name(name):
+    """Mod folders must match the requested name exactly."""
+    if not isinstance(name, str) or not name.strip():
         raise ValueError(i18n.t('err.needName'))
-    if (n in ('.', '..') or os.path.basename(n) != n or ':' in n
-            or os.sep in n or (os.altsep and os.altsep in n)):
-        raise ValueError(i18n.t('err.badName', name=n))
-    return n
+    if not valid_component(name) or name != name.strip():
+        raise ValueError(i18n.t('err.badName', name=name))
+    return name
+
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def path_key(path):
+    """Canonical path for comparison only. Keep the native spelling for MO2 calls."""
+    return os.path.normcase(os.path.realpath(path))
 
 
 def inside(root, path):
@@ -121,6 +150,13 @@ def resolve_nexus_domain(game, domains, managed_game='', managed_domain='', fall
     return (fallback or '').strip()
 
 
+class NativeOperationError(RuntimeError):
+    def __init__(self, code, receipt=None):
+        self.code = code
+        self.receipt = dict(receipt or {}, failure=code)
+        super().__init__(i18n.t(self.message_key, reason=code))
+
+
 class Context(object):
     """Everything any area needs: MO2, the main thread, the log, the docs, the settings."""
 
@@ -137,21 +173,42 @@ class Context(object):
         self.boot_id = getattr(self.runner, 'boot_id', None) or uuid.uuid4().hex
         profile_path = safe(lambda: organizer.profile().absolutePath(), '')
         self.profiles_root = os.path.dirname(os.path.abspath(profile_path)) if profile_path else ''
-        self.instance_id = hashlib.sha256(os.path.normcase(os.path.realpath(
-            self.profiles_root)).encode('utf-8')).hexdigest()
+        self.instance_id = hashlib.sha256(path_key(self.profiles_root).encode('utf-8')).hexdigest()
         capacity = self.retired.remaining(cfg.get('operationLimit'))
         self.operations = operations.Operations(self.boot_id, capacity,
                                                 cfg.get('operationWaitSec'),
                                                 cfg.get('operationStageLimit'), note)
 
     def expected(self, body):
-        """Called on the Qt thread immediately before a targeted mutation."""
+        """Check target fields on Qt and return the profile from the same observation."""
+        profile = self.o.profile().name()
         for key, actual in (('expectedServerBootId', self.boot_id),
                             ('expectedInstance', self.instance_id),
-                            ('expectedProfile', self.o.profile().name())):
+                            ('expectedProfile', profile)):
             value = body.get(key)
             if value is not None and (not isinstance(value, str) or value != actual):
                 raise ValueError(i18n.t('err.expectedMismatch', field=key, actual=actual))
+        return profile
+
+    def read_boundary(self, body, *, single_sample=False):
+        """A cheap guard for native reads. Only Bridge writes carry a generation."""
+        profile = self.expected(body)
+        generation = self.mutations.read_generation(sampling_boot=self.boot_id if single_sample else None)
+        return profile, generation
+
+    def observe(self, body, read):
+        """Detach native values in one Qt job, detecting overlapping Bridge changes."""
+        def sample():
+            before = self.read_boundary(body, single_sample=True)
+            result = read()
+            if before != self.read_boundary(body, single_sample=True):
+                raise ValueError('Profile or Bridge state changed')
+            return before[0], result
+        return self.run_main(sample)
+
+    def operation(self, identifier):
+        previous = self.retired.status(identifier)
+        return self.operations.status(identifier) if previous is None else previous
 
 
 class Domain(object):
@@ -167,6 +224,10 @@ class Domain(object):
         self._domains = {}
 
     # ---- the shared change procedure ---------------------------------------
+    def busy_refusal(self, op):
+        stop = self.guard.refusal('op.' + op)
+        return self._refusal(stop, op, 'busy') if stop else None
+
     def change(self, op, fn, timeout=None, on_main=True, prepare=None):
         """Run a write operation through the shared procedure.
 
@@ -182,9 +243,9 @@ class Domain(object):
         back even for an obviously malformed request, or the reply will not reveal that the
         manager is busy at all.
         """
-        stop = self.guard.refusal('op.' + op)
+        stop = self.busy_refusal(op)
         if stop:
-            return self._refusal(stop, op, 'busy')
+            return stop
         if prepare is not None:
             stop = prepare()
             if stop:
@@ -208,10 +269,7 @@ class Domain(object):
             def checked():
                 # Admission can precede Qt execution by seconds. A launch or modal may
                 # have made the host busy while this job was waiting in the queue.
-                stop = self.guard.refusal('op.' + op)
-                if stop:
-                    return self._refusal(stop, op, 'busy')
-                return fn()
+                return self.busy_refusal(op) or fn()
             res = self.run_main(checked, timeout=timeout) if timeout else self.run_main(checked)
         else:
             res = fn()

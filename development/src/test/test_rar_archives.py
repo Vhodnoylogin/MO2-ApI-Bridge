@@ -138,18 +138,6 @@ class RarArchives(unittest.TestCase):
                 self.assertEqual(integrity.returncode, 0, integrity.stdout + integrity.stderr)
                 self.assertEqual(installer.file_sha256(archive), original_hash)
 
-    def test_copy_backend_extracts_all_owned_files_without_changing_source(self):
-        for kind, builder in FORMATS:
-            with self.subTest(format=kind):
-                archive, original_hash = self.archive(kind, builder)
-                root = self.svc.installer._unpack(archive)
-                try:
-                    self.assert_payloads(root, set(PAYLOADS))
-                    self.assertTrue(Path(root, 'empty').is_dir())
-                finally:
-                    shutil.rmtree(root)
-                self.assertEqual(installer.file_sha256(archive), original_hash)
-
     def test_selected_backend_extracts_exact_payload_and_fomod_without_changing_source(self):
         for kind, builder in FORMATS:
             with self.subTest(format=kind):
@@ -182,10 +170,9 @@ class RarArchives(unittest.TestCase):
     def test_archive_commands_never_wait_for_interactive_password_input(self):
         archive, _original_hash = self.archive('Rar5', rar5_bytes)
         actual_run = subprocess.run
-        for selected in (False, True):
+        with self.subTest(archive=archive):
             with patch.object(installer.subprocess, 'run', wraps=actual_run) as run:
-                root = (self.svc.installer._unpack_selected(archive, [CHOSEN]) if selected
-                        else self.svc.installer._unpack(archive))
+                root = self.svc.installer._unpack_selected(archive, [CHOSEN])
                 try:
                     self.assertGreaterEqual(run.call_count, 1)
                     for call in run.call_args_list:

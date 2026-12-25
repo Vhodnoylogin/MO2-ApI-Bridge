@@ -1,18 +1,30 @@
 # -*- coding: utf-8 -*-
-"""Profile mutations through MO2's own profile manager, with the shared locks."""
+"""Profile discovery, settings evidence and changes through MO2's profile manager."""
 import os
-import re
 
 from . import i18n, nativeui
-from .base import Domain, inside
+from .base import Domain, inside, parameters, safe, setting_bool, valid_component
+
+_LOCAL_FLAGS = {'localSaves': 'LocalSaves', 'localSettings': 'LocalSettings'}
+
+
+def profile_settings(destination):
+    from PyQt6.QtCore import QSettings
+    path = os.path.join(destination, 'settings.ini')
+    if (os.path.realpath(destination) != os.path.abspath(destination)
+            or not inside(destination, path) or os.path.islink(path)
+            or os.stat(path).st_nlink != 1):
+        raise ValueError('Unsafe profile settings path')
+    settings = QSettings(path, QSettings.Format.IniFormat)
+    settings.setFallbacksEnabled(False)
+    if settings.status() != QSettings.Status.NoError:
+        raise ValueError('Unreadable profile settings')
+    return settings
 
 
 def profile_name(value):
     """A Windows directory component, without silently correcting the caller's name."""
-    if (not isinstance(value, str) or not value or value != value.strip()
-            or value.endswith('.') or re.search(r'[<>:"/\\|?*\x00-\x1f]', value)
-            or value in ('.', '..')
-            or re.match(r'^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)', value, re.I)):
+    if not valid_component(value) or value != value.strip():
         raise ValueError(i18n.t('err.profileName', name=value))
     return value
 
@@ -24,41 +36,90 @@ class ProfileOps(Domain):
         self.clone_native = nativeui.clone
         self.select_native = nativeui.select
 
+    @staticmethod
+    def _names(root):
+        with os.scandir(root) as entries:
+            return [entry.name for entry in entries if entry.is_dir()]
+
+    def profiles(self, q=None):
+        def current():
+            profile = self.o.profile()
+            return profile.name(), os.path.dirname(profile.absolutePath())
+        name, root = self.run_main(current)
+        return dict(current=name, profiles=sorted(self._names(root)), path=root)
+
     def capabilities(self, q=None):
         return {'profileRename': 'nativeQt', 'profileClone': 'nativeQt',
-                'profileSelect': 'nativeQt', 'localSaves': 'unavailable',
+                'profileSelect': 'nativeQt', 'cloneFlags': list(_LOCAL_FLAGS), 'localSaves': 'unavailable',
                 'localSettings': 'unavailable', 'rootBuilder': 'unavailable',
                 'why': i18n.t('err.profileCapabilities')}
 
     def _target(self, value):
         profile_name(value)
         root = self.ctx.profiles_root
-        matches = [n for n in os.listdir(root) if n.casefold() == value.casefold()
-                   and os.path.isdir(os.path.join(root, n))]
+        matches = [n for n in self._names(root) if n.casefold() == value.casefold()]
         if len(matches) != 1:
             raise ValueError(i18n.t('err.noSuchProfile', profile=value))
-        path = os.path.join(root, matches[0])
+        return matches[0], self._path(matches[0])
+
+    def _path(self, name):
+        root = self.ctx.profiles_root
+        path = os.path.join(root, name)
         if not inside(root, path):
-            raise ValueError(i18n.t('err.profilePath', profile=value))
-        return matches[0], path
+            raise ValueError(i18n.t('err.profilePath', profile=name))
+        return path
+
+    def _destination(self, name):
+        root = self.ctx.profiles_root
+        path = self._path(name)
+        if os.path.lexists(path) or any(n.casefold() == name.casefold() for n in os.listdir(root)):
+            raise ValueError(i18n.t('err.profileExists', profile=name))
+        return path
+
+    def profile(self, q):
+        """Observe live flags for the current profile or read an inactive copy's INI."""
+        args = parameters(q)
+        name = args.get('name')
+        if name is not None:
+            profile_name(name)
+
+        def current():
+            boundary = self.ctx.read_boundary(args)
+            if name is not None and name.casefold() != boundary[0].casefold():
+                return boundary, None
+            profile = self.o.profile()
+            flags = {key: safe(lambda: getattr(profile, key + 'Enabled')()) for key in _LOCAL_FLAGS}
+            if boundary != self.ctx.read_boundary(args):
+                raise ValueError('Profile or Bridge state changed')
+            return boundary, flags
+
+        boundary, live = self.run_main(current)
+        if live is not None:
+            return dict(profile=boundary[0], current=True, source='MO2', **live)
+        name, path = self._target(name)
+        try:
+            flags = self._saved_flags(profile_settings(path))
+        except FileNotFoundError:
+            flags = dict.fromkeys(_LOCAL_FLAGS)
+        if self.run_main(lambda: self.ctx.read_boundary(args)) != boundary:
+            raise ValueError('Profile or Bridge state changed')
+        return dict(profile=name, current=False, source='settings.ini', **flags)
+
+    def _dialog(self, action, *names):
+        action(*names, self.timeout('profileRename'), int(self.cfg.get('profileDialogPollMs')))
 
     def select(self, body):
         def prepare():
             profile_name(body.get('profile'))
         def work():
-            stop = self.guard.refusal('op.profileSelect')
-            if stop:
-                return self._refusal(stop, 'profileSelect', 'busy')
-            self.ctx.expected(body)
+            previous = self.ctx.expected(body)
             name, path = self._target(body['profile'])
-            previous = self.o.profile().name()
             if name == previous:
                 return {'applied': False, 'reason': 'unchanged', 'current': previous}
             stop = self.danger(body, 'profileSelect')
             if stop:
                 return stop
-            self.select_native(name, self.timeout('profileRename'),
-                               int(self.cfg.get('profileDialogPollMs')))
+            self._dialog(self.select_native, name)
             actual = self.o.profile().name()
             if actual != name:
                 raise RuntimeError(i18n.t('err.profileSelectFailed', profile=name))
@@ -68,44 +129,53 @@ class ProfileOps(Domain):
                            timeout=self.timeout('profileRename') + 5)
 
     def clone(self, body):
+        flags = {k: body[k] for k in _LOCAL_FLAGS if k in body}
         def prepare():
+            if any(type(v) is not bool for v in flags.values()):
+                raise ValueError('Expected boolean clone settings')
             profile_name(body.get('profile'))
             profile_name(body.get('newName'))
         def work():
-            stop = self.guard.refusal('op.profileClone')
-            if stop:
-                return self._refusal(stop, 'profileClone', 'busy')
-            self.ctx.expected(body)
+            current = self.ctx.expected(body)
             name, source = self._target(body['profile'])
             new = body['newName']
-            destination = os.path.join(self.ctx.profiles_root, new)
-            if (not inside(self.ctx.profiles_root, destination)
-                    or any(n.casefold() == new.casefold() for n in os.listdir(self.ctx.profiles_root))):
-                raise ValueError(i18n.t('err.profileExists', profile=new))
-            current = self.o.profile().name()
+            destination = self._destination(new)
             stop = self.danger(body, 'profileClone')
             if stop:
                 return stop
-            self.clone_native(name, new, self.timeout('profileRename'),
-                              int(self.cfg.get('profileDialogPollMs')))
+            self._dialog(self.clone_native, name, new)
             if not os.path.isdir(destination) or self.o.profile().name() != current:
                 raise RuntimeError(i18n.t('err.profileRenameFailed', profile=name, newName=new))
+            if flags:
+                try:
+                    self._clone_settings(destination, flags)
+                except Exception as exc:
+                    return dict(applied=False, failed=True, partial=True, created=True,
+                                newName=new, error=str(exc), reconciliationRequired=True)
             return {'applied': True, 'profile': name, 'newName': new, 'current': current,
+                    'cloneSettings': flags,
                     'fromPath': source, 'toPath': destination, 'created': True,
                     'reversal': {'createdProfile': new, 'createdPath': destination,
                                  'sourceProfile': name, 'sourcePath': source}}
         return self.change('profileClone', work, prepare=prepare,
                            timeout=self.timeout('profileRename') + 5)
 
-    def local_flags(self, body):
-        # Disabling these via MO2's remembered QuestionBox may delete data before
-        # a caller can choose "No". No stable public setter is exposed by mobase.
-        def work():
-            self.ctx.expected(body)
-            name, _ = self._target(body.get('profile'))
-            return {'applied': False, 'reason': 'unsupported', 'profile': name,
-                    'why': i18n.t('err.profileCapabilities')}
-        return self.change('profileLocalFlags', work)
+    @staticmethod
+    def _saved_flags(settings):
+        flags = {key: setting_bool(settings.value(field)) for key, field in _LOCAL_FLAGS.items()}
+        if settings.status() != settings.Status.NoError:
+            raise ValueError('Unreadable profile settings')
+        return flags
+
+    def _clone_settings(self, destination, flags):
+        # Only the newly created inactive copy. Never invoke destructive MO2 prompts.
+        settings = profile_settings(destination)
+        for key, value in flags.items():
+            settings.setValue(_LOCAL_FLAGS[key], value)
+        settings.sync()
+        observed = self._saved_flags(settings)
+        if any(observed[k] != v for k, v in flags.items()):
+            raise ValueError('Clone settings not confirmed')
 
     def rename(self, body):
         def prepare():
@@ -115,21 +185,10 @@ class ProfileOps(Domain):
             profile_name(body['newName'])
 
         def work():
-            stop = self.guard.refusal('op.profileRename')
-            if stop:
-                return self._refusal(stop, 'profileRename', 'busy')
-            self.ctx.expected(body)
-            current = self.o.profile().name()
-            root = os.path.dirname(os.path.abspath(self.o.profile().absolutePath()))
-            names = sorted(n for n in os.listdir(root) if os.path.isdir(os.path.join(root, n)))
-            requested, new = body['profile'], body['newName']
-            matches = [n for n in names if n.casefold() == requested.casefold()]
-            if len(matches) != 1:
-                raise ValueError(i18n.t('err.noSuchProfile', profile=requested))
-            name = matches[0]
-            src, dst = os.path.join(root, name), os.path.join(root, new)
-            if not inside(root, src) or not inside(root, dst):
-                raise ValueError(i18n.t('err.profilePath', profile=name))
+            current = self.ctx.expected(body)
+            new = body['newName']
+            name, src = self._target(body['profile'])
+            dst = os.path.join(self.ctx.profiles_root, new)
             card = {'profile': name, 'newName': new, 'current': current,
                     'fromPath': src, 'toPath': dst}
             if name == new:
@@ -139,14 +198,12 @@ class ProfileOps(Domain):
                 card.update(applied=False, reason='activeProfile',
                             why=i18n.t('err.activeProfile', profile=name))
                 return card
-            if any(n.casefold() == new.casefold() for n in names) or os.path.lexists(dst):
-                raise ValueError(i18n.t('err.profileExists', profile=new))
+            self._destination(new)
             stop = self.danger(body, 'profileRename')
             if stop:
                 stop.update(card)
                 return stop
-            self.rename_native(name, new, self.timeout('profileRename'),
-                               int(self.cfg.get('profileDialogPollMs')))
+            self._dialog(self.rename_native, name, new)
             if (os.path.lexists(src) or not os.path.isdir(dst)
                     or self.o.profile().name() != current):
                 raise RuntimeError(i18n.t('err.profileRenameFailed', profile=name, newName=new))

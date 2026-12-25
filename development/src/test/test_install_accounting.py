@@ -101,7 +101,6 @@ class Accounting(unittest.TestCase):
         self.stack.enter_context(patch.object(native, 'install', side_effect=self.native_install))
         self.stack.enter_context(patch.object(native, 'refresh_downloads', create=True,
             side_effect=lambda *a, **kw: {'verified': self.behavior != 'model-stale', 'found': True}))
-        self.stack.enter_context(patch.object(self.svc.installer, '_unpack', side_effect=self.unpack))
         self.stack.enter_context(patch.object(self.svc.installer, '_unpack_selected',
             side_effect=lambda arc, sources: self.unpack(arc)))
 
@@ -207,7 +206,11 @@ class Accounting(unittest.TestCase):
     def test_one_archive_source_can_fill_two_distinct_destinations(self):
         self.body['files'].append({'source': '00 Core/payload.esp',
                                    'destination': 'other/payload.esp'})
-        result = self.svc.install(self.body)
+        with patch.object(installer, 'file_sha256', wraps=installer.file_sha256) as hashes:
+            result = self.svc.install(self.body)
+        sources = [call.args[0] for call in hashes.call_args_list
+                   if call.args[0].endswith(os.path.join('00 Core', 'payload.esp'))]
+        self.assertEqual(len(sources), 1)
         self.assertTrue(result['installationComplete'])
         self.assertEqual(result['files'], 2)
         rows = result['installProvenance']['files']
@@ -369,14 +372,48 @@ class Accounting(unittest.TestCase):
                     meta.setValue('signedURL', 'opaque-scratch-value-preserved')
                     meta.sync()
 
-    def test_successful_legacy_copy_discloses_incomplete_accounting(self):
-        body = {'archive': self.archive, 'name': 'Legacy Selection', 'paths': ['00 Core']}
-        result = self.svc.install(body)
-        self.assertTrue(result['applied'])
-        self.assertEqual(result['backend'], 'copy')
-        self.assertFalse(result['installationComplete'])
-        self.assertFalse(result['archiveInstalled'])
-        self.assertTrue(result['accountingRequired'])
+    def test_archive_inspection_keeps_unknowns_and_rejects_entities(self):
+        parser = importlib.import_module(common.NAME + '.fomod')
+        xml = b'<config><moduleDependencies><fileDependency file="A.esp" state="Active"/><flagDependency flag="VR" value="1"/></moduleDependencies></config>'
+        deps = parser.parse(xml).find('moduleDependencies')
+        self.assertIsNone(parser.condition(deps, {'a.esp': 'Active'}, {}))
+        self.assertFalse(parser.condition(deps, {'a.esp': 'Inactive'}, {}))
+        for bad in [b'<!DOCTYPE x><config/>', b'<bad/>', b'<config>', '<!DOCTYPE x><config/>'.encode('utf-16')]:
+            with self.assertRaises(ValueError):
+                parser.parse(bad)
+
+    def test_explicit_fomod_choice_and_conditional_override(self):
+        parser = importlib.import_module(common.NAME + '.fomod')
+        root = parser.parse(b"""
+        <config><requiredInstallFiles><folder source="Core" destination=""/></requiredInstallFiles>
+        <installSteps><installStep name="Runtime"><optionalFileGroups>
+        <group type="SelectExactlyOne" name="Choose"><plugins>
+        <plugin name="VR"><description>VR only</description>
+        <conditionFlags><flag name="VR">1</flag></conditionFlags>
+        <typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+        <plugin name="SE"><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>
+        </plugins></group></optionalFileGroups></installStep></installSteps>
+        <conditionalFileInstalls><patterns><pattern><dependencies>
+        <flagDependency flag="VR" value="1"/></dependencies><files>
+        <file source="VR/a.dll" destination="a.dll" priority="1"/>
+        </files></pattern></patterns></conditionalFileInstalls></config>""")
+        for ids in [set(), {'0.0.0', '0.0.1'}, {'absent'}]:
+            self.assertTrue(parser.choices(root, {}, ids)[2])
+        info, entries, problems = parser.choices(root, {}, {'0.0.0'})
+        self.assertFalse(problems)
+        self.assertEqual(info['groups'][0]['options'][0]['name'], 'VR')
+        members = {'core/a.dll': 'Core/a.dll', 'vr/a.dll': 'VR/a.dll'}
+        self.assertEqual(parser.mappings(entries, members, ''),
+                         [dict(source='VR/a.dll', destination='a.dll')])
+        entries[1].set('priority', '0')
+        with self.assertRaises(ValueError):
+            parser.mappings(entries, members, '')
+
+    def test_retired_copy_inputs_never_start_installation(self):
+        for update in ({'paths': ['']}, {'native': False}, {'native': None},
+                       {'mode': 'merge'}, {'mode': 'replace'}, {'mode': ''}):
+            with self.assertRaises(ValueError):
+                self.svc.install(dict(self.body, **update))
         self.assertEqual(self.calls, [])
 
 

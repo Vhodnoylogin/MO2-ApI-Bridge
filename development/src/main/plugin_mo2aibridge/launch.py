@@ -14,8 +14,8 @@ import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
-from . import config, i18n, operations, winapi
-from .base import Domain, flag, one, safe
+from . import config, i18n, operations, programs, winapi
+from .base import Domain, flag, one, path_key, safe
 
 
 SKSE_LOADERS = {
@@ -53,10 +53,6 @@ class LaunchEvidence:
         return 'loader' if name == self.loader_exe else 'game'
 
 
-def path_key(path):
-    return os.path.normcase(os.path.realpath(path))
-
-
 def process_card(handle, identity):
     """Capture exit evidence by the same owned handle used to identify the process."""
     running = winapi.process_running(handle)
@@ -78,34 +74,13 @@ def game_outcome(root, children):
     return {'gameAlive': running, 'gameExit': code, 'gameExitStatus': state}
 
 
-def parse_run_request(body, default_timeout):
-    """Normalize launch input without starting or inspecting a process."""
-    if not body.get('binary'):
-        raise ValueError(i18n.t('err.needBinary'))
-    wait = flag(body, 'wait')
-    timeout = None
-    if wait:
-        try:
-            timeout = float(body.get('timeout') or default_timeout)
-        except (TypeError, ValueError, OverflowError):
-            raise ValueError(i18n.t('err.runTimeout')) from None
-        # WaitForSingleObject takes DWORD milliseconds; 0xffffffff means infinite.
-        if not math.isfinite(timeout) or timeout > ((1 << 32) - 2) / 1000:
-            raise ValueError(i18n.t('err.runTimeout'))
-        timeout = max(0.0, timeout)
-    request = {'binary': body['binary'], 'args': Launcher.arguments(body),
-               'cwd': body.get('cwd') or '', 'wait': wait, 'timeout': timeout}
-    if 'argv' in body:
-        request['argv'] = list(body['argv'])
-    return request
-
-
 class Launcher(Domain):
 
     def __init__(self, ctx, guard):
         super().__init__(ctx, guard)
         # What the bridge launched this session: key -> (handle, pid, name)
         self.procs = {}
+        self._edited_programs = None
         self.seq = 0
         self.lock = threading.RLock()
         self.identities, self.evidence, self.operation_keys = {}, {}, {}
@@ -164,24 +139,87 @@ class Launcher(Domain):
         # MO2 joins its argument fragments; quote ordinary argv items before that join.
         return [subprocess.list2cmdline([value]) for value in values]
 
-    def run(self, body):
-        """Launch a tool inside the VFS.
+    def _request(self, body):
+        """Normalize launch input without starting or inspecting a process."""
+        wait = flag(body, 'wait')
+        default_timeout = self.timeout('runWait') if wait and not body.get('timeout') else None
+        if (not isinstance(body.get('binary'), str) or not body['binary'].strip()
+                or chr(0) in body['binary']):
+            raise ValueError(i18n.t('err.needBinary'))
+        cwd = body.get('cwd', '')
+        args = body.get('args', [])
+        if (not isinstance(cwd, str) or chr(0) in cwd or not isinstance(args, list)
+                or any(not isinstance(a, str) or chr(0) in a for a in args)):
+            raise ValueError(i18n.t('err.runArgv'))
+        timeout = None
+        if wait:
+            try:
+                timeout = float(body.get('timeout') or default_timeout)
+            except (TypeError, ValueError, OverflowError):
+                raise ValueError(i18n.t('err.runTimeout')) from None
+            # WaitForSingleObject takes DWORD milliseconds; 0xffffffff means infinite.
+            if not math.isfinite(timeout) or timeout > ((1 << 32) - 2) / 1000:
+                raise ValueError(i18n.t('err.runTimeout'))
+            timeout = max(0.0, timeout)
+        request = {'binary': body['binary'], 'args': self.arguments(body),
+                   'cwd': body.get('cwd') or '', 'wait': wait, 'timeout': timeout}
+        if 'argv' in body:
+            request['argv'] = list(body['argv'])
+        return request
 
-        binary is the executable's name AS REGISTERED in MO2, not a path: given a full path,
-        startApplication silently creates no process at all.
-        """
+    def _catalog(self):
+        catalog = programs.inventory(self.o, self._edited_programs)
+        if catalog['settingsAvailable'] and all(r['source'] != 'editor' for r in catalog['programs']):
+            self._edited_programs = None
+        return catalog
+
+    def edit_program(self, body):
+        def apply():
+            profile = self.ctx.expected(body)
+            action, title, fields = programs.parse_edit(body)
+            before = {r['title']: r for r in self._catalog()['programs']}
+            target = fields.get('title', title)
+            result = programs.edit(self.o, action, title, fields, lambda: self.ctx.expected(body))
+            rows = result.pop('rows', None)
+            if rows is not None:
+                for row in rows:
+                    source = title if row['title'] == target else row['title']
+                    row['toolbar'] = before.get(source, {}).get('toolbar', False)
+                self._edited_programs = rows
+                catalog = self._catalog()
+                result['menuMatches'] = catalog['menuMatches']
+                if not result['menuMatches']:
+                    result.update(applied=None, reason='menuMismatch')
+                current = next((r for r in catalog['programs'] if r['title'] == target), None)
+                if action == 'rename':
+                    result['newTitle'] = target
+                    if any(r['title'] == title for r in catalog['programs']):
+                        result.update(applied=None, reason='readbackMismatch')
+                if ((current is None) != (action == 'remove') or
+                        any(key in fields and (current or {}).get(key) != fields[key]
+                            for key in ('customOverwrite', 'forcedLibrariesEnabled'))):
+                    result.update(applied=None, reason='readbackMismatch')
+            return dict(result, profile=profile, action=action, title=title)
+        return self.change('programs', apply, prepare=lambda: self.danger(body, 'programs'))
+
+    def programs(self, _):
+        profile, catalog = self.ctx.observe({}, self._catalog)
+        return dict(catalog, profile=profile)
+
+    def preview(self, body):
+        request = self._request(body)
+        profile, (blocked, catalog) = self.ctx.observe(
+            body, lambda: (self.guard.refusal('op.run'), self._catalog()))
+        return dict(request, profile=profile, blocked=blocked, started=False,
+                    **programs.resolve(request, catalog))
+
+    def run(self, body):
+        """Launch through MO2 by registered title or file path."""
         request = None
         def prepare():
             nonlocal request
-            if not body.get('binary'):
-                raise ValueError(i18n.t('err.needBinary'))
-            default_timeout = (self.timeout('runWait')
-                               if flag(body, 'wait') and not body.get('timeout') else None)
-            request = parse_run_request(body, default_timeout)
-            # Launching is the bridge's most dangerous operation: a foreign process comes up
-            # under MO2 with the virtual Data, and what it does to the setup is beyond the
-            # bridge's control. So on top of the busy lock there is the irreversible key,
-            # the same one removal uses.
+            request = self._request(body)
+            # A launched program can modify the virtual Data outside Bridge.
             stop = self.danger(body, 'run')
             if stop:
                 stop.update({'binary': body.get('binary'), 'args': body.get('args') or []})
@@ -199,30 +237,30 @@ class Launcher(Domain):
             # The flag lives inside a single main-thread job: MO2 calls onAboutToRun
             # synchronously from startApplication, and jobs run one at a time.
             self.ctx.expected(body)
-            stop = self.guard.refusal('op.run')
+            stop = self.busy_refusal('run')
             if stop:
-                return self._refusal(stop, 'run', 'busy')
+                return stop
             game_directory = (safe(lambda: self.o.managedGame().gameDirectory().absolutePath(), '')
                               if loader_exe else '')
             with self.guard.starting():
-                borrowed = self.o.startApplication(binary, args, cwd)
-            if not winapi.valid_process_handle(borrowed):
+                handle = self.o.startApplication(binary, args, cwd)
+            # OrganizerProxy::startApplication transfers ownership via
+            # stealProcessHandle().release(). The Python wrapper returns its integer
+            # unchanged. We never pass it back to MO2's waitForApplication.
+            pid = winapi.process_id(handle) if winapi.valid_process_handle(handle) else 0
+            if not pid:
+                # A stale value may designate an unrelated non-process object.
                 return False, None, 0, None, game_directory
-            handle = winapi.duplicate_process_handle(borrowed)
-            pid = winapi.process_id(handle or borrowed)
-            # A non-sentinel handle may be stale or belong to a different object.
-            if not pid or pid == os.getpid():
-                if handle:
+            if pid == os.getpid():
+                winapi.close_process_handle(handle)
+                return False, None, 0, None, game_directory
+            identity = safe(lambda: winapi.process_identity(handle))
+            with self.lock:
+                if self.closed:
                     winapi.close_process_handle(handle)
-                return False, None, 0, None, game_directory
-            identity = winapi.process_identity(handle) if handle else None
-            if handle:
-                with self.lock:
-                    if self.closed:
-                        winapi.close_process_handle(handle)
-                        handle = None
-                    else:
-                        self.owned_handles.add(handle)
+                    handle = None
+                else:
+                    self.owned_handles.add(handle)
             return True, handle, pid, identity, game_directory
         launch = self.run_main(start)
         if isinstance(launch, dict):
@@ -263,8 +301,12 @@ class Launcher(Domain):
             # releases the GIL and stalls the whole interpreter along with the server - the
             # bridge goes silent entirely.
             with self._using_handles() as allowed:
-                res['exit'] = winapi.wait_process(handle, request['timeout']) if handle and allowed else None
-                res['waitedBy'] = 'WaitForSingleObject' if handle and allowed else 'unavailable'
+                if handle and allowed:
+                    with operations.mutation().process_wait():
+                        res['exit'] = winapi.wait_process(handle, request['timeout'])
+                    res['waitedBy'] = 'WaitForSingleObject'
+                else:
+                    res.update(exit=None, waitedBy='unavailable')
         with self._using_handles() as allowed:
             snapshot = self._launch_snapshot(key, allowed)
         for name in ('operationRecordId', 'operationId', 'callerRunId', 'process',
@@ -371,25 +413,14 @@ class Launcher(Domain):
         return None
 
     def procs_list(self, _=None):
-        """What the bridge launched this session - with a mark for whether it is still alive.
-
-        The list accumulates from the first launch and never prunes itself: MO2 does not
-        report the completion of our own launches, so there is nothing to wait for. While
-        the mark was missing, three long-closed TexGen runs from the checks looked like three
-        running programs and raised a false alarm in a neighbouring chat. So liveness is
-        asked of the system on every call.
-        """
+        """Recheck liveness even for tools whose completion MO2 never reported."""
         with self._using_handles() as allowed:
-            return self._procs_snapshot(allowed)
-
-    def _procs_snapshot(self, allowed):
-        with self.lock:
-            keys = list(self.procs)
-        out = [self._launch_snapshot(key, allowed, discover=True) for key in keys]
-        return {'procs': out,
-                'running': sum(1 for x in out if x['alive']),
-                'launchedByMO2': sorted(self.guard.launches.snapshot()),
-                'busy': self.guard.busy(), 'serverBootId': self.ctx.boot_id}
+            with self.lock:
+                keys = list(self.procs)
+            out = [self._launch_snapshot(key, allowed, discover=True) for key in keys]
+            return dict(procs=out, running=sum(x['alive'] for x in out),
+                        launchedByMO2=sorted(self.guard.launches.snapshot()),
+                        busy=self.guard.busy(), serverBootId=self.ctx.boot_id)
 
     def windows(self, q):
         pid = int(one(q, 'pid', '0') or 0)
@@ -428,17 +459,13 @@ class Launcher(Domain):
             verify()
         title = winapi.window_text(hwnd)
         if action == 'close':
-            if verify is None:
-                winapi.close(hwnd)
-            else:
-                winapi.close(hwnd, before_post=verify)
+            winapi.close(hwnd, before_post=verify)
             return {'hwnd': hwnd, 'title': title, 'did': 'close'}
         if action == 'click':
             caption = body.get('button') or ''
             if not caption.strip():
                 raise ValueError(i18n.t('err.needButton'))
-            hit = (winapi.click_by_caption(hwnd, caption) if verify is None else
-                   winapi.click_by_caption(hwnd, caption, before_post=verify))
+            hit = winapi.click_by_caption(hwnd, caption, before_post=verify)
             if hit is None:
                 raise ValueError(i18n.t('err.noButton', button=caption))
             return {'hwnd': hwnd, 'title': title, 'did': 'click', 'button': hit}

@@ -5,19 +5,22 @@ Nothing in this module imports mobase, Qt, HTTP or the organizer. Extraction ret
 an owned scratch directory to the caller only after success; all failure paths clean
 up resources allocated here.
 """
-import hashlib
-import ntpath
+import json
 import os
 import shutil
 import subprocess
 import tempfile
 
 from . import i18n
+from .base import file_sha256, path_key, valid_component
 
 
-_RESERVED_NAMES = frozenset({'CON', 'PRN', 'AUX', 'NUL'} | {
-    prefix + str(n) for prefix in ('COM', 'LPT') for n in range(1, 10)})
 _FOMOD_CONTROL_FILES = frozenset({'moduleconfig.xml', 'info.xml', 'script.cs'})
+CONFIG_LIMIT = 2_000_000
+
+
+def is_config(path):
+    return ('/' + path.lower()).endswith('/fomod/moduleconfig.xml')
 
 
 class SelectionError(ValueError):
@@ -80,9 +83,7 @@ def selected_members(members, sources):
         if key not in members:
             raise ValueError(i18n.t('err.noPathInArchive', path=source))
         selected.add(members[key])
-    selected.update(path for path in members.values() if
-                    path.lower() == 'fomod/moduleconfig.xml' or
-                    path.lower().endswith('/fomod/moduleconfig.xml'))
+    selected.update(path for path in members.values() if is_config(path))
     return sorted(selected)
 
 
@@ -90,27 +91,56 @@ def walk_error(error):
     raise error
 
 
-def tree_files(root):
-    """Paths of every file in a folder, relative to it, lower-cased.
-
-    Needed for an honest "before and after": the difference shows what was added, the
-    intersection what was overwritten. Case is dropped because Windows does not distinguish
-    it while archives carry both spellings.
-    """
-    out = set()
-    for dp, _dn, fs in os.walk(root, onerror=walk_error):
+def relative_files(root, on_error=walk_error, *, payload=False):
+    """One walk in native order. Audits fail on errors, inventory can report partial reads."""
+    for dp, _, names in os.walk(root, onerror=on_error):
         rel = os.path.relpath(dp, root)
-        for f in fs:
-            out.add((f if rel == '.' else os.path.join(rel, f)).lower())
-    return out
+        prefix = '' if rel == '.' else os.path.join(rel, '')
+        if payload and not prefix:
+            names = (n for n in names if n.lower() != 'meta.ini')
+        for name in names:
+            yield prefix + name
 
 
-def file_sha256(path):
-    digest = hashlib.sha256()
-    with open(path, 'rb') as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b''):
-            digest.update(chunk)
-    return digest.hexdigest()
+def tree_files(root):
+    """Case-insensitive inventory, including metadata, for exact payload checks."""
+    return {path.lower() for path in relative_files(root)}
+
+
+def archive_path(body):
+    path = body.get('archive')
+    if not isinstance(path, str) or not os.path.isfile(path):
+        raise ValueError(i18n.t('err.noArchive', archive=path))
+    return path
+
+
+def valid_digest(value):
+    return (isinstance(value, str) and len(value) == 64
+            and all(c in '0123456789abcdefABCDEF' for c in value))
+
+
+def copy_selection(selection):
+    if not isinstance(selection, dict):
+        raise ValueError(i18n.t('err.installSelection'))
+    return json.loads(json.dumps(selection, ensure_ascii=False, allow_nan=False))
+
+
+def checked_archive(body, *, discover=False):
+    """The initial read may discover the digest. Later steps must provide it."""
+    archive = os.path.realpath(archive_path(body))
+    if discover and 'archiveSha256' not in body:
+        return archive, file_sha256(archive)
+    expected = body.get('archiveSha256')
+    if not valid_digest(expected) or file_sha256(archive) != expected.lower():
+        raise ValueError(i18n.t('err.archiveHash'))
+    return archive, expected.lower()
+
+
+def in_downloads(archive, root):
+    """Only direct children of this instance's Downloads can be installed or recycled."""
+    if not root or not os.path.isabs(root) or not archive or not os.path.isabs(archive):
+        return False
+    return os.path.normcase(os.path.dirname(os.path.realpath(archive))) == path_key(root)
 
 
 def archive_member(value):
@@ -118,15 +148,12 @@ def archive_member(value):
     if not isinstance(value, str) or not value or '\x00' in value:
         raise ValueError(i18n.t('err.installFiles'))
     parts = value.replace('\\', '/').split('/')
-    if ntpath.isabs(value) or any(
-            p in ('', '.', '..') or p != p.rstrip(' .') or
-            any(c in p for c in ':<>"|?*') or any(ord(c) < 32 for c in p) or
-            p.split('.')[0].upper() in _RESERVED_NAMES for p in parts):
+    if not all(map(valid_component, parts)):
         raise ValueError(i18n.t('err.installFiles'))
     return '/'.join(parts)
 
 
-def archive_files(listing, *, rar=False):
+def archive_files(listing, *, rar=False, inspect_configs=False):
     """Validate a 7-Zip technical listing without trimming empty field values.
 
     A final directory may end in ``Block = ``. Whitespace is part of the field
@@ -161,12 +188,16 @@ def archive_files(listing, *, rar=False):
             raise ValueError(i18n.t('err.archiveUnsupported'))
         seen.add(key)
         if not directory:
+            if inspect_configs and is_config(key):
+                size = fields.get('Size', '')
+                if not size.isdecimal() or int(size) > CONFIG_LIMIT:
+                    raise ValueError('Missing or excessive ModuleConfig size')
             members[key] = path
         fields = {}
     return members
 
 
-def archive_listing(listing):
+def archive_listing(listing, *, inspect_configs=False):
     """Read archive properties as well as members; RAR4 omits member volume IDs."""
     listing = listing.replace('\r\n', '\n')
     marker = '\n----------\nPath = '
@@ -189,7 +220,8 @@ def archive_listing(listing):
             or fields.get('Multivolume') == '+' or fields.get('Volumes', '1') != '1'
             or fields.get('Encrypted') == '+'):
         raise ValueError(i18n.t('err.archiveUnsupported'))
-    return archive_files(members, rar=fields.get('Type') in ('Rar', 'Rar5'))
+    return archive_files(members, rar=fields.get('Type') in ('Rar', 'Rar5'),
+                         inspect_configs=inspect_configs)
 
 
 class ArchiveExtractor:
@@ -209,35 +241,33 @@ class ArchiveExtractor:
                               encoding='utf-8', errors='replace', stdin=subprocess.DEVNULL,
                               timeout=self.cfg.timeout('unpack'))
 
-    def _members(self, seven, archive):
+    def _members(self, seven, archive, *, inspect_configs=False):
         result = self._run([seven, 'l', '-slt', '-sccUTF-8', '--', archive])
         if result.returncode != 0:
             raise RuntimeError(i18n.t('err.nativeInstall', reason='archive-listing-failed'))
-        return archive_listing(result.stdout)
+        return archive_listing(result.stdout, inspect_configs=inspect_configs)
 
-    def _extract(self, seven, archive, selected=None):
+    def _extract(self, seven, archive, selected):
         scratch, listing = None, None
         try:
             prefix = self.cfg.get('unpackDirName') + '-'
             scratch = tempfile.mkdtemp(prefix=prefix)
             arguments = [seven, 'x', '-spd', '-scsUTF-8', '-sccUTF-8',
                          '-o' + scratch, '-y']
-            if selected is not None:
-                descriptor, listing = tempfile.mkstemp(prefix=prefix, suffix='.txt')
-                with os.fdopen(descriptor, 'w', encoding='utf-8', newline='\n') as output:
-                    output.writelines('"' + path + '"\n' for path in selected)
-                arguments.append('-i@' + listing)
+            descriptor, listing = tempfile.mkstemp(prefix=prefix, suffix='.txt')
+            with os.fdopen(descriptor, 'w', encoding='utf-8', newline='\n') as output:
+                output.writelines('"' + path + '"\n' for path in selected)
+            arguments.append('-i@' + listing)
             result = self._run(arguments + ['--', archive])
             if result.returncode != 0:
                 tail = int(self.cfg.get('unpackErrorTail') or 300)
                 raise RuntimeError(i18n.t('err.unpack', detail=(result.stdout or result.stderr)[-tail:]))
-            if selected is not None and tree_files(scratch) != {
+            if tree_files(scratch) != {
                     path.replace('/', os.sep).lower() for path in selected}:
                 raise RuntimeError(i18n.t('err.nativeInstall', reason='selected-extraction-inventory'))
             # Remove the list before transferring scratch ownership to the caller.
-            if listing:
-                os.remove(listing)
-                listing = None
+            os.remove(listing)
+            listing = None
             return scratch
         except BaseException:
             if scratch:
@@ -247,11 +277,11 @@ class ArchiveExtractor:
             if listing and os.path.isfile(listing):
                 os.remove(listing)
 
-    def unpack(self, archive):
-        seven = self._tool()
-        # Apply the same archive/volume/link guards to both installation backends.
-        self._members(seven, archive)
-        return self._extract(seven, archive)
+    def members(self, archive):
+        return self._members(self._tool(), archive, inspect_configs=True)
+
+    def extract_members(self, archive, paths):
+        return self._extract(self._tool(), archive, paths)
 
     def unpack_selected(self, archive, sources):
         seven = self._tool()

@@ -324,6 +324,13 @@ class InstallAuditTests(unittest.TestCase):
         self.assertIsNone(result['scratchWrites'])
         self.assertNotIn('private exception', json.dumps(result))
 
+    def test_target_without_archive(self):
+        q = dict(name=self.body['name'])
+        with patch.object(self.svc.installer, 'selection_inputs', side_effect=AssertionError):
+            self.assertTrue(self.svc.install_target(q)['ready'])
+            self.make_target()
+            self.assertEqual(self.svc.install_target(q)['refusal']['reason'], 'target-exists')
+
     def test_preview_refuses_busy_or_modal_native_readiness_without_scratch(self):
         with patch.object(self.svc.guard, 'refusal', return_value={'why': 'busy'}):
             result = self.audit.preview(self.body)

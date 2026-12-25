@@ -21,18 +21,18 @@ from functools import partial
 
 import mobase
 
-from . import busy, i18n, journal, loadorder, operations, runtime
+from . import busy, i18n, inspection, journal, loadorder, operations, runtime
 from .config import Config
-from .services import Services
+from .services import API_DOCUMENT, Services
 
-from . import PLUGIN_ID, __version__
+from . import AUTHOR, PLUGIN_ID, version_info
 
 PLUGIN_NAME = 'MO2 ApI Bridge'
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOKEN_FILE = os.path.join(HERE, PLUGIN_ID + '-token.txt')
 ERROR_LOG = os.path.join(HERE, PLUGIN_ID + '.log')
 CONFIG_FILE = os.path.join(HERE, PLUGIN_ID + '-config.json')
-DOCS = os.path.join(HERE, 'README.md')
+DOCS = str(API_DOCUMENT)
 
 
 def token_file(port, wanted):
@@ -83,14 +83,6 @@ def config(reload=False):
     return _config
 
 
-def _version_info():
-    """VersionInfo out of __version__: the number is stated once, in __init__.py."""
-    parts = [int(x) for x in __version__.split('.')[:3]]
-    while len(parts) < 3:
-        parts.append(0)
-    return mobase.VersionInfo(parts[0], parts[1], parts[2], 0)
-
-
 class MO2ApIBridge(mobase.IPluginTool):
     def __init__(self):
         super().__init__()
@@ -106,6 +98,7 @@ class MO2ApIBridge(mobase.IPluginTool):
         self._quitting = False
         self._launches = busy.LaunchState(log)
         self._order_refresh = loadorder.OrderRefresh()
+        self._events = inspection.Events()
         self._mutations = operations.MutationOwner()
         self._retired = operations.RetiredOperations()
         self._runners = weakref.WeakSet()
@@ -133,15 +126,13 @@ class MO2ApIBridge(mobase.IPluginTool):
         return PLUGIN_NAME
 
     def author(self):
-        # The owner's name as it appears on Nexus. Licence is MIT; the LICENSE file is next
-        # to this one.
-        return 'Vhodnoylogin'
+        return AUTHOR
 
     def description(self):
         return i18n.t('plugin.description')
 
     def version(self):
-        return _version_info()
+        return version_info()
 
     def settings(self):
         # The port is named in two places, and that is deliberate rather than untidy: the
@@ -289,9 +280,10 @@ class MO2ApIBridge(mobase.IPluginTool):
             token = runtime.new_token()
             self._runner = runtime.MainThreadRunner(limit=cfg.get('mainThreadJobLimit'))
             self._runners.add(self._runner)
+            self._events.start(self._organizer, self._order_refresh)
             svc = self._svc = Services(self._organizer, self._runner.call, DOCS,
                                        note=log, cfg=cfg, launches=self._launches,
-                                       order_refresh=self._order_refresh,
+                                       order_refresh=self._order_refresh, events=self._events,
                                        mutations=self._mutations, retired=self._retired)
             svc.prime()
             get, post, fresh = svc.routes()

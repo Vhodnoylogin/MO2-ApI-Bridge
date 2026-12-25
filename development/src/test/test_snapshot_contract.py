@@ -13,6 +13,7 @@ import common
 
 services = importlib.import_module(common.NAME + '.services')
 base = importlib.import_module(common.NAME + '.base')
+archives = importlib.import_module(common.NAME + '.archives')
 reading = importlib.import_module(common.NAME + '.reading')
 
 
@@ -30,6 +31,27 @@ class Targets(unittest.TestCase):
                 (self.svc.mods_priority, dict(key, mod='Alpha Mod', priority=2)),
                 (self.svc.mods_rename, dict(key, mod='Alpha Mod', newName='Renamed')),
                 (self.svc.refresh, {})]
+
+    def test_invalid_names_are_rejected_consistently_before_any_rename(self):
+        request = {'mod': 'Alpha Mod', base.DANGER_KEY: base.DANGER_VALUE}
+        with patch.object(self.o.modList(), 'renameMod') as rename:
+            for name in (None, 7, '', 'other.', '.', '..', 'CON .txt', 'LPT¹.log',
+                         'NUL', 'file:stream', 'file*', 'file\x01', 'name '):
+                with self.subTest(name=name):
+                    for check in (base.folder_name, services.profiles.profile_name,
+                                  archives.archive_member):
+                        with self.assertRaises(ValueError):
+                            check(name)
+                    with self.assertRaises(ValueError):
+                        self.svc.mods_rename(dict(request, newName=name))
+            rename.assert_not_called()
+
+    def test_native_rename_refusal_does_not_offer_an_inverse_on_an_existing_mod(self):
+        with patch.object(self.o.modList(), 'renameMod', return_value=False):
+            result = self.svc.mods_rename({'mod': 'Alpha Mod', 'newName': 'Beta Mod',
+                                           base.DANGER_KEY: base.DANGER_VALUE})
+        self.assertFalse(result['applied'])
+        self.assertIsNone(result['undo'])
 
     def test_all_four_routes_reject_supplied_stale_identity_without_native_writes(self):
         for command, body in self.commands():

@@ -57,6 +57,8 @@ class PackagedBuildTests(unittest.TestCase):
         services = import_module(package + '.services')
         svc = services.Services(self.fixture.organizer, lambda fn, **kwargs: fn(), '')
         get, _, _ = svc.routes()
+        self.assertEqual(get['/help']({})['markdown'],
+                         (Path(common.PKG) / 'API.md').read_text(encoding='utf-8'))
         return get['/session']()
 
     def copy_source(self):
