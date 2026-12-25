@@ -2,7 +2,7 @@
 
 [Русский](README.ru.md) · [HTTP API reference](development/src/main/plugin_mo2aibridge/API.md) · [Testing](development/docs/testing/README.md)
 
-A Windows plugin that connects scripts and AI agents to Mod Organizer 2. Version 2.5.0 is in development on `develop`.
+A Windows plugin that connects scripts and AI agents to Mod Organizer 2. [Download version 2.5.0](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/tag/v2.5.0).
 
 MO2 ApI Bridge is **free and open source** under the [MIT License](LICENSE). You can use, modify and redistribute it, including in modlists. Keep the copyright and license notices with copies.
 
@@ -19,7 +19,7 @@ target/                                   ignored generated output
 ```
 
 Released source and tests belong on `main`; unfinished work uses the single `develop`
-branch. End-user ZIPs contain only the runtime package, required user instructions and
+branch. Release archives contain only the runtime package, required user instructions and
 licence. Build instructions, test fixtures and developer tools stay in this repository.
 The original `Skyrim-Mods/mo2aibridge` history remains preserved.
 
