@@ -166,6 +166,56 @@ class VfsVerification(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
+    def test_research_token_denies_by_default_before_dispatch(self):
+        from http.client import HTTPConnection
+        runtime = importlib.import_module(common.NAME + '.runtime')
+        get, post, fresh = self.svc.routes()
+        allowed = {('GET', path) for path in (
+            '/help', '/session', '/events', '/ping', '/mods', '/mod/files', '/profiles',
+            '/snapshot', '/plugins', '/dependencies', '/diagnostics', '/vfs', '/runtime/dll',
+            '/overwrite')} | {('POST', path) for path in (
+                '/snapshot/diff', '/vfs/lookup', '/vfs/verify', '/analyze/paths')}
+        self.assertEqual(service_module.RESEARCH_ROUTES, allowed)
+        self.assertTrue(all(path in (get if method == 'GET' else fresh) for method, path in allowed))
+        self.assertEqual(self.svc.session()['capabilities']['researchRoutes'],
+                         sorted(' '.join(pair) for pair in allowed))
+        with self.assertRaises(ValueError):
+            runtime.make_handler('full', get, post, research_token='full')
+        called = []
+        def stand_in(arg):
+            called.append(arg)
+            return {}
+        for table in (get, post):
+            table['/future'] = None
+            table.update(dict.fromkeys(table, stand_in))
+        store = self.svc.ctx.operations
+        handler = runtime.make_handler('full', get, post, store, fresh,
+                                       research_token='limited', research_routes=allowed)
+        server, _ = runtime.serve(0, handler)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        def request(method, path, *tokens):
+            with_connection = HTTPConnection(*server.server_address, timeout=5)
+            try:
+                with_connection.putrequest(method, path)
+                for value in tokens:
+                    with_connection.putheader('X-Token', value)
+                with_connection.endheaders()
+                response = with_connection.getresponse()
+                response.read()
+                return response.status, response.getheader('X-Bridge-Access')
+            finally:
+                with_connection.close()
+        for method in ('GET', 'POST'):
+            for path in get.keys() | post.keys():
+                expected = (200, 'research') if (method, path) in allowed else (403, None)
+                self.assertEqual(request(method, path + '?apply=1', 'limited'), expected, (method, path))
+        self.assertEqual(len(called), len(allowed))
+        self.assertFalse(store.records)
+        self.assertEqual(request('POST', '/run', 'limited', 'full'), (403, None))
+        self.assertEqual(request('POST', '/run', 'full', 'limited'), (403, None))
+        self.assertEqual(request('GET', '/future', 'full'), (200, 'full'))
+
     def test_active_lease_prevents_path_probes(self):
         lease = self.svc.ctx.mutations.acquire('test', self.svc.ctx.boot_id)
         try:
@@ -263,6 +313,40 @@ class VfsVerification(unittest.TestCase):
                 self.assertEqual([row for row in rows if row['rel'] == relative],
                                  [{'rel': relative, 'winner': name,
                                    'archive': '', 'providers': name}])
+
+    def test_export_distinguishes_unknown_origin_from_no_reported_archives(self):
+        export = self.svc.vfsexport
+        tree = export({})
+        self.assertTrue(tree['complete'])
+        self.assertEqual(tree['archiveOriginCoverage'], 'unknown')
+        self.assertEqual(tree['archiveOriginsUnknown'], tree['files'])
+        self.assertIsNone(tree['archiveInventoryComplete'])
+        loose = export({'legacyWalk': True})
+        self.assertEqual((loose['archiveOriginCoverage'], loose['fromArchive'],
+                          loose['archiveOriginsUnknown']), ('reported', 0, 0))
+        original = self.o.findFileInfos
+
+        def mixed(directory, predicate):
+            rows = original(directory, predicate)
+            for row in rows:
+                if row.filePath == str(self.real):
+                    row.archive = 'Example.bsa'
+                elif row.filePath.endswith('alpha.dds'):
+                    del row.archive
+            return rows
+
+        with patch.object(self.o, 'findFileInfos', side_effect=mixed):
+            whole = export({'legacyWalk': True})
+            part = export({'path': 'meshes'})
+            self.assertEqual(self.verify(self.path)['files'][0]['status'], 'archive-member')
+            with patch.object(self.o, 'virtualFileTree', side_effect=RuntimeError('no tree')):
+                fallback = export({})
+        self.assertEqual((whole['archiveOriginCoverage'], whole['archiveOriginsUnknown'],
+                          whole['fromArchive']), ('partial', 1, 1))
+        self.assertEqual((part['archiveOriginCoverage'], part['fromArchive']), ('reported', 1))
+        self.assertIn('Example.bsa', Path(part['csv']).read_text('utf-8'))
+        self.assertFalse(fallback['complete'])
+        self.assertEqual(fallback['archiveOriginCoverage'], 'partial')
 
     def test_root_and_nested_paths_follow_native_matching(self):
         with patch.object(self.o, 'findFileInfos', wraps=self.o.findFileInfos) as infos:

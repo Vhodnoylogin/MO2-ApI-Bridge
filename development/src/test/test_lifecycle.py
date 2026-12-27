@@ -7,6 +7,7 @@ the companion transport suite exercises real sockets and shutdown.
 import gc
 import importlib
 import os
+from pathlib import Path
 import sys
 import tempfile
 import weakref
@@ -114,6 +115,25 @@ class Harness:
     def counts(self):
         return (len(self.fx.organizer._about_to_run), len(self.fx.organizer._finished_run))
 
+
+# Access is opt-in and both credentials have one server lifetime.
+with Harness() as h:
+    full, limited = Path(h.temp, 'token.txt'), Path(h.temp, 'research-token.txt')
+    for option in (False, 'true', 1, True, True):
+        h.cfg.values['researchAccess'] = option
+        svc = h.start()
+        assert svc.session()['capabilities']['researchAccess'] is (option is True)
+        assert limited.exists() is (option is True)
+        if option is True:
+            current = limited.read_text()
+            assert current.startswith('research-') and current != full.read_text()
+            assert current != getattr(h, 'previous', None)
+            h.previous = current
+        h.bridge.stop()
+        assert not limited.exists() and not full.exists()
+    limited.mkdir()
+    assert h.bridge.start() and not full.exists() and limited.is_dir()
+    assert h.servers[-1].closed
 
 # A bridge-launched non-game tool remains live with MO2's valid window enabled.
 with Harness() as h:

@@ -14,7 +14,9 @@ those are different versions.
 import os
 import subprocess
 import sys
+import tempfile
 
+sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 if '--offline' in sys.argv[1:]:
     # Never even probe the owner's manager when source-only verification is intended.
@@ -30,7 +32,7 @@ SUITES = ['test_sources.py', 'test_packaged_build.py', 'test_busy_logic.py', 'te
           'test_launch_validation.py', 'test_update_targets.py', 'test_busy_state.py',
           'test_mod_removal.py', 'test_modui.py',
           'test_profileui.py', 'test_modalui.py', 'test_launch_observation.py',
-          'test_vfs_verify.py', 'test_protocol.py',
+          'test_vfs_verify.py', 'test_research.py', 'test_protocol.py',
           'test_health_logging.py', 'test_lifecycle.py', 'test_http_limits.py',
           'test_operation_lifecycle.py', 'test_snapshot_contract.py',
           'test_bridge_identity.py', 'test_w4_dependency_step.py', 'test_w4_inverse_admission.py',
@@ -39,14 +41,16 @@ SUITES = ['test_sources.py', 'test_packaged_build.py', 'test_busy_logic.py', 'te
 SKIPPED = 77
 
 bad = skipped = 0
-for name in SUITES:
-    print()
-    print('=' * 78)
-    code = subprocess.call([sys.executable, os.path.join(HERE, name)])
-    if code == SKIPPED:
-        skipped += 1
-    elif code:
-        bad += 1
+with tempfile.TemporaryDirectory(prefix='scratch-', dir=HERE) as scratch:
+    env = dict(os.environ, TEMP=scratch, TMP=scratch, TMPDIR=scratch, PYTHONDONTWRITEBYTECODE='1')
+    for name in SUITES:
+        print()
+        print('=' * 78)
+        code = subprocess.call([sys.executable, '-B', os.path.join(HERE, name)], env=env)
+        if code == SKIPPED:
+            skipped += 1
+        elif code:
+            bad += 1
 
 print()
 print('=' * 78)

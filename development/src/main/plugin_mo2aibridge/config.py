@@ -40,6 +40,8 @@ DEFAULTS = {
     # a second MO2 instance - and that is not trouble but an ordinary day: Skyrim and Fallout
     # are often both open.
     'portTries': 10,
+    # Only the JSON boolean true enables a second, observation-only credential.
+    'researchAccess': False,
     # Bound incomplete client input and the number of concurrent HTTP handlers. Input
     # deadlines end before route execution, so long native operations keep their own waits.
     'http': {

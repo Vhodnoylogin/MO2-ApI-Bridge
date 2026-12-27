@@ -1,6 +1,7 @@
 """Compare small read operations with the aggregate contracts on a fake profile."""
 from copy import deepcopy
 import hashlib
+from itertools import product
 import os
 from pathlib import Path
 import re
@@ -23,6 +24,25 @@ except ImportError:
 
 
 class Inspection(unittest.TestCase):
+    def test_three_plugin_cascades_against_fixed_point(self):
+        # All 512 directed graphs, including cycles. A link is satisfied in
+        # memory or on disk, never by combining two different views.
+        names = 'abc'
+        sets = [{k for i, k in enumerate(names) if mask & (1 << i)} for mask in range(8)]
+        for dependencies in product(sets, repeat=3):
+            graph = dict(zip(names, dependencies))
+            masters = {key: [m.upper() for m in deps] for key, deps in graph.items()}
+            for memory, disk in product(sets, repeat=2):
+                edges = services.loadorder.dependent_index(masters, memory, disk)
+                for disabled in sets:
+                    expected = disabled.copy()
+                    for _ in names:
+                        expected.update(k for k in names for view in (memory, disk)
+                                        if k in view and graph[k] & view & expected)
+                    actual = services.loadorder.cascade_dependents(disabled, edges)
+                    if actual != expected:
+                        self.fail((graph, memory, disk, disabled, expected, actual))
+
     def setUp(self):
         self.fx = fake_mo2.Fixture()
         self.addCleanup(self.fx.cleanup)

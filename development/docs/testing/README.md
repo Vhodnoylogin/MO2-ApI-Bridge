@@ -13,6 +13,12 @@ running — a skip does not count as a failure.
 
 Use `python development/src/test/run.py --offline` to skip live suites without even probing a running manager.
 
+The runner creates disposable storage under `development/src/test` and removes it on exit.
+To include [profile research](../research.md) tests, put the parent of the
+`skyrim_autotest` package on `PYTHONPATH`. The offline `test_research.py` uses synthetic
+profiles and an ephemeral loopback server. The optional `examples/BridgeProbe.cs` source
+provides a disposable test window for `test_busy_live.py`.
+
 The wording of the checks is localised the same way the plugin's is: the catalogue lives in
 `locale\<language>\`, and `MO2AIBRIDGE_LANG=ru` runs the same suites in Russian. English is the
 default. There is no English duplicated inside the code as a fallback — a missing key is meant

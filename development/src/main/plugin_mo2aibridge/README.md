@@ -37,6 +37,10 @@ The server listens on `127.0.0.1` and creates `mo2aibridge-token.txt` in the plu
 
 Share the token only with trusted clients. It grants control over the mod setup and access to registered programs. Each server start creates a new token. Normal shutdown removes the token file. Check `mo2aibridge.log` for diagnostics.
 
+For a read-only client, set `"researchAccess": true` in `mo2aibridge-config.json`
+and restart the Bridge server. Supply only the separate `research-mo2aibridge-token.txt`
+(or the corresponding port-specific file). See [research access](API.md#research-access).
+
 ## Translations
 
 Copy `locale/en` to a directory named after the new language code. Translate the JSON string values, keeping keys and placeholders intact. Missing translations fall back to English.
