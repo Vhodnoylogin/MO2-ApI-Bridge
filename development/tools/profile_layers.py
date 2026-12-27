@@ -1,12 +1,15 @@
-"""In-memory projections of physical MO2 layers. No VFS, deployment or payload reads."""
+"""Physical MO2 layer projections. Only explicit evidence requests read file contents."""
+from concurrent.futures import ThreadPoolExecutor
 from heapq import merge
-from itertools import combinations, groupby
+from hashlib import sha256
+from itertools import combinations, groupby, islice
 from operator import itemgetter
 import os
 from pathlib import Path
 import stat
+from zlib import crc32
 
-from skyrim_autotest.bridge_vfs import _part
+from skyrim_autotest.bridge_vfs import _data_path, _part
 from skyrim_autotest.root_builder import _installed_mod_dirs
 
 import saved_profiles
@@ -21,6 +24,59 @@ def _extended(path):
 
 def _redirected(entry):
     return stat.S_ISLNK(entry.st_mode) or getattr(entry, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+
+
+def _capture(path, limit, keep):
+    """Pin local input bytes, including optional files outside the layer scan."""
+    path = Path(path)
+    if not path.is_absolute() or path.drive.startswith('\\\\') and not (
+            path.drive.startswith('\\\\?\\') and len(path.drive) == 6 and path.drive.endswith(':')):
+        raise ValueError('Expected a local file')
+    for parent in reversed(path.parents):
+        if _redirected(parent.lstat()):
+            raise ValueError('Redirected input: ' + str(parent))
+    try:
+        entry = path.lstat()
+    except FileNotFoundError:
+        return None, None, None
+    if not stat.S_ISREG(entry.st_mode) or _redirected(entry) or entry.st_size > limit:
+        raise ValueError('Unsafe or oversized input: ' + str(path))
+    digest, checksum, size = sha256(), 0, 0
+    chunks = []
+    with path.open('rb') as stream:
+        if not os.path.samestat(entry, os.fstat(stream.fileno())):
+            raise ValueError('Input replaced: ' + str(path))
+        while part := stream.read(256 * 1024):
+            size += len(part)
+            if size > limit:
+                raise ValueError('Input grew: ' + str(path))
+            digest.update(part)
+            checksum = crc32(part, checksum)
+            if keep:
+                chunks.append(part)
+    if size != entry.st_size:
+        raise ValueError('Input changed: ' + str(path))
+    return digest.hexdigest(), checksum, b''.join(chunks) if keep else None
+
+
+def _fingerprint(job):
+    path, limit = job
+    try:
+        digest, crc, _ = _capture(path, limit, False)
+        return path, digest, crc, None
+    except (ValueError, OSError) as exc:
+        return path, None, None, str(exc)
+
+
+def _fingerprints(limits):
+    """Bound in-flight IO. Only the caller commits results, in deterministic input order."""
+    jobs = iter(limits.items())
+    if len(limits) < 64:
+        yield from map(_fingerprint, jobs)
+        return
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        while batch := list(islice(jobs, 128)):
+            yield from pool.map(_fingerprint, batch)
 
 
 def _installed(root, issues):
@@ -112,6 +168,7 @@ class Index:
             raise ValueError('Expected physical or vfs view')
         self.view = view
         self.saved = saved
+        self._pins = {}
         paths = saved['paths']
         if 'game' not in paths:
             raise ValueError('A physical gamePath is required for projection')
@@ -190,14 +247,58 @@ class Index:
         for identity, items in self._groups(profile):
             yield self._file(profile, identity, items)
 
-    def plugin_sources(self, profile):
-        """Physical plugin candidates, including disabled and unlisted mod directories."""
+    def sources(self, profile):
+        """All installed layers. A disabled or unlisted mod has no priority."""
         active = {layer['path']: layer for layer in self._layers[profile]}
         for kind, name, root in self._sources:
             layer = active.get(root) or dict(kind=kind, name=name, path=root, priority=None)
             enabled = self._states[profile].get(name.casefold()) if kind == 'mod' else True
-            for entry in self._plugins[root]:
-                yield dict(_provider(layer, entry), plugin=entry[1], enabled=enabled)
+            yield dict(layer, enabled=enabled)
+
+    def plugin_sources(self, profile):
+        """Physical plugin candidates, including disabled and unlisted mod directories."""
+        for layer in self.sources(profile):
+            for entry in self._plugins[layer['path']]:
+                yield dict(_provider(layer, entry), plugin=entry[1])
+
+    def file_sources(self, profile, paths):
+        """Resolve a batch of Data paths across active, disabled and unlisted sources."""
+        if isinstance(paths, (str, bytes)):
+            raise ValueError('Expected a collection of Data-relative paths')
+        selected = {_data_path(path).casefold(): [] for path in paths}
+        if selected:
+            for layer in self.ordered_sources(profile):
+                for entry in self._files[layer['path']]:
+                    namespace, key = entry[0]
+                    if namespace == 'Data' and key in selected:
+                        selected[key].append(_provider(layer, entry))
+        return selected
+
+    def ordered_sources(self, profile):
+        return sorted(self.sources(profile), key=lambda p: (
+            p['priority'] is None, p['priority'] or 0, p['name'].casefold()))
+
+    def entries(self, layer):
+        """Stream physical keys for one source without resolving order a second time."""
+        for entry in self._files[layer['path']]:
+            yield entry[0], entry[1]
+
+    def _pin(self, path, digest, limit):
+        if self._pins.setdefault(path, (digest, limit))[0] != digest:
+            raise ValueError('Input changed between profiles: ' + str(path))
+
+    def read_input(self, path, *, limit=16 * 1024**2):
+        """Return (sha256, CRC32, bytes); missing and empty files remain distinct."""
+        digest, checksum, raw = _capture(path, limit, True)
+        self._pin(path, digest, limit)
+        return digest, checksum, raw
+
+    def checksums(self, paths, *, limit):
+        """Stream SHA-256 and CRC32 for known physical files, without retaining their bytes."""
+        for path, digest, crc, error in _fingerprints(dict.fromkeys(paths, limit)):
+            if error is None:
+                self._pin(path, digest, limit)
+            yield path, digest, crc, error
 
     def recheck(self):
         """Reject a changed projection. Matching metadata does not prove byte equality."""
@@ -209,6 +310,10 @@ class Index:
                 raise ValueError('Physical layer changed: ' + root)
         if issues != [i for i in self.issues if 'path' in i]:
             raise ValueError('Physical scan errors changed')
+        limits = {path: pin[1] for path, pin in self._pins.items()}
+        for path, digest, _, error in _fingerprints(limits):
+            if error is not None or digest != self._pins[path][0]:
+                raise ValueError('Evidence changed: ' + str(path))
         saved_profiles.recheck(self.saved)
 
 
