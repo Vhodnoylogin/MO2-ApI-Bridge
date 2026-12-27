@@ -43,8 +43,11 @@ r.case(T('routes.apiNamesFour'), len(api), 4)
 code, mods = get('/mods')
 r.case(T('routes.modsList'), (mods.get('count') or 0) > 0, True)
 r.note(T('routes.modsCount'), mods.get('count'))
-names = [m['mod'] for m in mods['mods'] if not m['mod'].endswith('_separator')]
-sample = names[0]
+# A DLC such as "DLC: HearthFires" can head the priority list. Its colon is
+# invalid in a directory name, so appending a suffix tests syntax, not refusal.
+sample = next((m['mod'] for m in mods['mods']
+               if not m['essential'] and not m['mod'].casefold().endswith('_separator')),
+              mods['mods'][0]['mod'])
 
 code, card = get('/mod', {'name': sample})
 r.case(T('routes.modCard'), card.get('mod'), sample)
@@ -114,7 +117,7 @@ r.case(T('routes.orderRejectsPartial'),
 
 r.head(T('routes.dangerKeyWithheld'))
 for route, body in (('/mods/priority', {'mod': sample, 'priority': 5}),
-                    ('/mods/rename', {'mod': sample, 'newName': sample + ' PROBE'}),
+                    ('/mods/rename', {'mod': sample, 'newName': 'Bridge Rename Probe'}),
                     ('/mods/remove', {'mod': sample}),
                     ('/profiles/rename', {'profile': prof['current'], 'newName': prof['current'] + ' PROBE'})):
     code, res = common.call('POST', route, body)

@@ -65,4 +65,7 @@ assert plan['route'] == '/install' and plan['body']['files'] == body['files']
 assert request(plan['route'], plan['body'])['installationComplete']
 assert request('/install/verify', body)['verified']
 assert request('/mods/remove', dict(ack, mod=name))['applied'] and not target.exists()
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == body['archiveSha256']
+archive.unlink()
+meta.unlink(missing_ok=True)
 print('Verified native install, removal, recorded selection and reinstallation')
