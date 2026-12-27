@@ -287,9 +287,9 @@ class Index:
         if self._pins.setdefault(path, (digest, limit))[0] != digest:
             raise ValueError('Input changed between profiles: ' + str(path))
 
-    def read_input(self, path, *, limit=16 * 1024**2):
-        """Return (sha256, CRC32, bytes); missing and empty files remain distinct."""
-        digest, checksum, raw = _capture(path, limit, True)
+    def read_input(self, path, *, limit=16 * 1024**2, crc_only=False):
+        """Pin a single input. The streaming form omits only the returned byte buffer."""
+        digest, checksum, raw = _capture(path, limit, not crc_only)
         self._pin(path, digest, limit)
         return digest, checksum, raw
 

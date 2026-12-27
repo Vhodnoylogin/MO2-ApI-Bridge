@@ -353,6 +353,24 @@ class GeneratorInputs(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Evidence changed'):
             index.recheck()
 
+    def test_autotest_single_archive_stream_and_metadata_read_pin_the_same_bytes(self):
+        folder = self.root / 'downloads'
+        manifest = folder / 'one.7z'
+        write(manifest, 'input')
+        index = self.build()
+        # Match the optional Autotest packages.py caller, including str(path).
+        args = dict(limit=512 << 20, crc_only=True)
+        digest, value, raw = index.read_input(str(manifest), **args)
+        self.assertEqual((len(digest), value, raw), (64, crc32(b'input'), None))
+        self.assertEqual(index.read_input(str(manifest), limit=5), (digest, value, b'input'))
+        self.assertEqual(index.read_input(str(folder / 'absent.7z'), **args), (None, None, None))
+        with self.assertRaisesRegex(ValueError, 'oversized'):
+            index.read_input(str(manifest), limit=4, crc_only=True)
+        index.recheck()
+        write(manifest, 'other')
+        with self.assertRaisesRegex(ValueError, 'Evidence changed'):
+            index.recheck()
+
     def test_reject_wrong_profile_or_view(self):
         index = self.build()
         for argument in ('Absent', {'profile': 'Case'}):

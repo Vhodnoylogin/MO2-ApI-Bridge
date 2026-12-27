@@ -18,6 +18,9 @@ To include [profile research](../research.md) tests, put the parent of the
 `skyrim_autotest` package on `PYTHONPATH`. The offline `test_research.py` uses synthetic
 profiles and an ephemeral loopback server. The optional `examples/BridgeProbe.cs` source
 provides a disposable test window for `test_busy_live.py`.
+`test_generators.py` checks physical layers, output targets, alternative OSP
+projects, HKX labels and independent input and output CRCs. It uses temporary
+fixtures without invoking generators.
 
 ### Compare the projected loose files with MO2
 
@@ -40,6 +43,26 @@ Payload verification is off by default. Add `--hash-up-to-mib 32` to independent
 hash each winner up to 32 MiB after the mappings agree and verify it through
 `observe`. See `hashes.verified` and `hashes.skippedLarger` for coverage.
 A hash mismatch aborts verification with code 2.
+
+### Archive members and profile changes
+
+Exercise archive parsing separately from the strict loose-file comparison above.
+
+1. In an isolated test profile, enable archive parsing and mount a known BSA.
+   Override one member with a loose file in Overwrite. Prepare a second test
+   profile with the archive disabled and the test mod priorities changed.
+2. Compare paths, winners and provider chains in both complete exports with
+   `observe.sample(..., paths=...)`. A blank archive name in the fast export
+   with `archiveOriginCoverage=unknown` is inconclusive. Check the archive name
+   through `legacyWalk` and `observe`. Account for every projected loose file.
+3. Confirm extra members have `archive-member` status with no loose path or
+   per-member SHA-256. Check that Overwrite wins the contested path, the archive
+   remains an alternative and the digest belongs to the loose file. An archive
+   member must fail both an absence assertion and a loose-file pin.
+4. Switch between the two test profiles during a series of observations.
+   Discard the series on a profile or event change. Use a fresh snapshot to
+   compare the second profile and confirm the original chains after switching
+   back. Verify restoration before removing temporary inputs.
 
 The wording of the checks is localised the same way the plugin's is: the catalogue lives in
 `locale\<language>\`, and `MO2AIBRIDGE_LANG=ru` runs the same suites in Russian. English is the
