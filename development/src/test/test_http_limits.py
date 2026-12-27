@@ -42,6 +42,8 @@ LIMITS = {'headerTimeoutSec': 0.2, 'bodyTimeoutSec': 0.25,
 SETTINGS = config.Config({'http': LIMITS})
 calls, admitted = [], queue.Queue()
 started, release, completed = threading.Event(), threading.Event(), threading.Event()
+read_requests = threading.Event()
+read_requests.set()
 
 
 def echo(body):
@@ -69,6 +71,7 @@ class Handler(BaseHandler):
     def setup(self):
         super().setup()
         admitted.put(True)
+        read_requests.wait(10)
 
 
 def connect(port, wait=True):
@@ -182,8 +185,9 @@ try:
     r.case(T('httpcheck.longPost'), exchange(port, post_header(2, route=b'/slow') + b'{}'),
            (200, {'ok': True}))
 
-    # Two incomplete requests occupy exactly two slots; excess clients get a JSON 503
-    # directly from the accept loop, and create no extra request handlers.
+    # Keep the two real worker slots occupied before the input clocks start.
+    # A busy Windows host can take longer than 200 ms to open 23 loopback clients.
+    read_requests.clear()
     with connect(port) as first, connect(port) as second:
         first.sendall(b'GET /slow HTTP/1.1\r\nX-Token: ')
         second.sendall(post_header(10) + b'{')
@@ -196,6 +200,7 @@ try:
                all(code == 503 and body.get('code') == 'serverBusy' for code, body in refusals), True)
         r.case(T('httpcheck.boundedDrains'), len(srv._rejected) <= LIMITS['maxHandlers'], True)
         r.case(T('httpcheck.noExtraHandlers'), admitted.empty(), True)
+        read_requests.set()
         r.case(T('httpcheck.firstExpires'), response(first)[0], 408)
         r.case(T('httpcheck.secondExpires'), response(second)[0], 408)
     # Wait on the actual admission primitive rather than racing thread cleanup or polling.
@@ -227,6 +232,7 @@ try:
         srv = None
         r.case(T('httpcheck.partialHeadersClosed'), closed_read(partial), b'')
 finally:
+    read_requests.set()
     release.set()
     if srv is not None:
         srv.shutdown()
