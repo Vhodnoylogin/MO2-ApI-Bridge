@@ -12,6 +12,8 @@ def main(argv=None):
     saved = modes.add_parser('saved', help='Export order documents without MO2 or HTTP')
     saved.add_argument('--output', type=Path, help='New external folder for saved.json (default: UTF-8 stdout)')
     project = modes.add_parser('project', help='Project physical layers for each saved profile')
+    project.add_argument('--view', choices=('physical', 'vfs'), default='physical',
+                         help='Physical Data/Root layers or expected loose paths in MO2 virtual Data')
     project.add_argument('--path', action='append', default=[], help='Data/... or Root/... to explain, repeatable')
     for mode in (saved, project):
         mode.add_argument('--instance', required=True, type=Path, help='Folder containing ModOrganizer.ini')
@@ -38,7 +40,7 @@ def main(argv=None):
             result = export(args.instance, getattr(args, 'output', None), profiles=args.profile)
             if args.mode == 'project':
                 from profile_layers import summary
-                result = summary(result, args.path)
+                result = summary(result, args.path, view=args.view)
             elif args.output:
                 result = dict(output=str(args.output), profiles=len(result['profiles']), complete=result['complete'])
         else:

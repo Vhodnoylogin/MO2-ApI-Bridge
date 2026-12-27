@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import saved_profiles
 import observe
 import profile_layers
+import compare_project
 
 CLI = Path(saved_profiles.__file__).with_name('research.py')
 
@@ -231,6 +232,89 @@ class Saved(unittest.TestCase):
         with self.assertRaises(ValueError):
             index.recheck()
 
+    def test_vfs_preserves_native_aliases_order_and_literal_hidden_paths(self):
+        saved = self.make_layers()
+        for root in [self.mods / 'Upper', self.home / 'changes', self.game / 'Data']:
+            write(root/'Readme.TXT', 'reserved')
+            write(root/'FoMod/info.xml', 'reserved')
+        write(self.mods/'Lower/textures/Fomod/info.xml', 'kept')
+        write(self.mods/'Lower/textures/meta.ini', 'kept')
+        write(self.game/'Data/Dawnguard.esm', 'base')
+        write(self.game/'Data/CC1.bsa', 'creation')
+        write(self.game/'Data/other/CC1.bsa', 'unregistered')
+        write(self.home/'changes/meta.ini', 'reserved')
+        write(self.game/'Data/Root/probe.dll', 'base')
+        index = profile_layers.build(saved, view='vfs')
+        rows = {r['path'].casefold(): r for r in index.project(self.a.name)}
+        self.assertTrue(index.complete)
+        self.assertEqual({r['namespace'] for r in rows.values()}, {'Data'})
+        self.assertTrue({'y.mohidden', 'hide.mohidden/x', 'textures/fomod/info.xml', 'textures/meta.ini'} <= rows.keys())
+        self.assertFalse({'meta.ini', 'readme.txt', 'fomod/info.xml'} & rows.keys())
+        self.assertEqual([s['name'] for s in rows['mesh.nif']['providers']], ['Overwrite', 'Upper', 'Lower', 'Data'])
+        self.assertEqual(rows['mesh.nif']['expectedOrigins'], ['Overwrite', 'data', 'Lower', 'Upper'])
+        self.assertEqual(rows['root/probe.dll']['expectedOrigins'], ['Overwrite', 'data', 'Upper'])
+        self.assertEqual(rows['dawnguard.esm']['expectedOrigins'], ['DLC: Dawnguard'])
+        self.assertEqual(rows['cc1.bsa']['expectedOrigins'], ['Creation Club: CC1'])
+        self.assertEqual(rows['other/cc1.bsa']['expectedOrigins'], ['data'])
+        self.assertEqual(rows['cc1.bsa']['providers'][0]['name'], 'Data')
+        other = {r['path'].casefold(): r for r in index.project(self.b.name)}
+        self.assertEqual(other['cc1.bsa']['expectedOrigins'], ['data'])
+        index.recheck()
+        report = profile_layers.summary(saved, ['Data/Root/probe.dll'], view='vfs')
+        self.assertEqual(report['view'], 'vfs')
+        self.assertTrue(all(r['data'] == r['paths'] and 'modRoot' not in r for r in report['profiles']))
+        with self.assertRaisesRegex(ValueError, 'Data/Root'):
+            profile_layers.summary(saved, ['Root/probe.dll'], view='vfs')
+        physical = {r['path'].casefold(): r for r in profile_layers.build(saved).project(self.a.name)}
+        self.assertIn('readme.txt', physical)
+        self.assertNotIn('hide.mohidden/x', physical)
+        self.assertNotIn('expectedOrigins', physical['mesh.nif'])
+
+    def test_inventory_checks_reverse_coverage_and_origin_order(self):
+        expected = {'a/b': {'expectedOrigins': ['High', 'Low', 'Mid']},
+                    'b': {'expectedOrigins': ['data']}}
+        head = 'rel;winner;archive;providers\n'
+        row = 'A\\b;High;;High|Low|Mid\n'
+        def inspect(rows):
+            write(self.output, head + rows)
+            return compare_project.inventory(self.output, expected)
+        self.assertEqual(inspect(row + 'B;data;;data\n'), dict(extra=0, missing=0, changed=0))
+        self.assertEqual(inspect(row.replace('Low|Mid', 'Mid|Low') + 'C;data;;data\n'),
+                         dict(extra=1, missing=1, changed=1))
+        self.assertEqual(inspect(row + 'B;data;Example.bsa;data\n')['changed'], 1)
+        for invalid in [row + 'a/b;High;;High|Low|Mid\n', 'path;winner\n']:
+            with self.assertRaises(ValueError):
+                inspect(invalid)
+
+    def test_pin_batches_read_winners_only_and_skip_oversized_files(self):
+        raw = b'test'
+        self.output.write_bytes(raw)
+        winner = dict(path=str(self.output), size=len(raw))
+        missing = dict(path=str(self.home / 'missing'), size=9)
+        rows = [dict(path='one', providers=[winner, missing]), dict(path='two', providers=[missing])]
+        self.assertEqual(list(compare_project.pin_batches(rows, 4)),
+                         [[dict(path='one', real=str(self.output), sha256=hashlib.sha256(raw).hexdigest())]])
+        self.assertFalse(list(compare_project.pin_batches(rows, 3)))
+
+    def test_summary_only_formats_selected_chains(self):
+        saved = self.make_layers()
+        for view in ('physical', 'vfs'):
+            index = profile_layers.build(saved, view=view)
+            names = ['Data/mesh.nif', 'Data\\MESH.NIF', 'Data/absent']
+            with patch.object(profile_layers, '_provider', wraps=profile_layers._provider) as detail:
+                counts = profile_layers.summary(saved, [], view=view)
+                detail.assert_not_called()
+                report = profile_layers.summary(saved, names, view=view)
+                self.assertEqual(detail.call_count, 4 + 3)  # One chain per profile, despite aliases.
+            for count, profile in zip(counts['profiles'], report['profiles'], strict=True):
+                selected = profile['selected']
+                self.assertEqual(count, dict(profile, selected={}))
+                rows = list(index.project(profile['profile']))
+                self.assertEqual(profile['paths'], len(rows))
+                self.assertEqual(profile['contested'], sum(len(row['providers']) > 1 for row in rows))
+                expected = next(row for row in rows if row['path'].casefold() == 'mesh.nif')
+                self.assertEqual(selected, {names[0]: expected, names[1]: expected, names[2]: None})
+
     def test_project_paths_and_missing_mod(self):
         self.make_layers()
         write(self.b / 'modlist.txt', '+Missing\n')
@@ -314,9 +398,11 @@ class Web(unittest.TestCase):
         self.addCleanup(self.fx.cleanup)
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        base, instance = Path(temp.name), Path(self.fx.root)
-        write(instance/'ModOrganizer.ini', '[General]\ngameName=Skyrim VR\n')
-        saved_profiles.export(instance, base/'saved', profiles=['Claude'])
+        base, self.instance = Path(temp.name), Path(self.fx.root)
+        game = self.instance/'game'
+        (game/'Data').mkdir(parents=True)
+        write(self.instance/'ModOrganizer.ini', f'[General]\ngameName=Skyrim VR\ngamePath={game.as_posix()}\n')
+        saved_profiles.export(self.instance, base/'saved', profiles=['Claude'])
         self.svc = services.Services(self.fx.organizer, lambda fn, timeout=None: fn(), '',
                                      cfg=config.Config({'researchAccess': True, 'vfsVerifyPathLimit': 1}))
         self.svc.game_exe = 'FakeSkyrimVR.exe'
@@ -351,6 +437,93 @@ class Web(unittest.TestCase):
         with self.assertRaises(ValueError):
             observe.observe(self.args)
         self.assertFalse(self.svc.ctx.operations.records)
+
+    def test_in_memory_sample_matches_cli_and_rejects_ambiguous_input(self):
+        args = self.args
+        saved = json.loads(args.saved.read_bytes())
+        paths = ['meshes/shared.nif', 'MESHES\\shared.nif', 'missing']
+        args.paths = self.inputs
+        write(args.paths, json.dumps(paths))
+        params = saved, args.profile, args.port, args.token_file
+        self.assertEqual(observe.sample(*params, paths=paths), observe.observe(args))
+        with patch.object(observe, '_request', side_effect=AssertionError('invalid selection sent')):
+            for kwargs in (dict(paths=paths, pins=[]), dict(paths=[]), dict(pins={}), dict(paths='x')):
+                with self.assertRaises(ValueError):
+                    observe.sample(*params, **kwargs)
+            write(args.paths, 'null')
+            with self.assertRaises(ValueError):
+                observe.observe(args)
+
+    def test_verified_pins_are_split_and_rechecked_by_autotest(self):
+        self.svc.cfg.values.update(vfsVerifyPathLimit=8, vfsVerifyByteLimit=4)
+        args = self.args
+        params = json.loads(args.saved.read_bytes()), args.profile, args.port, args.token_file
+        pins = []
+        for path in ('textures/alpha.dds', 'textures/gamma.dds'):
+            real = self.fx.organizer.resolvePath(path)
+            Path(real).write_bytes(b'data')
+            pins.append(dict(path=path, real=real, sha256=hashlib.sha256(b'data').hexdigest()))
+        proof, = observe.sample(*params, pins=pins)['verification']
+        self.assertFalse(proof['byteLimitedObservation']['complete'])
+        self.assertEqual(len(proof['batches']), 2)
+        for batch in proof['batches']:
+            self.assertTrue(batch['observation']['complete'])
+            self.assertEqual(batch['observation'], batch['recheck'])
+        self.svc.cfg.values['vfsVerifyByteLimit'] = 3
+        with self.assertRaises(observe.bridge_vfs.ByteLimit):
+            observe.sample(*params, pins=pins[:1])
+
+    def test_full_projection_comparison_detects_a_missing_winner_and_an_unknown(self):
+        root = self.instance
+        args = SimpleNamespace(instance=root, profile=self.args.profile, port=self.args.port,
+                               token_file=self.args.token_file, inventory=[], absent=['absent'], hash_up_to_mib=1)
+        self.svc.cfg.values['vfsVerifyPathLimit'] = 128
+        before = {p: p.read_bytes() for p in root.rglob('*') if p.is_file()}
+        report = compare_project.compare(args)
+        self.assertTrue(report['matched'], report)
+        self.assertEqual((report['paths'], report['contested'], report['hashes']['verified']), (7, 1, 7))
+        mo = self.fx.organizer
+        mo._vfs.pop(mo._norm('meshes/shared.nif'))
+        self.assertEqual(compare_project.compare(args)['mismatches'], {'not-found': 1})
+        with patch.object(mo, 'getFileOrigins', side_effect=RuntimeError('not available')):
+            report = compare_project.compare(args)
+        self.assertFalse(report['matched'])
+        self.assertEqual(report['mismatches'], {'native-unavailable': 8, 'incomplete-batch': 1})
+        self.assertIsNone(report['hashes'])
+        self.assertEqual(before, {p: p.read_bytes() for p in root.rglob('*') if p.is_file()})
+
+    def test_three_active_origins_keep_mo2_order_across_mod_changes(self):
+        root = self.instance
+        for rel in ('readme.txt', 'FOMOD/ModuleConfig.xml', 'textures/readme.txt'):
+            write(root/'mods/Delta Mod'/rel, rel)
+        args = self.args
+        paths = ['meshes/shared.nif', 'readme.txt', 'fomod/ModuleConfig.xml', 'textures/readme.txt']
+        for enable, origins in [(True, ['Delta Mod', 'Alpha Mod', 'Beta Mod']), (False, ['Beta Mod', 'Alpha Mod'])]:
+            self.fx.organizer.modList().setActive('Delta Mod', enable)
+            saved = saved_profiles.export(root, profiles=[args.profile])
+            view = profile_layers.build(saved, view='vfs')
+            expected = {r['path']: r['expectedOrigins'] for r in view.project(args.profile)}
+            files = observe.sample(saved, args.profile, args.port, args.token_file, paths=paths)['files']
+            self.assertEqual(files[0]['origins'], origins)
+            self.assertEqual([r['origins'] for r in files], [expected.get(p, []) for p in paths])
+            self.assertEqual(files[-1]['winner'], 'Delta Mod' if enable else None)
+            view.recheck()
+
+    def test_archive_member_is_neither_absent_nor_verified_loose_data(self):
+        args = self.args
+        params = json.loads(args.saved.read_bytes()), args.profile, args.port, args.token_file
+        path = 'meshes/shared.nif'
+        mo = self.fx.organizer
+        real = mo.resolvePath(path)
+        info = SimpleNamespace(filePath=real, origins=mo.getFileOrigins(path), archive='Example.bsa')
+        with patch.object(mo, 'findFileInfos', return_value=[info]):
+            row, = observe.sample(*params, paths=[path])['files']
+            self.assertEqual((row['status'], row['archive'], row['real']), ('archive-member', 'Example.bsa', None))
+            with self.assertRaises(observe.bridge_vfs.UnexpectedFiles):
+                observe.sample(*params, pins=[dict(path=path, absent=True)])
+            with self.assertRaises(ValueError):
+                observe.sample(*params, pins=[dict(path=path, real=real,
+                                                  sha256=hashlib.sha256(Path(real).read_bytes()).hexdigest())])
 
     def test_drift_and_full_token_are_rejected(self):
         self.args.paths = self.inputs

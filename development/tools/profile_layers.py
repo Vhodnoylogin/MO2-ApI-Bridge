@@ -36,7 +36,7 @@ def _installed(root, issues):
     return installed
 
 
-def _scan(kind, root, issues):
+def _scan(kind, root, issues, view):
     """Return sorted (identity, physical relative path, size, mtime) tuples."""
     files, pending = [], [('', root)]
     while pending:
@@ -48,7 +48,10 @@ def _scan(kind, root, issues):
             with os.scandir(folder) as items:
                 for item in items:
                     name = item.name.casefold()
-                    if name.endswith('.mohidden') or (not prefix and kind == 'mod' and name == 'meta.ini'):
+                    # The native tree exposes the renamed .mohidden entries,
+                    # even though they cannot supply the original game names.
+                    if view == 'physical' and (name.endswith('.mohidden')
+                                               or (not prefix and kind == 'mod' and name == 'meta.ini')):
                         continue
                     relative = prefix + item.name
                     try:
@@ -59,10 +62,15 @@ def _scan(kind, root, issues):
                     if _redirected(entry):
                         issues.append(dict(path=item.path, reason='redirected'))
                     elif stat.S_ISDIR(entry.st_mode):
+                        if view == 'vfs' and not prefix and name == 'fomod':
+                            continue
                         pending.append((relative + '/', root + os.sep + relative.replace('/', os.sep)))
                     elif stat.S_ISREG(entry.st_mode):
+                        if view == 'vfs' and not prefix and name in ('readme.txt', 'meta.ini'):
+                            continue
                         key = relative.casefold()
-                        identity = ('Root', key[5:]) if kind != 'data' and key.startswith('root/') else ('Data', key)
+                        to_root = view == 'physical' and kind != 'data' and key.startswith('root/')
+                        identity = ('Root', key[5:]) if to_root else ('Data', key)
                         files.append((identity, relative, entry.st_size, entry.st_mtime_ns))
                     else:
                         issues.append(dict(path=item.path, reason='not-regular'))
@@ -86,11 +94,23 @@ def _ordered(layer, files):
         yield entry[0], layer, entry
 
 
+def _native_origins(providers, registered):
+    """Predict MO2 2.5.2 getFileOrigins for a freshly sorted loose-file tree."""
+    # DLC and Creation Club have logical names even when their files live in Data.
+    names = [registered if p['kind'] == 'data' else p['name'] for p in providers]
+    # FileEntry::sortOrigins removes the winner from the end of the sorted
+    # alternatives. OrganizerCore::getFileOrigins places it at the front.
+    return names[:1] + names[:0:-1]
+
+
 class Index:
     """One physical inventory shared by every selected profile."""
-    def __init__(self, saved):
+    def __init__(self, saved, *, view='physical'):
         if saved.get('schema') != saved_profiles.SCHEMA or saved.get('source') != 'saved':
             raise ValueError('Expected a Bridge saved export')
+        if view not in ('physical', 'vfs'):
+            raise ValueError('Expected physical or vfs view')
+        self.view = view
         self.saved = saved
         paths = saved['paths']
         if 'game' not in paths:
@@ -107,20 +127,26 @@ class Index:
         self._sources = [('overwrite', 'Overwrite', paths['overwrite'])]
         self._sources.extend(('mod', name, os.path.join(paths['mods'], name)) for name in self._mods.values())
         self._sources.append(('data', 'Data', os.path.join(paths['game'], 'Data')))
-        self._files = {root: _scan(kind, root, self.issues) for kind, _, root in self._sources}
+        self._files = {root: _scan(kind, root, self.issues, view) for kind, _, root in self._sources}
         self._plugins = {root: [entry for entry in files
                                 if entry[0][0] == 'Data' and '/' not in entry[1]
                                 and entry[0][1].endswith(('.esm', '.esp', '.esl'))]
                          for root, files in self._files.items()}
-        self._layers, self._states = {}, {}
+        self._layers, self._states, self._registered = {}, {}, {}
         for record in saved['profiles']:
             profile = record['profile']
             for name, doc in record['documents'].items():
                 if doc['status'] != 'present':
                     self.issues.append(dict(profile=profile, document=name, reason=doc['status']))
             states = self._states[profile] = {}
+            registered = self._registered[profile] = {}
             active = [self._sources[0]]
             for row in record['documents']['modlist.txt']['rows']:
+                if (view == 'vfs' and row.get('marker') == '*' and
+                        row['name'].startswith(('DLC: ', 'Creation Club: '))):
+                    stem = row['name'].split(': ', 1)[1].casefold()
+                    for extension in ('.esm', '.esl', '.esp', '.bsa'):
+                        registered[stem + extension] = row['name']
                 if row.get('marker') not in ('+', '-') or row['name'].casefold().endswith('_separator'):
                     continue
                 key = row['name'].casefold()
@@ -141,16 +167,28 @@ class Index:
         """Return immutable ordering, with priority 0 first."""
         return tuple(layer.copy() for layer in self._layers[profile])
 
+    def _groups(self, profile):
+        """Group equal paths before materializing optional provider details."""
+        streams = [_ordered(layer, self._files[layer['path']]) for layer in self._layers[profile]]
+        identity = itemgetter(0)
+        return groupby(merge(*streams, key=identity), key=identity)
+
+    def _file(self, profile, identity, items):
+        namespace, key = identity
+        providers = []
+        for _, layer, entry in items:
+            if not providers:
+                path = entry[1][5:] if namespace == 'Root' else entry[1]
+            providers.append(_provider(layer, entry))
+        row = dict(namespace=namespace, path=path, providers=providers)
+        if self.view == 'vfs':
+            row['expectedOrigins'] = _native_origins(providers, self._registered[profile].get(key, 'data'))
+        return row
+
     def project(self, profile):
         """Merge sorted layers in priority order, retaining every physical provider."""
-        streams = [_ordered(layer, self._files[layer['path']]) for layer in self._layers[profile]]
-        for (namespace, _), items in groupby(merge(*streams, key=itemgetter(0)), key=itemgetter(0)):
-            providers = []
-            for _, layer, entry in items:
-                if not providers:
-                    path = entry[1][5:] if namespace == 'Root' else entry[1]
-                providers.append(_provider(layer, entry))
-            yield dict(namespace=namespace, path=path, providers=providers)
+        for identity, items in self._groups(profile):
+            yield self._file(profile, identity, items)
 
     def plugin_sources(self, profile):
         """Physical plugin candidates, including disabled and unlisted mod directories."""
@@ -167,46 +205,53 @@ class Index:
         if self._installed != _installed(self.saved['paths']['mods'], issues):
             raise ValueError('Installed directories changed')
         for kind, _, root in self._sources:
-            if self._files[root] != _scan(kind, root, issues):
+            if self._files[root] != _scan(kind, root, issues, self.view):
                 raise ValueError('Physical layer changed: ' + root)
         if issues != [i for i in self.issues if 'path' in i]:
             raise ValueError('Physical scan errors changed')
         saved_profiles.recheck(self.saved)
 
 
-def build(saved):
-    return Index(saved)
+def build(saved, *, view='physical'):
+    return Index(saved, view=view)
 
 
-def summary(saved, paths):
+def summary(saved, paths, *, view='physical'):
     """Stream a summary and only the explicitly requested provider chains."""
     wanted = {}
     for path in paths:
         parts = path.replace('\\', '/').split('/')
         if len(parts) < 2 or parts[0] not in ('Data', 'Root') or not all(map(_part, parts)):
             raise ValueError('Use Data/<relative path> or Root/<relative path>')
-        wanted.setdefault('/'.join(parts).casefold(), []).append(path)
-    index = build(saved)
+        if view == 'vfs' and parts[0] != 'Data':
+            raise ValueError('The VFS is relative to Data. Use Data/Root/... for the Root directory')
+        identity = (parts[0], '/'.join(parts[1:]).casefold())
+        wanted.setdefault(identity, []).append(path)
+    index = build(saved, view=view)
     profiles = []
     for record in saved['profiles']:
         profile = record['profile']
         row = dict(profile=profile, layers=len(index.layers(profile)), data=0, modRoot=0,
                    overwriteRoot=0, contested=0, selected=dict.fromkeys(paths))
-        for item in index.project(profile):
-            sources = item['providers']
-            if item['namespace'] == 'Data':
+        for identity, items in index._groups(profile):
+            sources = list(items)
+            _, winner, _ = sources[0]
+            if identity[0] == 'Data':
                 row['data'] += 1
-            elif sources[0]['kind'] == 'overwrite':
+            elif winner['kind'] == 'overwrite':
                 row['overwriteRoot'] += 1
             else:
                 row['modRoot'] += 1
             row['contested'] += len(sources) > 1
-            if wanted:
-                for name in wanted.get((item['namespace'] + '/' + item['path']).casefold(), ()):
+            if identity in wanted:
+                item = index._file(profile, identity, sources)
+                for name in wanted[identity]:
                     row['selected'][name] = item
         row['paths'] = row['data'] + row['modRoot'] + row['overwriteRoot']
+        if view == 'vfs':
+            del row['modRoot'], row['overwriteRoot']
         profiles.append(row)
     index.recheck()
-    return dict(schema='mo2-bridge/project/1', source='inferred', atomic=False,
+    return dict(schema='mo2-bridge/project/1', source='inferred', view=view, atomic=False,
                 archiveMembers='not-inspected', complete=index.complete, issues=index.issues,
                 sources=index.source_count, physicalFiles=index.physical_files, profiles=profiles)

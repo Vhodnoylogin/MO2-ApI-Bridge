@@ -29,13 +29,15 @@ def _request(port, route, body=None, *, token, timeout):
         connection.close()
 
 
-def _selection(args):
-    if not (args.pins or args.paths):
+def _selection(paths, pins):
+    if paths is None and pins is None:
         return []
-    rows = json.loads((args.pins or args.paths).read_bytes())
+    if paths is not None and pins is not None:
+        raise ValueError('Select paths or pins, not both')
+    rows = paths if pins is None else pins
     if not isinstance(rows, list) or not rows:
         raise ValueError('Expected a non-empty JSON array')
-    if args.pins:
+    if pins is not None:
         rows = [bridge_vfs.normalize_entries([entry])[0] for entry in rows]
         if len({row['path'].casefold() for row in rows}) != len(rows):
             raise ValueError('Duplicate VFS pin')
@@ -63,14 +65,26 @@ def _compare(record, snapshot):
 
 
 def observe(args):
-    saved = json.loads(args.saved.read_bytes())
+    def load(path):
+        if path is None:
+            return None
+        value = json.loads(path.read_bytes())
+        if value is None:
+            raise ValueError('Expected a non-empty JSON array')
+        return value
+    return sample(json.loads(args.saved.read_bytes()), args.profile, args.port, args.token_file,
+                  paths=load(args.paths), pins=load(args.pins))
+
+
+def sample(saved, profile, port, token_file, *, paths=None, pins=None):
+    """Observe a saved profile in memory with the same checks as the CLI."""
     if not isinstance(saved, dict) or saved.get('schema') != SCHEMA or saved.get('source') != 'saved':
         raise ValueError('Expected a Bridge saved export')
-    matches = [p for p in saved['profiles'] if p['profile'] == args.profile]
-    if len(matches) != 1 or not 1 <= args.port <= 65535:
+    matches = [p for p in saved['profiles'] if p['profile'] == profile]
+    if len(matches) != 1 or not 1 <= port <= 65535:
         raise ValueError('Expected one saved profile and a valid port')
-    rows = _selection(args)
-    token = args.token_file.read_text(encoding='ascii').strip()
+    rows = _selection(paths, pins)
+    token = token_file.read_text(encoding='ascii').strip()
     if not re.fullmatch('research-[0-9a-f]{32}', token):
         raise ValueError('Research access requires a separate research token')
     deadline = time.monotonic() + 60
@@ -79,7 +93,7 @@ def observe(args):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError('Observation deadline exceeded')
-        return _request(args.port, route, body, token=token, timeout=remaining)
+        return _request(port, route, body, token=token, timeout=remaining)
 
     session = read('session')
     start = read('events')
@@ -88,16 +102,16 @@ def observe(args):
     game = {'Skyrim Special Edition': 'SkyrimSE', 'Skyrim VR': 'SkyrimVR'}.get(saved['game'])
     if (ping.get('ok') is not True or ping.get('busyKnown') is not True or ping['busy'] is not None
             or (game and game != ping['game'])
-            or ping['profile'] != args.profile or Path(session['profilesPath']) != Path(roots['profiles'])
+            or ping['profile'] != profile or Path(session['profilesPath']) != Path(roots['profiles'])
             or Path(ping['modsPath']) != Path(roots['mods']) or Path(ping['overwrite']) != Path(roots['overwrite'])
             or start['serverBootId'] != session['serverBootId'] or start['mutation']['active'] is not False):
         raise ValueError('Expected the same idle instance and active profile')
-    context = dict(session, profile=args.profile)
+    context = dict(session, profile=profile)
     target = dict(expectedServerBootId=session['serverBootId'], expectedInstance=session['instanceId'],
-                  expectedProfile=args.profile)
+                  expectedProfile=profile)
     snapshot_route = 'snapshot?' + urlencode(target)
     snapshot = read(snapshot_route)
-    if snapshot['profile'] != args.profile or snapshot['instanceId'] != session['instanceId']:
+    if snapshot['profile'] != profile or snapshot['instanceId'] != session['instanceId']:
         raise ValueError('Unexpected snapshot identity')
     caps = session['capabilities']
     limit = bridge_vfs.require_capability(caps)
@@ -107,9 +121,9 @@ def observe(args):
     while offset < len(rows):
         batch = rows[offset:offset + size]
         started = time.monotonic()
-        if args.pins:
-            proof = bridge_vfs.verify(context=context, profile_dir=str(Path(roots['profiles']) / args.profile),
-                                      entries=batch, capabilities=caps, request=_request, port=args.port,
+        if pins is not None:
+            proof = bridge_vfs.verify(context=context, profile_dir=str(Path(roots['profiles']) / profile),
+                                      entries=batch, capabilities=caps, request=_request, port=port,
                                       token=token, deadline=deadline)
             first = proof.get('observation') or proof['byteLimitedObservation']
             current = first['snapshot']['observations']['before']
@@ -119,7 +133,7 @@ def observe(args):
             proofs.append(proof)
         else:
             reply = read('vfs/lookup', dict(target, paths=batch))
-            if (reply['profile'] != args.profile or reply['count'] != len(batch)
+            if (reply['profile'] != profile or reply['count'] != len(batch)
                     or [row['path'] for row in reply['files']] != batch
                     or reply.get('mappingRechecked') is not False):
                 raise ValueError('Unexpected VFS observation')
