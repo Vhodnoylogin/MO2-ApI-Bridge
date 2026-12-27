@@ -82,6 +82,7 @@ class Services(object):
     # ================================================== reads
     def _session(self, q=None):
         from . import BUILD_SHA256, __version__
+        vfs_limit = self.cfg.vfs_path_limit()
         return {'serverBootId': self.ctx.boot_id, 'instanceId': self.ctx.instance_id,
                 'mo2Pid': os.getpid(), 'bridgeVersion': __version__,
                 'bridgeBuildSha256': BUILD_SHA256,
@@ -96,13 +97,13 @@ class Services(object):
                     'selectedSourcesUnderFomod': True,
                     'qtModalInspection': True,
                     'launchOperationEvidence': True,
-                    'vfsBatchVerification': True,
-                    'vfsBatchPathLimit': self.reader.limit('vfsVerifyPathLimit'),
-                    'vfsOriginsOnly': True, 'modToggleBatchLimit': self.modops.limit(),
+                    'vfsBatchVerification': vfs_limit > 0,
+                    'vfsBatchPathLimit': vfs_limit,
+                    'vfsOriginsOnly': vfs_limit > 0, 'modToggleBatchLimit': self.modops.limit(),
                     'researchAccess': self.cfg.get('researchAccess') is True,
                     'researchRoutes': sorted(method + ' ' + path for method, path in RESEARCH_ROUTES),
                     'vfsArchiveOriginCoverage': True,
-                    'modPathAnalysis': True,
+                    'modPathAnalysis': vfs_limit > 0,
                     'expectedTargets': ['expectedServerBootId', 'expectedInstance', 'expectedProfile'],
                     'snapshotAtomic': False, 'externalWritersTracked': False},
                 'mutation': self.ctx.mutations.snapshot()}

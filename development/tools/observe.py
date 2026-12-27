@@ -114,7 +114,7 @@ def sample(saved, profile, port, token_file, *, paths=None, pins=None):
     if snapshot['profile'] != profile or snapshot['instanceId'] != session['instanceId']:
         raise ValueError('Unexpected snapshot identity')
     caps = session['capabilities']
-    limit = bridge_vfs.require_capability(caps)
+    limit = bridge_vfs.require_capability(caps) if rows else 0
     size = min(32, limit)
     offset, files, proofs, identity = 0, [], [], None
     complete = matches[0]['complete']

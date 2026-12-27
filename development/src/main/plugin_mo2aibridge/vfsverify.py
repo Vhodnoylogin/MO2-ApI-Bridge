@@ -47,6 +47,8 @@ def _open_shared_read(path):
 
 
 def requested_paths(body, limit):
+    if not limit:
+        raise ValueError(i18n.t('err.vfsVerifyDisabled'))
     values = body.get('paths') if isinstance(body, dict) else None
     if not isinstance(values, list) or not 1 <= len(values) <= limit:
         raise ValueError(i18n.t('err.vfsVerifyPaths', limit=limit))

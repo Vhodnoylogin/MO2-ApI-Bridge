@@ -176,7 +176,11 @@ of every BSA independently of MO2. The capability flag is `vfsArchiveOriginCover
 
 For a full mod analysis, check both `inventoryComplete` and `conflicts.complete`. The `conflicts.checked` flag indicates that the caller requested the check. Compare `attempted`, `succeeded` and `failed` within that object. The bridge yields to MO2 between batches of 256 provider lookups. A changed profile or a Bridge write observed between batches stops the scan. Inspect `snapshot.state` separately. A completed scan can still show a different identity at the final check.
 
-For a single known path, ask `/origins` for providers or `/resolve` for the resolved path. For a batch send e.g. `{"paths":["meshes/shared.nif","textures/example.dds"]}`. The default maximum is 128 entries with 1024 UTF-8 bytes per relative Data path. Order and duplicates are preserved. Provider order comes from MO2, with the winner first.
+For a single known path, ask `/origins` for providers or `/resolve` for the resolved path. For a batch send e.g. `{"paths":["meshes/shared.nif","textures/example.dds"]}`. Each Data-relative path can contain up to 1024 UTF-8 bytes. Duplicates count toward the limit and retain their positions. MO2 supplies the provider order, winner first.
+
+Read `capabilities.vfsBatchPathLimit` from `/session` before sending a batch. The default and hard maximum are both 256 entries. An existing `vfsVerifyPathLimit` of 128 or another smaller positive integer is preserved. Larger integers are capped at 256. A nonpositive value or a non-integer disables batches and reports zero with `vfsBatchVerification: false`. This applies to `/vfs/lookup`, `/vfs/verify`, `/analyze/paths`, `/mods/preview` with `paths`, and the single-file verification in `/runtime/dll`. A snapshot without path queries remains available.
+
+When an older Bridge advertises verification without a numeric limit, start with at most 128 paths and respect any lower local limit. The default verification budget remains 512 MiB of loose files per batch with a cooperative eight-second hashing deadline. A busy verifier or a native sampling timeout returns incomplete evidence.
 
 | Question | Request | Evidence |
 |---|---|---|

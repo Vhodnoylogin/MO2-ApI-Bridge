@@ -18,6 +18,9 @@ import shutil
 from . import i18n
 
 
+VFS_VERIFY_MAX_PATHS = 256
+
+
 def _seven_zip_candidates():
     """Where 7z.exe usually lives. The 7-Zip installer does not touch PATH, so we look."""
     out = []
@@ -83,7 +86,7 @@ DEFAULTS = {
     'analyzeLimit': 80,
     'orderReportLimit': 20,
     # Bound one read-only VFS verification, including aggregate bytes across files.
-    'vfsVerifyPathLimit': 128,
+    'vfsVerifyPathLimit': VFS_VERIFY_MAX_PATHS,
     'vfsVerifyByteLimit': 512 * 1024 * 1024,
     'vfsVerifyTimeoutSec': 8,
     # The tail of 7-Zip's output that goes into the text of an unpack error.
@@ -179,6 +182,13 @@ class Config(object):
 
     def get(self, key, default=None):
         return self.values.get(key, default)
+
+    def vfs_path_limit(self):
+        """Return the effective batch size shared by /session and all path consumers."""
+        value = self.get('vfsVerifyPathLimit')
+        if type(value) is not int or value <= 0:
+            return 0
+        return min(value, VFS_VERIFY_MAX_PATHS)
 
     def timeout(self, name):
         return float(self.values['timeouts'].get(name) or DEFAULTS['timeouts'][name])

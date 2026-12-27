@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from time import monotonic
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -418,6 +419,29 @@ class Web(unittest.TestCase):
                                     paths=None, pins=None)
         write(self.args.token_file, token)
         self.inputs = base/'paths.json'
+
+    def test_snapshot_does_not_require_batch_support(self):
+        self.svc.cfg.values['vfsVerifyPathLimit'] = 0
+        self.assertTrue(observe.observe(self.args)['complete'])
+        self.args.paths = self.inputs
+        write(self.inputs, '["example.nif"]')
+        with self.assertRaises(ValueError):
+            observe.observe(self.args)
+
+    def test_autotest_accepts_the_maximum_batch_over_http(self):
+        self.svc.cfg.values['vfsVerifyPathLimit'] = 256
+        args = self.args
+        token = args.token_file.read_text('ascii')
+        session = observe._request(args.port, 'session', token=token, timeout=5)
+        paths = ['missing/item-%d.nif' % i for i in range(256)]
+        proof = observe.bridge_vfs.verify(
+            context=dict(session, profile=args.profile),
+            profile_dir=str(self.instance / 'profiles' / args.profile),
+            entries=[dict(path=p, absent=True) for p in paths],
+            capabilities=session['capabilities'], request=observe._request,
+            port=args.port, token=token, deadline=monotonic() + 10)
+        self.assertTrue(proof['observation']['snapshot']['mappingRechecked'])
+        self.assertEqual([f['path'] for f in proof['observation']['files']], paths)
 
     def test_lookup_and_pinned_batches(self):
         self.args.paths = self.inputs

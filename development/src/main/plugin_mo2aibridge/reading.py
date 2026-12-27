@@ -598,7 +598,7 @@ class Reader(Domain):
         return self.run_main(lambda: {'path': p, 'real': self.o.resolvePath(p)})
 
     def _batch(self, body):
-        return vfsverify.PathBatch(body, self.limit('vfsVerifyPathLimit'))
+        return vfsverify.PathBatch(body, self.cfg.vfs_path_limit())
 
     def analyze_paths(self, body):
         batch = self._batch(body)

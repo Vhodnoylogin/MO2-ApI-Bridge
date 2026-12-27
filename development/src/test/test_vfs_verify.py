@@ -368,6 +368,77 @@ class VfsVerification(unittest.TestCase):
                 self.reader.vfs_verify(invalid)
         self.assertEqual(self.qt_calls, 0)
 
+    def test_advertised_capacity_accepts_one_large_batch(self):
+        capabilities = self.svc.session()['capabilities']
+        self.assertIs(capabilities['vfsBatchVerification'], True)
+        self.assertEqual(capabilities['vfsBatchPathLimit'], 256)
+        for count in (152, 256):
+            with self.subTest(count=count):
+                paths = [self.path] + ['unused/sample-%d.nif' % i for i in range(count - 1)]
+                before = self.qt_calls
+                result = self.svc.vfs_verify({'paths': paths, 'expectedProfile': 'Claude'})
+                self.assertEqual(self.qt_calls - before, 2)
+                self.assertEqual(result['count'], count)
+                self.assertIs(result['complete'], True)
+                self.assertIs(result['snapshot']['mappingRechecked'], True)
+                self.assertEqual([row['path'] for row in result['files']], paths)
+                self.assertEqual([row['status'] for row in result['files']],
+                                 ['verified'] + ['not-found'] * (count - 1))
+
+    def test_loading_an_existing_limit_does_not_rewrite_it(self):
+        path = Path(self.fx.root) / 'test-config.json'
+        self.assertEqual(config.Config.load(path).vfs_path_limit(), 256)
+        for raw, expected in ((b'{}', 256), (b'{"vfsVerifyPathLimit":128}', 128),
+                              (b'{"vfsVerifyPathLimit":true}', 0)):
+            path.write_bytes(raw)
+            self.assertEqual(config.Config.load(path).vfs_path_limit(), expected)
+            self.assertEqual(path.read_bytes(), raw)
+
+    def test_configured_capacity_and_hard_limit_agree_with_advertisement(self):
+        for configured, effective in ((128, 128), (1, 1), (4096, 256)):
+            with self.subTest(configured=configured):
+                self.reset_service(vfsVerifyPathLimit=configured)
+                capabilities = self.svc.session()['capabilities']
+                self.assertIs(capabilities['vfsBatchVerification'], True)
+                self.assertEqual(capabilities['vfsBatchPathLimit'], effective)
+                paths = ['unused/sample-%d.nif' % i for i in range(effective + 1)]
+                before = self.qt_calls
+                self.assertTrue(self.svc.vfs_verify({'paths': paths[:-1]})['complete'])
+                self.assertEqual(self.qt_calls - before, 2)
+                with self.assertRaises(ValueError):
+                    self.svc.vfs_verify({'paths': paths})
+                self.assertEqual(self.qt_calls - before, 2)
+
+    def test_disabled_capacity_is_advertised_and_does_no_native_work(self):
+        for configured in (0, -1, False, True, None, '128', 1.5, []):
+            with self.subTest(configured=configured):
+                self.reset_service(vfsVerifyPathLimit=configured)
+                capabilities = self.svc.session()['capabilities']
+                self.assertIs(capabilities['vfsBatchVerification'], False)
+                self.assertEqual(capabilities['vfsBatchPathLimit'], 0)
+                with self.assertRaises(ValueError):
+                    self.svc.vfs_verify({'paths': [self.path]})
+        self.assertEqual(self.qt_calls, 0)
+
+    def test_batch_consumers_enforce_the_same_limit_before_native_sampling(self):
+        preview = dict(action='remove', mod='Alpha Mod')
+        for configured, count in ((256, 257), (2, 3), (0, 1)):
+            self.reset_service(vfsVerifyPathLimit=configured)
+            caps = self.svc.session()['capabilities']
+            self.assertIs(caps['vfsOriginsOnly'], configured > 0)
+            self.assertIs(caps['modPathAnalysis'], configured > 0)
+            paths = [self.path] * count
+            for fn, body in ((self.svc.vfs_verify, {}), (self.svc.vfs_lookup, {}),
+                             (self.svc.vfs_lookup, dict(fields=['origins'])),
+                             (self.svc.analyze_paths, dict(name='Alpha Mod')),
+                             (self.svc.mods_preview, preview)):
+                with self.subTest(limit=configured, route=fn.__name__), self.assertRaises(ValueError):
+                    fn(dict(body, paths=paths))
+        with self.assertRaisesRegex(ValueError, 'vfsVerifyPathLimit'):
+            self.svc.dll({'path': ['SKSE/Plugins/Example.dll']})
+        self.assertEqual(self.qt_calls, 0)
+        self.assertFalse(self.svc.mods_preview(preview)['applied'])
+
     def test_expected_profile_checked_in_native_job(self):
         for expected in ({'expectedProfile': 'Second'}, {'expectedInstance': 'wrong'},
                          {'expectedServerBootId': 'retired'}):
