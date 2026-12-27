@@ -14,7 +14,7 @@ architecture/verification/                модели, доказательст
 development/docs/                         документация разработки и проверок
 development/src/main/plugin_mo2aibridge/  рабочий Python-пакет, переводы, инструкции, лицензия MIT
 development/tools/pack.py                 исходник упаковщика
-development/tools/research.py             экспорт профилей и сверка в режиме чтения
+development/tools/research.py             профили, поставщики файлов и сверка в режиме чтения
 development/src/test/                     исходники проверок и синтетические примеры
 target/                                   игнорируемые результаты сборки
 ```

@@ -176,6 +176,23 @@ def _profile(path, game):
                 complete=all(doc['status'] == 'present' for doc in docs.values()))
 
 
+def recheck(saved):
+    """Recheck raw order pins and profile selection after an external analysis."""
+    directories = _profiles(_local(Path(saved['paths']['profiles'])), saved.get('profileFilter'))
+    if [path.name for path in directories] != [record['profile'] for record in saved['profiles']]:
+        raise ValueError('Profile list changed during export')
+    for path, record in zip(directories, saved['profiles'], strict=True):
+        pins = {name: doc['sha256'] for name, doc in record['documents'].items() if 'sha256' in doc}
+        if 'modlist.txt' in pins:
+            profile_inputs.pinned_order_documents(path, pins)
+        elif pins != {name: sha256(raw).hexdigest() for name, raw in _orders(path).items()}:
+            raise ValueError('Incomplete profile changed during export: ' + path.name)
+    info = layout(Path(saved['paths']['instance']))
+    if (any(saved.get(key) != value for key, value in info.items())
+            or _profiles(Path(info['paths']['profiles']), saved.get('profileFilter')) != directories):
+        raise ValueError('MO2 configuration or profile list changed during export')
+
+
 def export(instance, output=None, *, profiles=None):
     """Return saved evidence only after rechecking the same instance and order pins."""
     info = layout(instance)
@@ -189,14 +206,9 @@ def export(instance, output=None, *, profiles=None):
     result = dict(schema=SCHEMA, source='saved', atomic=False, **info,
                   autotestVersion=skyrim_autotest.__version__, profiles=records,
                   complete=all(record['complete'] for record in records))
-    for path, record in zip(directories, records, strict=True):
-        pins = {name: doc['sha256'] for name, doc in record['documents'].items() if 'sha256' in doc}
-        if 'modlist.txt' in pins:
-            profile_inputs.pinned_order_documents(path, pins)
-        elif pins != {name: sha256(raw).hexdigest() for name, raw in _orders(path).items()}:
-            raise ValueError('Incomplete profile changed during export: ' + path.name)
-    if layout(instance) != info or _profiles(paths['profiles'], profiles) != directories:
-        raise ValueError('MO2 configuration or profile list changed during export')
+    if profiles:
+        result['profileFilter'] = [p.name for p in directories]
+    recheck(result)
     if output is not None:
         with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
             stage = Path(temporary) / 'export'

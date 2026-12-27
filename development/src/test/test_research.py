@@ -19,6 +19,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
 import saved_profiles
 import observe
+import profile_layers
 
 CLI = Path(saved_profiles.__file__).with_name('research.py')
 
@@ -167,6 +168,139 @@ class Saved(unittest.TestCase):
         with self.assertRaises(ValueError):
             saved_profiles.export(self.instance, self.output, profiles=['../reader'])
         self.assertFalse(self.output.exists())
+
+    def make_layers(self):
+        self.mods = self.home / 'installed'
+        for name in ('Upper', 'Lower', 'Skip', 'Unlisted', 'X_separator'):
+            write(self.mods / name / 'Alpha.esp', name)
+        write(self.mods / 'Upper/Root/probe.dll', 'mod')
+        write(self.mods / 'Upper/meta.ini', 'metadata')
+        write(self.mods / 'Upper/hide.mohidden/x', 'hidden')
+        write(self.mods / 'Upper/y.MOHIDDEN', 'hidden')
+        write(self.mods / 'Upper/mesh.nif', 'upper')
+        write(self.mods / 'Lower/MESH.NIF', 'lower')
+        write(self.home / 'changes/mesh.nif', 'overwrite')
+        write(self.home / 'changes/root/PROBE.dll', 'overwrite')
+        write(self.game / 'Data/mesh.nif', 'base')
+        write(self.game / 'Data/probe.dll', 'data')
+        write(self.b / 'modlist.txt', '+Lower\n-Upper\n')
+        return saved_profiles.export(self.instance)
+
+    def test_layers_are_shared_and_root_stays_separate(self):
+        saved = self.make_layers()
+        with patch.object(profile_layers, '_scan', wraps=profile_layers._scan) as scan:
+            index = profile_layers.build(saved)
+            self.assertTrue(index.complete)
+            self.assertEqual((index.source_count, index.physical_files), (6, 11))
+            a, b = self.a.name, self.b.name
+            for name, expected in [(a, ['Overwrite', 'Upper', 'Lower', 'Data']),
+                                   (b, ['Overwrite', 'Lower', 'Data'])]:
+                layers = index.layers(name)
+                self.assertEqual([layer['name'] for layer in layers], expected)
+                rows = {(r['namespace'], r['path'].lower()): r['providers'] for r in index.project(name)}
+                self.assertEqual(len(rows), 4)
+                mesh = rows['Data', 'mesh.nif']
+                self.assertEqual([p['name'] for p in mesh], expected)
+                self.assertEqual([p['priority'] for p in mesh], list(range(len(expected))))
+                self.assertEqual(rows['Data', 'probe.dll'][0]['kind'], 'data')
+                self.assertEqual(rows['Root', 'probe.dll'][0]['kind'], 'overwrite')
+                for providers in rows.values():
+                    for provider in providers:
+                        self.assertEqual(Path(provider['path']).stat().st_size, provider['size'])
+            self.assertEqual(scan.call_count, index.source_count)
+            plugins = {row['name']: row for row in index.plugin_sources(a)}
+            self.assertEqual({k: row['enabled'] for k, row in plugins.items()},
+                             {'Upper': True, 'Lower': True, 'Skip': False, 'Unlisted': None})
+            self.assertIsNone(plugins['Skip']['priority'])
+            self.assertEqual(plugins['Lower']['priority'], 2)
+            index.recheck()
+            self.assertEqual(scan.call_count, 2 * index.source_count)
+
+    def test_projection_rechecks_content_metadata_and_profile_scope(self):
+        saved = self.make_layers()
+        index = profile_layers.build(saved)
+        write(self.mods/'Upper/mesh.nif', 'changed size')
+        with self.assertRaisesRegex(ValueError, 'Physical layer changed'):
+            index.recheck()
+        index = profile_layers.build(saved)
+        write(self.mods/'Created/extra', 'added')
+        with self.assertRaisesRegex(ValueError, 'Installed directories'):
+            index.recheck()
+        index = profile_layers.build(saved)
+        write(self.b / 'modlist.txt', '-Lower\n')
+        with self.assertRaises(ValueError):
+            index.recheck()
+
+    def test_project_paths_and_missing_mod(self):
+        self.make_layers()
+        write(self.b / 'modlist.txt', '+Missing\n')
+        saved = saved_profiles.export(self.instance)
+        report = profile_layers.summary(saved, ['Data/MESH.NIF', 'Data\\mesh.nif', 'Root/probe.dll', 'Data/absent'])
+        self.assertFalse(report['complete'])
+        self.assertEqual(report['issues'], [dict(profile=self.b.name, mod='Missing', reason='missing-mod')])
+        first = next(r for r in report['profiles'] if r['profile'] == self.a.name)
+        self.assertEqual((first['data'], first['overwriteRoot'], first['contested']), (3, 1, 3))
+        self.assertIsNone(first['selected']['Data/absent'])
+        self.assertEqual(first['selected']['Data/MESH.NIF'], first['selected']['Data\\mesh.nif'])
+        self.assertEqual(len(first['selected']['Root/probe.dll']['providers']), 2)
+        for path in ('Root/../probe.dll', 'C:/data/x', 'Data//x', 'game.ini', 'Data/NUL', 'Root/x.', 'Data/*.dds'):
+            with self.assertRaises(ValueError):
+                profile_layers.summary(saved, [path])
+
+    def test_project_cli_subset_and_missing_document(self):
+        self.make_layers()
+        (self.b / 'loadorder.txt').unlink()
+        result = subprocess.run([sys.executable, '-B', CLI, 'project', '--instance', self.instance,
+                                 '--profile', self.b.name, '--path', 'Data/Alpha.esp'],
+                                capture_output=True, timeout=15)
+        self.assertEqual((result.returncode, result.stderr), (1, b''))
+        report = json.loads(result.stdout)
+        self.assertEqual(report['schema'], 'mo2-bridge/project/1')
+        self.assertEqual(report['source'], 'inferred')
+        self.assertFalse(report['complete'])
+        self.assertEqual(report['issues'], [dict(profile='Beta', document='loadorder.txt', reason='missing')])
+        profile, = report['profiles']
+        self.assertEqual(profile['profile'], 'Beta')
+        self.assertEqual(profile['selected']['Data/Alpha.esp']['providers'][0]['name'], 'Lower')
+
+    def test_overlap_cannot_be_counted_twice(self):
+        self.make_layers()
+        write(self.ini, self.ini.read_text('utf-8').replace('%BASE_DIR%/changes', '%BASE_DIR%/installed/Upper'))
+        with self.assertRaisesRegex(ValueError, 'Overlapping physical layers'):
+            profile_layers.build(saved_profiles.export(self.instance))
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows long path')
+    def test_windows_long_path(self):
+        saved = self.make_layers()
+        parent = self.mods / 'Upper'
+        for component in ('a' * 120, 'b' * 120):
+            parent = parent / component
+            folder = Path('\\\\?\\' + str(parent))
+            folder.mkdir()
+            self.addCleanup(folder.rmdir)
+        file = folder / 'long.dds'
+        file.write_bytes(b'dds')
+        self.addCleanup(file.unlink)
+        index = profile_layers.build(saved)
+        self.assertTrue(index.complete)
+        item, = [r for r in index.project(self.a.name) if r['path'].endswith('long.dds')]
+        self.assertEqual(Path(item['providers'][0]['path']).read_bytes(), b'dds')
+
+    def test_redirects_reported_even_for_unlisted_mods_and_never_followed(self):
+        saved = self.make_layers()
+        for link in (self.mods / 'Upper/redirect', self.mods / 'redirect'):
+            if os.name == 'nt':
+                from _winapi import CreateJunction
+                CreateJunction(str(self.game), str(link))
+                self.addCleanup(link.rmdir)
+            else:
+                link.symlink_to(self.game, target_is_directory=True)
+        index = profile_layers.build(saved)
+        self.assertFalse(index.complete)
+        self.assertEqual([i['reason'] for i in index.issues], ['redirected', 'redirected'])
+        self.assertEqual(index.physical_files, 11)
+        self.assertFalse(any('redirect' in row['path'] for row in index.project(self.a.name)))
+        index.recheck()
 
 
 @unittest.skipUnless(importlib.util.find_spec('PyQt6') and os.name == 'nt', 'Standalone Windows PyQt6')

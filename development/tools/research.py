@@ -10,9 +10,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest='mode', required=True)
     saved = modes.add_parser('saved', help='Export order documents without MO2 or HTTP')
-    saved.add_argument('--instance', required=True, type=Path, help='Folder containing ModOrganizer.ini')
     saved.add_argument('--output', type=Path, help='New external folder for saved.json (default: UTF-8 stdout)')
-    saved.add_argument('--profile', action='append', help='Exact name, repeatable (default: all)')
+    project = modes.add_parser('project', help='Project physical layers for each saved profile')
+    project.add_argument('--path', action='append', default=[], help='Data/... or Root/... to explain, repeatable')
+    for mode in (saved, project):
+        mode.add_argument('--instance', required=True, type=Path, help='Folder containing ModOrganizer.ini')
+        mode.add_argument('--profile', action='append', help='Exact name, repeatable (default: all)')
     observed = modes.add_parser('observe', help='Compare the active profile via a research token')
     observed.add_argument('--saved', required=True, type=Path, help='Exported saved.json')
     observed.add_argument('--profile', required=True)
@@ -21,7 +24,7 @@ def main(argv=None):
     selection = observed.add_mutually_exclusive_group()
     selection.add_argument('--paths', type=Path, help='JSON array of Data paths to resolve')
     selection.add_argument('--pins', type=Path, help='JSON array of Autotest path pins to verify')
-    for mode in (saved, observed):
+    for mode in (saved, project, observed):
         mode.add_argument('--autotest', type=Path, help='Trusted folder containing the skyrim_autotest package')
     args = parser.parse_args(argv)
     if args.autotest:
@@ -30,10 +33,13 @@ def main(argv=None):
         sys.path.insert(0, str(args.autotest.resolve()))
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     try:
-        if args.mode == 'saved':
+        if args.mode in ('saved', 'project'):
             from saved_profiles import export
-            result = export(args.instance, args.output, profiles=args.profile)
-            if args.output:
+            result = export(args.instance, getattr(args, 'output', None), profiles=args.profile)
+            if args.mode == 'project':
+                from profile_layers import summary
+                result = summary(result, args.path)
+            elif args.output:
                 result = dict(output=str(args.output), profiles=len(result['profiles']), complete=result['complete'])
         else:
             from observe import observe

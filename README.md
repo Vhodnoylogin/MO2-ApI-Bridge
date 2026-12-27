@@ -14,7 +14,7 @@ architecture/verification/                models, proofs and route checks
 development/docs/                         engineering and test documentation
 development/src/main/plugin_mo2aibridge/  runtime Python package, locale, user documentation, MIT licence
 development/tools/pack.py                 release packaging source
-development/tools/research.py             saved profile export and read-only comparison
+development/tools/research.py             saved profiles, file providers and read-only comparison
 development/src/test/                     offline/live test source and synthetic fixtures
 target/                                   ignored generated output
 ```
