@@ -20,6 +20,8 @@ records the missing Qt input. No new host qualification or release follows from 
 
 ## Reading the records
 
+- [Bridge history and source maps](graph/history/bridge-migration/README.md) identify
+  the legacy worktrees, archived commits and recovered Lean models.
 - [Product snapshot](graph/graph-snapshot.json) and [identity fragment](graph/fragments/bridge-identity-w4.json)
   retain the original bytes from `docs/development/graph-snapshot.json` and `docs/development/graph/`.
   Links and source locations inside versioned evidence refer to those historical checkouts.

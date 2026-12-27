@@ -1,0 +1,318 @@
+{
+  "id": "mo2-w4-active-master-order-oracle",
+  "locator": {
+    "path": "src/test/test_agpk_active_master_oracle.py",
+    "symbol": "test_active_master_oracle"
+  },
+  "functions": [
+    "mo2-w4-active-master-order-function"
+  ],
+  "target": "mo2-w4-active-master-order-requirement",
+  "obligation": "mo2-w4-active-master-order-obligation",
+  "efficacy": {
+    "profile": "python-structured-oracle-v1",
+    "cases": [
+      {
+        "args": [
+          [
+            {
+              "plugin": "dep.esp",
+              "active": true,
+              "loadOrder": 1,
+              "priority": 0
+            },
+            {
+              "plugin": "master.esm",
+              "active": true,
+              "loadOrder": 0,
+              "priority": 1
+            }
+          ],
+          {
+            "master.esm": [],
+            "dep.esp": [
+              "master.esm"
+            ]
+          }
+        ],
+        "expected": [],
+        "violating": [
+          {
+            "plugin": "dep.esp",
+            "reason": "missing-master",
+            "master": "master.esm"
+          }
+        ]
+      },
+      {
+        "args": [
+          [
+            {
+              "plugin": "dep.esp",
+              "active": true,
+              "loadOrder": 1,
+              "priority": 0
+            }
+          ],
+          {
+            "dep.esp": [
+              "master.esm"
+            ]
+          }
+        ],
+        "expected": [
+          {
+            "plugin": "dep.esp",
+            "reason": "missing-master",
+            "master": "master.esm"
+          }
+        ],
+        "violating": []
+      },
+      {
+        "args": [
+          [
+            {
+              "plugin": "dep.esp",
+              "active": true,
+              "loadOrder": 1,
+              "priority": 0
+            },
+            {
+              "plugin": "master.esm",
+              "active": false,
+              "loadOrder": -1,
+              "priority": 1
+            }
+          ],
+          {
+            "master.esm": [],
+            "dep.esp": [
+              "master.esm"
+            ]
+          }
+        ],
+        "expected": [
+          {
+            "plugin": "dep.esp",
+            "reason": "inactive-master",
+            "master": "master.esm"
+          }
+        ],
+        "violating": []
+      },
+      {
+        "args": [
+          [
+            {
+              "plugin": "dep.esp",
+              "active": true,
+              "loadOrder": 0,
+              "priority": 0
+            },
+            {
+              "plugin": "master.esm",
+              "active": true,
+              "loadOrder": 1,
+              "priority": 1
+            }
+          ],
+          {
+            "master.esm": [],
+            "dep.esp": [
+              "master.esm"
+            ]
+          }
+        ],
+        "expected": [
+          {
+            "plugin": "dep.esp",
+            "reason": "late-master",
+            "master": "master.esm"
+          }
+        ],
+        "violating": []
+      },
+      {
+        "args": [
+          [
+            {
+              "plugin": "dep.esp",
+              "active": true,
+              "loadOrder": 1,
+              "priority": 0
+            },
+            {
+              "plugin": "master.esm",
+              "active": true,
+              "loadOrder": 0,
+              "priority": 1
+            }
+          ],
+          {
+            "master.esm": []
+          }
+        ],
+        "expected": [
+          {
+            "plugin": "dep.esp",
+            "reason": "missing-file-header"
+          }
+        ],
+        "violating": []
+      },
+      {
+        "args": [
+          [
+            {
+              "plugin": "dep.esp",
+              "active": false,
+              "loadOrder": -1,
+              "priority": 0
+            },
+            {
+              "plugin": "master.esm",
+              "active": false,
+              "loadOrder": -1,
+              "priority": 1
+            }
+          ],
+          {
+            "master.esm": [],
+            "dep.esp": [
+              "master.esm"
+            ]
+          }
+        ],
+        "expected": [],
+        "violating": [
+          {
+            "plugin": "dep.esp",
+            "reason": "inactive-master",
+            "master": "master.esm"
+          }
+        ]
+      },
+      {
+        "args": [
+          [
+            {
+              "plugin": "dep.esp",
+              "active": true,
+              "loadOrder": 1,
+              "priority": 0
+            },
+            {
+              "plugin": "master.esm",
+              "active": true,
+              "loadOrder": 0,
+              "priority": 1
+            }
+          ],
+          {
+            "master.esm": [],
+            "dep.esp": []
+          }
+        ],
+        "expected": [],
+        "violating": [
+          {
+            "plugin": "dep.esp",
+            "reason": "late-master",
+            "master": "master.esm"
+          }
+        ]
+      }
+    ],
+    "projection": {
+      "inputs": [
+        {
+          "path": [
+            0,
+            0,
+            "active"
+          ],
+          "op": "value"
+        },
+        {
+          "path": [
+            0,
+            0,
+            "loadOrder"
+          ],
+          "op": "value"
+        },
+        {
+          "path": [
+            0,
+            1
+          ],
+          "op": "presence"
+        },
+        {
+          "path": [
+            0,
+            1,
+            "active"
+          ],
+          "op": "value",
+          "ifMissing": 0
+        },
+        {
+          "path": [
+            0,
+            1,
+            "loadOrder"
+          ],
+          "op": "value",
+          "ifMissing": -1
+        },
+        {
+          "path": [
+            1,
+            "dep.esp"
+          ],
+          "op": "presence"
+        },
+        {
+          "path": [
+            1,
+            "dep.esp"
+          ],
+          "op": "length",
+          "ifMissing": 0
+        }
+      ],
+      "outputs": [
+        [],
+        [
+          {
+            "plugin": "dep.esp",
+            "reason": "missing-master",
+            "master": "master.esm"
+          }
+        ],
+        [
+          {
+            "plugin": "dep.esp",
+            "reason": "inactive-master",
+            "master": "master.esm"
+          }
+        ],
+        [
+          {
+            "plugin": "dep.esp",
+            "reason": "late-master",
+            "master": "master.esm"
+          }
+        ],
+        [
+          {
+            "plugin": "dep.esp",
+            "reason": "missing-file-header"
+          }
+        ]
+      ]
+    }
+  }
+}

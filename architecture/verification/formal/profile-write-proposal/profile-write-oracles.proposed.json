@@ -1,0 +1,127 @@
+{
+  "status": "proposed",
+  "sourceBase": "939676c4a6e6634b77dbc1ab62f6b46edee88dd1",
+  "modelScope": "Pure admission decisions only. Formal proof submission and binding to the installed Workflow 4 oracle profile are pending. These examples do not establish handler, native setter, or byte restoration behavior.",
+  "oracles": [
+    {
+      "proposedFunction": "plugin_state_step_allowed",
+      "arguments": [
+        "enabling",
+        "mastersReady",
+        "dependentsInactive"
+      ],
+      "observedType": "bool",
+      "obligation": "bridge-dependency-transition-readback",
+      "cases": [
+        {
+          "id": "enable-blocked",
+          "args": [
+            true,
+            false,
+            true
+          ],
+          "expected": false,
+          "violating": true
+        },
+        {
+          "id": "enable-permitted",
+          "args": [
+            true,
+            true,
+            true
+          ],
+          "expected": true,
+          "violating": false
+        },
+        {
+          "id": "disable-blocked",
+          "args": [
+            false,
+            true,
+            false
+          ],
+          "expected": false,
+          "violating": true
+        },
+        {
+          "id": "disable-permitted",
+          "args": [
+            false,
+            true,
+            true
+          ],
+          "expected": true,
+          "violating": false
+        }
+      ]
+    },
+    {
+      "proposedFunction": "plugin_state_inverse_allowed",
+      "arguments": [
+        "sameProfile",
+        "samePostimage",
+        "nativeRoundTrip",
+        "savedRoundTrip"
+      ],
+      "observedType": "bool",
+      "obligation": "bridge-plugin-state-inverse-matches-preimage",
+      "cases": [
+        {
+          "id": "other-profile",
+          "args": [
+            false,
+            true,
+            true,
+            true
+          ],
+          "expected": false,
+          "violating": true
+        },
+        {
+          "id": "stale-postimage",
+          "args": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "expected": false,
+          "violating": true
+        },
+        {
+          "id": "native-mismatch",
+          "args": [
+            true,
+            true,
+            false,
+            true
+          ],
+          "expected": false,
+          "violating": true
+        },
+        {
+          "id": "saved-mismatch",
+          "args": [
+            true,
+            true,
+            true,
+            false
+          ],
+          "expected": false,
+          "violating": true
+        },
+        {
+          "id": "exact-inverse",
+          "args": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "expected": true,
+          "violating": false
+        }
+      ]
+    }
+  ]
+}

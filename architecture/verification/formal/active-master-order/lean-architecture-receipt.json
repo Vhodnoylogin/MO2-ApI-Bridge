@@ -1,0 +1,53 @@
+{
+  "method": "lean-kernel",
+  "status": "proved-model",
+  "leanVersion": "4.29.1",
+  "sourceSha256": "10628caad495058609bb6a0bb7770203a03bf2e8b797e0badbbed83bf14e9a99",
+  "modelSha256": "ae3376c2147b4cd501f63302815f79d01733adfad363abe819c8191c1139dca6",
+  "proofsSha256": "75de68dd0eb8522ddd52a0cd399d3fdfd965c6d8fe7ea60d9f8d723bff584e24",
+  "admission": "proved",
+  "judgments": [
+    "mo2-w4-active-master-order-contract-model",
+    "mo2-w4-active-master-order-function-model",
+    "mo2-w4-active-master-order-observed-result"
+  ],
+  "negativeControls": [
+    "mo2-w4-active-master-order-observed-result"
+  ],
+  "compositions": [
+    "mo2-w4-active-master-order-observed-result"
+  ],
+  "coverage": [
+    {
+      "id": "mo2-w4-active-master-order-requirement",
+      "node": "mo2-w4-active-master-order-requirement",
+      "status": "modeled",
+      "obligations": [
+        {
+          "id": "mo2-w4-active-master-order-obligation",
+          "classes": [
+            "synthetic-single-edge"
+          ],
+          "status": "proved-model"
+        }
+      ]
+    }
+  ],
+  "domainTheorems": [
+    "covers:mo2-w4-active-master-order-observed-result",
+    "reachable:mo2-w4-active-master-order-observed-result:synthetic-single-edge",
+    "total:mo2-w4-active-master-order-observed-result:synthetic-single-edge"
+  ],
+  "leanExecutableSha256": "ab2545b2704f9d7845aa2bb1f410c6a7f28f04eb85e3708b4e82a4376b5e7fbb",
+  "axioms": {
+    "admission": [],
+    "mo2-w4-active-master-order-function-model": [],
+    "mo2-w4-active-master-order-contract-model": [],
+    "mo2-w4-active-master-order-observed-result": [],
+    "reachable:mo2-w4-active-master-order-observed-result:synthetic-single-edge": [],
+    "total:mo2-w4-active-master-order-observed-result:synthetic-single-edge": [],
+    "covers:mo2-w4-active-master-order-observed-result": [],
+    "negative:mo2-w4-active-master-order-observed-result": [],
+    "composed:mo2-w4-active-master-order-observed-result": []
+  }
+}

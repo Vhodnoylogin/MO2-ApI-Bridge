@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "admission": "rfl",
+  "derivations": {
+    "mo2-w4-active-master-order-function-model": "fun witness => Eq.symm witness",
+    "mo2-w4-active-master-order-contract-model": "fun witness => Eq.symm witness",
+    "mo2-w4-active-master-order-observed-result": "fun witness => Eq.symm witness"
+  },
+  "counterexamples": {
+    "mo2-w4-active-master-order-observed-result": "⟨⟨Or.inr rfl, Or.inr rfl, Or.inr rfl, Or.inr rfl, Or.inr rfl, fun active => of_decide_eq_true rfl, fun active => ⟨rfl, of_decide_eq_true rfl, fun wrong => Nat.noConfusion (Int.ofNat.inj wrong)⟩, fun absent => Nat.noConfusion (Int.ofNat.inj absent), fun missing => Nat.noConfusion (Int.ofNat.inj missing)⟩, True.intro, fun wrong => Nat.noConfusion (Int.ofNat.inj wrong)⟩"
+  },
+  "domains": {
+    "mo2-w4-active-master-order-observed-result": {
+      "covers": "fun depActive depHeader depOrder edgeCount masterActive masterOrder masterPresent admitted => True.intro",
+      "reachable": {
+        "synthetic-single-edge": "⟨⟨Or.inr rfl, Or.inr rfl, Or.inr rfl, Or.inr rfl, Or.inr rfl, fun active => of_decide_eq_true rfl, fun active => ⟨rfl, of_decide_eq_true rfl, fun wrong => Nat.noConfusion (Int.ofNat.inj wrong)⟩, fun absent => Nat.noConfusion (Int.ofNat.inj absent), fun missing => Nat.noConfusion (Int.ofNat.inj missing)⟩, True.intro⟩"
+      },
+      "total": {
+        "synthetic-single-edge": "fun depActive depHeader depOrder edgeCount masterActive masterOrder masterPresent admitted chosen => ⟨ite (Eq depActive 0) 0 (ite (Eq depHeader 0) 4 (ite (Eq edgeCount 0) 0 (ite (Eq masterPresent 0) 1 (ite (Eq masterActive 0) 2 (ite (LT.lt masterOrder depOrder) 0 3))))), rfl, rfl, rfl⟩"
+      }
+    }
+  }
+}

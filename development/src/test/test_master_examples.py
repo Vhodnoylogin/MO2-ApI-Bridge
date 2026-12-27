@@ -1,9 +1,50 @@
-"""Strict pure client examples over synthetic data; no manager/files/network are read."""
+"""Offline client checks over synthetic data and the archived order specification."""
 import copy
+from itertools import combinations, permutations, product
+import json
+from pathlib import Path
 import unittest
 
 from examples.master_checks import (active_master_issues, compare_master_membership,
                                     compare_priority_order)
+
+
+class ActiveMasterOrder(unittest.TestCase):
+    def test_active_master_oracle(self):
+        root = Path(__file__).resolve().parents[3]
+        spec = root / 'architecture/verification/formal/active-master-order/test-spec.json'
+        cases = json.loads(spec.read_bytes())['efficacy']['cases']
+        self.assertEqual(len(cases), 7)
+        for number, case in enumerate(cases):
+            with self.subTest(case=number):
+                result = active_master_issues(*case['args'])
+                self.assertIs(type(result), list)
+                for row in result:
+                    self.assertIs(type(row), dict)
+                    self.assertTrue(all(type(s) is str for s in (*row.keys(), *row.values())))
+                self.assertEqual(result, case['expected'])
+                self.assertNotEqual(result, case['violating'])
+
+    def test_clean_report_iff_all_active_edges_point_to_earlier_plugins(self):
+        # Every activation order and header subset, including self, cycles, one
+        # external master and unknown headers. The oracle uses sets of ordered pairs.
+        checked = 0
+        for count in range(4):
+            names = [f'node{i}.esp' for i in range(count)]
+            choices = [None] + [list(group) for n in range(count + 2)
+                                for group in combinations([*names, 'external.esm'], n)]
+            for active in (seq for n in range(count + 1) for seq in permutations(names, n)):
+                order = {name: i for i, name in enumerate(active)}
+                earlier = set(combinations(active, 2))
+                rows = [dict(plugin=name, active=name in order, loadOrder=order.get(name, -1))
+                        for name in names]
+                for config in product(choices, repeat=count):
+                    headers = {k: v for k, v in zip(names, config) if v is not None}
+                    edges = {(m, p) for p in active for m in headers.get(p, [])}
+                    clean = headers.keys() >= order.keys() and edges <= earlier
+                    self.assertEqual(active_master_issues(rows, headers) == [], clean, (rows, headers))
+                    checked += 1
+        self.assertEqual(checked, 79024)
 
 
 class MasterExamples(unittest.TestCase):
