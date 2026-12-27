@@ -466,6 +466,35 @@ class VfsVerification(unittest.TestCase):
             self.real.replace(self.real.with_suffix('.renamed'))
             self.assertEqual(handle.read(), payload)
 
+    @unittest.skipUnless(os.name == 'nt', 'Windows extended-length IO')
+    def test_long_loose_file_retains_native_name_and_rechecks_same_object(self):
+        mod = 'Alpha Mod'
+        source = Path(self.fx.path('mods', mod))
+        path = 'textures/' + 'a' * 118 + '/' + 'b' * 119 + '/long.dds'
+        original = str(source / path)
+        disk = Path('\\\\?\\' + original)
+        self.assertGreater(len(original), 260)
+        self.assertEqual(vfsverify.disk_path(original), str(disk))
+        self.assertEqual(vfsverify.disk_path(str(disk)), str(disk))
+        self.assertEqual(vfsverify.disk_path(r'\\server\share\mod'), r'\\?\UNC\server\share\mod')
+        self.assertEqual(vfsverify.disk_path('relative'), 'relative')
+        for folder in [disk.parent.parent, disk.parent]:
+            folder.mkdir()
+            self.addCleanup(folder.rmdir)
+        disk.write_bytes(b'long')
+        self.addCleanup(disk.unlink)
+        self.o._vfs[self.o._norm(path)] = ([mod], original)
+        with patch.object(vfsverify, '_open_shared_read', wraps=vfsverify._open_shared_read) as opened:
+            row, = self.verify(path)['files']
+        opened.assert_called_once_with(str(disk))
+        self.assertEqual(row['real'], original)
+        self.assertEqual(row['status'], 'verified')
+        self.assertEqual(row['sha256'], hashlib.sha256(b'long').hexdigest())
+        self.assertTrue(self.analyze(path, name=mod)['files'][0]['looseMember'])
+        self.assertIn(path, self.reader.mod_files({'name': mod})['files'])
+        disk.write_bytes(b'replaced')
+        self.assertEqual(self.verify(path)['files'][0]['sha256'], hashlib.sha256(b'replaced').hexdigest())
+
     def test_native_profile_change_disqualifies_every_row(self):
         hash_rows = vfsverify.hash_rows
 

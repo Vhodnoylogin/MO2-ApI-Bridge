@@ -60,6 +60,7 @@ def inventory(root, error_limit, folder=''):
     try:
         if not root or not os.path.isabs(root):
             raise ValueError('Mod directory unavailable')
+        root = vfsverify.disk_path(root)
         if folder:
             for part in folder.split(os.sep):
                 root = os.path.join(root, part)

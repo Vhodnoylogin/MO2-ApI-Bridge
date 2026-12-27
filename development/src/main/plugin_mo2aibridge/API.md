@@ -110,6 +110,13 @@ A refresh already in progress yields `refreshRequested=false` and `reason=refres
 | GET /overwrite | R | none | relative file names, sizes, modification times and skipped links/errors. Up to 10000 entries |
 | POST /vfsexport | W | path?, outDir?, timeout?, legacyWalk? | write a CSV for all Data or one subtree with Data-relative names. Check archiveOriginCoverage separately from complete |
 
+Native provider order is significant. In MO2 2.5.2 a freshly sorted loose-file
+tree reports the winner first and then the alternatives from lowest to highest
+priority. For three competing mods this can be `High, Low, Mid`. Use the first
+entry for the winner. A DLC or Creation Club name can refer to a file in the
+game's Data directory. Long Windows paths are supported for loose-file
+verification and inventory. The API preserves the physical name supplied by MO2.
+
 ### Archive evidence in CSV exports
 
 `complete` and `partial` describe traversal errors. They say nothing about archive coverage.

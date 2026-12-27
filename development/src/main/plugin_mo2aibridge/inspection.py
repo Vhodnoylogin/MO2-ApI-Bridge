@@ -7,7 +7,7 @@ from threading import Lock
 from .base import one, parameters, safe
 from .loadorder import cascade_dependents, dependent_index, plugin_names
 from .reading import require_mod
-from .vfsverify import origin_row, redirected
+from .vfsverify import disk_path, origin_row, redirected
 
 
 def indexed(snapshot, section, key):
@@ -245,6 +245,7 @@ class Inspection:
         root = self.reader.run_main(lambda: self.reader.o.overwritePath())
         if not root or not os.path.isabs(root):
             raise ValueError('Overwrite directory unavailable')
+        root = disk_path(root)
         rows, skipped, pending = [], [], [root]
         entries = 0
         while pending:
