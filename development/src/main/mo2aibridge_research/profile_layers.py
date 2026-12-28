@@ -81,14 +81,13 @@ def _fingerprints(limits):
 
 def _installed(root, issues):
     installed = _installed_mod_dirs(root)
-    # Autotest only returns ordinary directories. Flag skipped links even when no
-    # selected profile mentions them, as plugin_sources covers unlisted mods too.
+    # Remember redirected mod roots even though Autotest excludes them.
     with os.scandir(root) as items:
         for item in items:
             if (item.name not in installed['directories']
                     and not item.name.casefold().endswith(('_separator', '.mohidden'))
                     and _redirected(item.stat(follow_symlinks=False))):
-                issues.append(dict(path=item.path, reason='redirected'))
+                issues.append(dict(path=item.path, reason='redirected', mod=item.name))
     return installed
 
 
@@ -116,7 +115,10 @@ def _scan(kind, root, issues, view):
                         issues.append(dict(path=item.path, reason=str(exc)))
                         continue
                     if _redirected(entry):
-                        issues.append(dict(path=item.path, reason='redirected'))
+                        issue = dict(path=item.path, reason='redirected')
+                        if kind == 'mod':
+                            issue['mod'] = Path(root).name
+                        issues.append(issue)
                     elif stat.S_ISDIR(entry.st_mode):
                         if view == 'vfs' and not prefix and name == 'fomod':
                             continue
@@ -176,25 +178,28 @@ class Index:
         for first, second in combinations(roots, 2):
             if first.is_relative_to(second) or second.is_relative_to(first):
                 raise ValueError('Overlapping physical layers: ' + str(first) + ' and ' + str(second))
-        self.issues = []
-        self._installed = _installed(paths['mods'], self.issues)
+        self._scan_issues = []
+        self._installed = _installed(paths['mods'], self._scan_issues)
+        redirected_roots = {issue['mod'].casefold() for issue in self._scan_issues}
         mods = sorted(self._installed['directories'], key=str.casefold)
         self._mods = {name.casefold(): name for name in mods
                       if not name.casefold().endswith(('_separator', '.mohidden'))}
         self._sources = [('overwrite', 'Overwrite', paths['overwrite'])]
         self._sources.extend(('mod', name, os.path.join(paths['mods'], name)) for name in self._mods.values())
         self._sources.append(('data', 'Data', os.path.join(paths['game'], 'Data')))
-        self._files = {root: _scan(kind, root, self.issues, view) for kind, _, root in self._sources}
+        self._files = {root: _scan(kind, root, self._scan_issues, view) for kind, _, root in self._sources}
         self._plugins = {root: [entry for entry in files
                                 if entry[0][0] == 'Data' and '/' not in entry[1]
                                 and entry[0][1].endswith(('.esm', '.esp', '.esl'))]
                          for root, files in self._files.items()}
         self._layers, self._states, self._registered = {}, {}, {}
+        self._inputs = {}
         for record in saved['profiles']:
             profile = record['profile']
+            issues = []
             for name, doc in record['documents'].items():
                 if doc['status'] != 'present':
-                    self.issues.append(dict(profile=profile, document=name, reason=doc['status']))
+                    issues.append(dict(profile=profile, document=name, reason=doc['status']))
             states = self._states[profile] = {}
             registered = self._registered[profile] = {}
             active = [self._sources[0]]
@@ -209,16 +214,39 @@ class Index:
                 key = row['name'].casefold()
                 states[key] = row['marker'] == '+'
                 if key not in self._mods:
-                    self.issues.append(dict(profile=profile, mod=row['name'], reason='missing-mod'))
+                    if key not in redirected_roots:
+                        issues.append(dict(profile=profile, mod=row['name'], reason='missing-mod'))
                 elif states[key]:
                     name = self._mods[key]
                     active.append(('mod', name, os.path.join(paths['mods'], name)))
             active.append(self._sources[-1])
             self._layers[profile] = tuple(dict(kind=k, name=n, path=p, priority=i)
                                           for i, (k, n, p) in enumerate(active))
-        self.complete = saved['complete'] and not self.issues
+            self._inputs[profile] = dict(complete=record['complete'], issues=issues)
+        overall = self.coverage()
+        self.complete, self.issues = overall['complete'], overall['issues']
         self.source_count = len(self._sources)
         self.physical_files = sum(map(len, self._files.values()))
+
+    def coverage(self, profile=None):
+        """Scope the single physical scan to one profile or the entire selection."""
+        profiles = self._states if profile is None else (profile,)
+        complete = self.saved['complete'] if profile is None else self._inputs[profile]['complete']
+        issues = [i.copy() for p in profiles for i in self._inputs[p]['issues']]
+        alternatives = []
+        for issue in self._scan_issues:
+            # Only a '-' proves a skipped link belongs to an inactive mod.
+            # A mixed selection can have the same path in both lists.
+            disabled = 0
+            if issue['reason'] == 'redirected' and 'mod' in issue:
+                key = issue['mod'].casefold()
+                disabled = sum(self._states[p].get(key) is False for p in profiles)
+            if disabled:
+                alternatives.append(issue.copy())
+            if disabled < len(profiles):
+                issues.append(issue.copy())
+        return dict(complete=complete and not issues, issues=issues,
+                    alternativesComplete=not alternatives, alternativeIssues=alternatives)
 
     def layers(self, profile):
         """Return immutable ordering, with priority 0 first."""
@@ -308,7 +336,7 @@ class Index:
         for kind, _, root in self._sources:
             if self._files[root] != _scan(kind, root, issues, self.view):
                 raise ValueError('Physical layer changed: ' + root)
-        if issues != [i for i in self.issues if 'path' in i]:
+        if issues != self._scan_issues:
             raise ValueError('Physical scan errors changed')
         limits = {path: pin[1] for path, pin in self._pins.items()}
         for path, digest, _, error in _fingerprints(limits):
@@ -337,7 +365,7 @@ def summary(saved, paths, *, view='physical'):
     for record in saved['profiles']:
         profile = record['profile']
         row = dict(profile=profile, layers=len(index.layers(profile)), data=0, modRoot=0,
-                   overwriteRoot=0, contested=0, selected=dict.fromkeys(paths))
+                   overwriteRoot=0, contested=0, selected=dict.fromkeys(paths), **index.coverage(profile))
         for identity, items in index._groups(profile):
             sources = list(items)
             _, winner, _ = sources[0]
@@ -358,5 +386,5 @@ def summary(saved, paths, *, view='physical'):
         profiles.append(row)
     index.recheck()
     return dict(schema='mo2-bridge/project/1', source='inferred', view=view, atomic=False,
-                archiveMembers='not-inspected', complete=index.complete, issues=index.issues,
+                archiveMembers='not-inspected', **index.coverage(),
                 sources=index.source_count, physicalFiles=index.physical_files, profiles=profiles)

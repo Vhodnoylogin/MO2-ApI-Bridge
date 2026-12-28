@@ -67,6 +67,12 @@ $profile = 'Default'
   `profiles[].selected`. The first provider wins in the projection.
   Use `--view vfs` to predict MO2's loose Data tree. The default physical view
   separates `Root/`. Neither view proves archive membership or deployment of Root files.
+- `project` and `generators` skip links and junctions. If `modlist.txt` explicitly
+  disables the mod with `-`, look for `redirected` in `alternativeIssues`.
+  This sets `alternativesComplete` to `false` and leaves the active check unchanged.
+  Links in enabled or unlisted mods, Data and Overwrite still make the check
+  incomplete. For a multi-profile projection, read each `profiles[].complete`
+  and its two issue lists. The overall check requires all selected profiles to pass.
 - Use `--output` with `saved` for a reusable export. Choose a new folder under an
   existing directory outside the MO2 and game trees. This writes `saved.json`
   and prints a short summary. Otherwise JSON goes to standard output.

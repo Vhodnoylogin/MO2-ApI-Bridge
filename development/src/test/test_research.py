@@ -18,9 +18,9 @@ if importlib.util.find_spec('skyrim_autotest') is None:
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'main'))
-from mo2aibridge_research import saved_profiles, observe, profile_layers
+from mo2aibridge_research import generator_inputs, saved_profiles, observe, profile_layers
 import compare_project
-from check_research_bundle import BridgeHost, write
+from check_research_bundle import BridgeHost, redirect, write
 
 CLI = Path(saved_profiles.__file__).parent
 
@@ -318,6 +318,9 @@ class Saved(unittest.TestCase):
         self.assertFalse(report['complete'])
         self.assertEqual(report['issues'], [dict(profile=self.b.name, mod='Missing', reason='missing-mod')])
         first = next(r for r in report['profiles'] if r['profile'] == self.a.name)
+        self.assertTrue(first['complete'])
+        self.assertEqual(first['issues'], [])
+        self.assertTrue(generator_inputs.inspect(profile_layers.build(saved), self.a.name)['readComplete'])
         self.assertEqual((first['data'], first['overwriteRoot'], first['contested']), (3, 1, 3))
         self.assertIsNone(first['selected']['Data/absent'])
         self.assertEqual(first['selected']['Data/MESH.NIF'], first['selected']['Data\\mesh.nif'])
@@ -365,15 +368,82 @@ class Saved(unittest.TestCase):
         item, = [r for r in index.project(self.a.name) if r['path'].endswith('long.dds')]
         self.assertEqual(Path(item['providers'][0]['path']).read_bytes(), b'dds')
 
+    def test_disabled_links_are_scoped_to_each_profile(self):
+        saved = self.make_layers()
+        links = [self.mods / 'Upper' / name for name in ('first', 'second')]
+        for link in links:
+            redirect(self, link, self.game)
+        expected = {str(path) for path in links}
+        for view in ('physical', 'vfs'):
+            report = profile_layers.summary(saved, [], view=view)
+            self.assertFalse(report['complete'])
+            self.assertEqual(len(report['issues']), 2)
+            rows = {r['profile']: r for r in report['profiles']}
+            for name, enabled in [(self.a.name, True), (self.b.name, False)]:
+                row = rows[name]
+                self.assertEqual(row['complete'], not enabled)
+                self.assertEqual(row['alternativesComplete'], enabled)
+                self.assertEqual(row['alternativeIssues' if enabled else 'issues'], [])
+                issues = row['issues' if enabled else 'alternativeIssues']
+                self.assertEqual({i['path'] for i in issues}, expected)
+                self.assertTrue(all(i['reason'] == 'redirected' and i['mod'] == 'Upper' for i in issues))
+                subset = saved_profiles.export(self.instance, profiles=[name])
+                single = profile_layers.summary(subset, [], view=view)
+                self.assertEqual(single['profiles'], [row])
+                for key in ('complete', 'issues', 'alternativesComplete', 'alternativeIssues'):
+                    self.assertEqual(single[key], row[key])
+
+        index = profile_layers.build(saved)
+        for name, enabled in [(self.b.name, False), (self.a.name, True)]:
+            info = generator_inputs.inspect(index, name)
+            self.assertEqual((info['complete'], info['readComplete']), (not enabled, not enabled))
+            self.assertEqual(info['alternativesComplete'], enabled)
+            issues = info['issues' if enabled else 'alternativeIssues']
+            self.assertEqual({i['path'] for i in issues if i['kind'] == 'read'}, expected)
+        self.assertEqual(index.physical_files, 11)
+        index.recheck()
+
+    def test_disabled_mod_root_is_redirected_not_missing_and_changes_are_rechecked(self):
+        self.make_layers()
+        link = self.mods / 'Models'
+        remove = redirect(self, link, self.game)
+        write(self.b / 'modlist.txt', '-models\n+Lower\n')
+        write(self.b / 'settings.ini', '[custom_overwrites]\nTool=Models\n')
+        saved = saved_profiles.export(self.instance, profiles=[self.b.name])
+        index = profile_layers.build(saved)
+        self.assertTrue(index.complete)
+        self.assertEqual(index.issues, [])
+        report = generator_inputs.inspect(index, self.b.name)
+        self.assertTrue(report['readComplete'])
+        self.assertEqual(report['settings']['targets'][0]['status'], 'disabled')
+        self.assertEqual(report['alternativeIssues'], [
+            dict(path=str(link), reason='redirected', mod='Models', kind='read')])
+        index.recheck()
+        write(self.a / 'modlist.txt', '+Models\n')
+        active = profile_layers.build(saved_profiles.export(self.instance, profiles=[self.a.name]))
+        self.assertFalse(active.complete)
+        self.assertEqual(active.issues, [dict(path=str(link), reason='redirected', mod='Models')])
+        active.recheck()
+        remove()
+        with self.assertRaisesRegex(ValueError, 'scan errors changed'):
+            index.recheck()
+        self.assertEqual(profile_layers.build(saved).issues[0]['reason'], 'missing-mod')
+
+    def test_unlisted_mod_data_and_overwrite_links_cannot_be_downgraded(self):
+        self.make_layers()
+        for parent in [self.mods / 'Skip', self.home / 'changes', self.game / 'Data', self.mods / 'Unlisted']:
+            redirect(self, parent / 'redirect', self.game)
+        saved = saved_profiles.export(self.instance, profiles=[self.a.name])
+        index = profile_layers.build(saved)
+        self.assertFalse(index.complete)
+        self.assertEqual(len(index.issues), 3)
+        self.assertEqual([i['mod'] for i in index.coverage()['alternativeIssues']], ['Skip'])
+        index.recheck()
+
     def test_redirects_reported_even_for_unlisted_mods_and_never_followed(self):
         saved = self.make_layers()
         for link in (self.mods / 'Upper/redirect', self.mods / 'redirect'):
-            if os.name == 'nt':
-                from _winapi import CreateJunction
-                CreateJunction(str(self.game), str(link))
-                self.addCleanup(link.rmdir)
-            else:
-                link.symlink_to(self.game, target_is_directory=True)
+            redirect(self, link, self.game)
         index = profile_layers.build(saved)
         self.assertFalse(index.complete)
         self.assertEqual([i['reason'] for i in index.issues], ['redirected', 'redirected'])

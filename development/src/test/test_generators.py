@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock
 from zlib import crc32
 
-from test_research import write
+from test_research import redirect, write
 
 from mo2aibridge_research import generator_inputs, profile_layers, saved_profiles
 
@@ -108,12 +108,7 @@ class GeneratorInputs(unittest.TestCase):
 
     def test_reparse_parent_cannot_supply_a_document(self):
         link = self.root / 'linked'
-        if os.name == 'nt':
-            from _winapi import CreateJunction
-            CreateJunction(str(self.profile), str(link))
-            self.addCleanup(link.rmdir)
-        else:
-            link.symlink_to(self.profile, target_is_directory=True)
+        redirect(self, link, self.profile)
         with self.assertRaisesRegex(ValueError, 'Redirected'):
             self.build().read_input(link / 'settings.ini')
 

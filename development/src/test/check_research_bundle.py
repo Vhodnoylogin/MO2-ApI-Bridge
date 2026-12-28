@@ -22,6 +22,19 @@ def write(path, text):
     path.write_bytes(text.encode('utf-8'))
 
 
+def redirect(test, link, target):
+    """Use a real NTFS junction on Windows and unlink it before fixture cleanup."""
+    if os.name == 'nt':
+        from _winapi import CreateJunction
+        CreateJunction(str(target), str(link))
+        remove = link.rmdir
+    else:
+        link.symlink_to(target, target_is_directory=True)
+        remove = link.unlink
+    test.addCleanup(lambda: remove() if os.path.lexists(link) else None)
+    return remove
+
+
 class BridgeHost(unittest.TestCase):
     plugin = 'plugin_mo2aibridge'
 
@@ -160,6 +173,21 @@ def run(folder, plugin):
             self.api('research/start', dict(mode='project', savedId=pinned['id']), code=400)
             self.assertEqual(self.api('research/cancel', dict(id=pinned['id']))['state'], 'done')
             self.assertFalse(self.svc.ctx.operations.records)
+
+        def test_worker_and_cli_agree_on_disabled_junction(self):
+            link = self.instance / 'mods/Delta Mod/weights'
+            redirect(self, link, self.instance / 'game/Data')
+            profile = self.args.profile
+            saved = self.finish(self.api('research/start', dict(mode='saved', profile=profile)))
+            for mode in ('project', 'generators'):
+                job = self.finish(self.api('research/start', dict(mode=mode, savedId=saved['id'])))
+                self.assertTrue(job['complete'])
+                result = job['result']
+                self.assertEqual(result, self.invoke(mode, '--instance', self.instance, '--profile', profile))
+                self.assertEqual(result['issues'], [])
+                self.assertFalse(result['alternativesComplete'])
+                issue, = result['alternativeIssues']
+                self.assertEqual((issue['mod'], issue['path'], issue['reason']), ('Delta Mod', str(link), 'redirected'))
 
         def test_scoped_reports_and_generator_inputs(self):
             saved = self.finish(self.api('research/start', dict(mode='saved', profile=self.args.profile)))
