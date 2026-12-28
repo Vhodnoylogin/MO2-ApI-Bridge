@@ -57,7 +57,11 @@ class _Evidence:
     def __init__(self, index, record):
         self.index, self.record = index, record
         self.name = record['profile']
-        self.issues, self.findings, self.docs, self.alternatives = [], [], {}, []
+        coverage = index.coverage(self.name)
+        self.projection_complete = coverage['complete']
+        self.issues = [dict(issue, kind='read') for issue in coverage['issues']]
+        self.alternatives = [dict(issue, kind='read') for issue in coverage['alternativeIssues']]
+        self.findings, self.docs = [], {}
         self.files, self.inactive = defaultdict(list), defaultdict(list)
         self.layers, self.disabled = [], []
 
@@ -154,8 +158,11 @@ class _Evidence:
                 self.issue(settings, 'Invalid output name: ' + tool)
             elif layer:
                 status = {True: 'active', False: 'disabled', None: 'unlisted'}[layer['enabled']]
+            elif any(i.get('mod', '').casefold() == target.casefold() for i in self.alternatives):
+                # A disabled mod root can itself be a skipped junction.
+                status = 'disabled'
             else:
-                status = 'missing' if target and self.index.complete else 'unknown'
+                status = 'missing' if target and self.projection_complete else 'unknown'
             targets.append(dict(tool=tool, target=target, status=status))
             if status != 'active':
                 rule = 'generator_target_missing' if status == 'missing' else 'generator_target_inactive'
@@ -233,9 +240,9 @@ def inspect(index, profile, *, archive_lookup=None):
     game, pandora = behaviors(evidence, bindings)
     body = bodyslide(evidence, settings)
     pg = parallax(evidence, archive_lookup)
-    issues = [dict(issue, kind='read') for issue in index.issues] + evidence.issues
-    read_complete = index.complete and not any(issue['kind'] == 'read' for issue in issues)
-    return dict(schema=SCHEMA, profile=name, atomic=False, complete=index.complete and not issues,
+    issues = evidence.issues
+    read_complete = evidence.projection_complete and not any(issue['kind'] == 'read' for issue in issues)
+    return dict(schema=SCHEMA, profile=name, atomic=False, complete=read_complete and not issues,
                 readComplete=read_complete, issues=issues, documents=list(evidence.docs.values()),
                 alternativeIssues=evidence.alternatives, alternativesComplete=not evidence.alternatives,
                 settings=settings, layers=evidence.layers, inactiveLayers=evidence.disabled,
