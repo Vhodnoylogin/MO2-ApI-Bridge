@@ -1,0 +1,342 @@
+"""Exercise both extracted archives together with a synthetic organizer on loopback."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+from http.client import HTTPConnection
+import importlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import threading
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+
+def write(path, text):
+    path.parent.mkdir(exist_ok=True, parents=True)
+    path.write_bytes(text.encode('utf-8'))
+
+
+class BridgeHost(unittest.TestCase):
+    plugin = 'plugin_mo2aibridge'
+
+    def setUp(self):
+        import fake_mo2
+        fake_mo2.install()
+        config, runtime, services = (importlib.import_module(self.plugin + '.' + module)
+                                     for module in ('config', 'runtime', 'services'))
+        self.fx = fake_mo2.Fixture()
+        self.addCleanup(self.fx.cleanup)
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        base, self.instance = Path(temp.name), Path(self.fx.root)
+        game = self.instance/'game'
+        (game/'Data').mkdir(parents=True)
+        self.fx.organizer.managedGame().gameDirectory = lambda: SimpleNamespace(absolutePath=lambda: str(game))
+        write(self.instance/'ModOrganizer.ini', f'[General]\ngameName=Skyrim VR\ngamePath={game.as_posix()}\n')
+        self.svc = services.Services(self.fx.organizer, lambda fn, timeout=None: fn(), '',
+                                     cfg=config.Config({'researchAccess': True, 'vfsVerifyPathLimit': 1}))
+        self.addCleanup(self.svc.research.close)
+        self.svc.game_exe = 'FakeSkyrimVR.exe'
+        self.admin, token = runtime.new_token(), 'research-' + runtime.new_token()
+        get, post, fresh = self.svc.routes()
+        handler = runtime.make_handler(self.admin, get, post, self.svc.ctx.operations, fresh,
+                                       research_token=token, research_routes=services.RESEARCH_ROUTES)
+        server, self.svc.research.port = runtime.serve(0, handler)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.args = SimpleNamespace(port=server.server_address[1], profile='Claude',
+                                    saved=base/'saved/saved.json', token_file=base/'research.txt',
+                                    paths=None, pins=None)
+        write(self.args.token_file, token)
+        self.inputs = base/'paths.json'
+
+def check_files(folder):
+    info = json.loads((folder / 'manifest.json').read_bytes())
+    files = {p.relative_to(folder).as_posix(): sha256(p.read_bytes()).hexdigest()
+             for p in folder.rglob('*') if p.is_file() and p != folder / 'manifest.json'}
+    if files != info['sha256']:
+        raise ValueError('Bundle contents differ from the build manifest')
+    return info
+
+
+def run(folder, plugin):
+    manifest = check_files(folder)
+    # The embedded MO2 interpreter needs no Autotest, sqlite3 or Research imports.
+    sys.path[:0] = [str(plugin.parent), str(Path(__file__).parent)]
+    before = set(sys.modules)
+
+    class Portable(BridgeHost):
+        def invoke(self, *args, status=0):
+            env = dict(os.environ, PATH=str(Path(os.environ['SystemRoot'], 'System32')),
+                       PYTHONHOME='unused', PYTHONPATH='unused')
+            result = subprocess.run([str(folder / 'Research.cmd'), *map(str, args)],
+                                    cwd=self.inputs.parent, capture_output=True, timeout=90, env=env)
+            for secret in (self.admin, self.args.token_file.read_text('ascii')):
+                self.assertNotIn(secret.encode('ascii'), result.stdout + result.stderr)
+            self.assertEqual(result.returncode, status, result.stderr.decode(errors='replace')[:300])
+            if status == 2:
+                self.assertEqual(result.stdout, b'')
+                self.assertTrue(result.stderr)
+                return
+            self.assertFalse(result.stderr)
+            return json.loads(result.stdout)
+
+        def api(self, path, body=None, *, code=200, access='research'):
+            token = self.args.token_file.read_text('ascii') if access == 'research' else self.admin
+            conn = HTTPConnection('127.0.0.1', self.args.port, timeout=10)
+            try:
+                conn.request('GET' if body is None else 'POST', '/' + path,
+                             None if body is None else json.dumps(body).encode(),
+                             {'X-Token': token, 'Content-Type': 'application/json'})
+                reply = conn.getresponse()
+                raw = reply.read()
+                self.assertNotIn(token.encode('ascii'), raw)
+                self.assertEqual(reply.status, code, raw[:200])
+                if code == 200:
+                    self.assertEqual(reply.getheader('X-Bridge-Access'), access)
+                return json.loads(raw)
+            finally:
+                conn.close()
+
+        def finish(self, job, state='done'):
+            self.assertFalse(job['terminal'])
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                result = self.api('research/status?id=' + job['id'])
+                if result['terminal']:
+                    self.assertEqual(result['state'], state, result.get('error'))
+                    self.assertEqual(result['id'], job['id'])
+                    if state != 'done':
+                        self.assertNotIn('result', result)
+                    return result
+                time.sleep(.03)
+            self.fail('Worker failed to settle')
+
+        def test_agent_session_and_chained_reports(self):
+            session = self.api('session')
+            caps = session['capabilities']['research']
+            self.assertTrue(caps['available'])
+            digest = sha256((folder / 'manifest.json').read_bytes()).hexdigest()
+            self.assertEqual(caps['manifestSha256'], digest)
+            self.assertEqual(caps['version'], manifest['version'])
+            self.assertEqual(caps['requiredVersion'], manifest['version'])
+            self.assertEqual(caps['protocolVersion'], manifest['protocolVersion'])
+            self.assertEqual(caps['modes'], ['saved', 'project', 'observe', 'generators'])
+            for name in ('start', 'cancel', 'status'):
+                self.assertIn('/research/' + name, self.api('help')['markdown'])
+            self.assertEqual(self.api('research/status')['state'], 'idle')
+            args = self.args
+            target = dict(expectedInstance=session['instanceId'], expectedProfile=args.profile,
+                          expectedServerBootId=session['serverBootId'])
+            saved = self.finish(self.api('research/start', dict(mode='saved', profile=args.profile, **target)))
+            self.assertEqual(saved['manifestSha256'], digest)
+            self.assertEqual(saved['result'], self.invoke('saved', '--instance', self.instance,
+                                                          '--profile', args.profile))
+            self.assertEqual(self.api('research/status'), saved)
+            query = dict(mode='project', savedId=saved['id'], view='vfs', paths=['Data/meshes/shared.nif'])
+            projected = self.finish(self.api('research/start', query, access='full'))
+            self.assertEqual(projected['result'], self.invoke('project', '--instance', self.instance, '--profile',
+                             args.profile, '--view', 'vfs', '--path', query['paths'][0]))
+            item = projected['result']['profiles'][0]['selected'][query['paths'][0]]
+            paths = ['meshes/shared.nif', 'missing']
+            report = self.finish(self.api('research/start', dict(mode='observe', paths=paths, savedId=saved['id'])))
+            self.assertEqual(report['result']['schema'], 'mo2-bridge/observed/1')
+            found, missing = report['result']['files']
+            self.assertEqual(found['origins'], item['expectedOrigins'])
+            self.assertEqual(missing['status'], 'not-found')
+            self.assertTrue(report['complete'])
+            real = self.fx.organizer.resolvePath(found['path'])
+            pins = [dict(path=found['path'], real=real, sha256=sha256(Path(real).read_bytes()).hexdigest()),
+                    dict(path='missing', absent=True)]
+            pinned = self.finish(self.api('research/start', dict(mode='observe', pins=pins)))
+            self.assertEqual(len(pinned['result']['verification']), 2)
+            self.api('research/status?id=' + saved['id'], code=400)
+            self.api('research/start', dict(mode='project', savedId=pinned['id']), code=400)
+            self.assertEqual(self.api('research/cancel', dict(id=pinned['id']))['state'], 'done')
+            self.assertFalse(self.svc.ctx.operations.records)
+
+        def test_scoped_reports_and_generator_inputs(self):
+            saved = self.finish(self.api('research/start', dict(mode='saved', profile=self.args.profile)))
+            path = 'research/status?id=' + saved['id']
+            small = self.api(path + '&select=summary')
+            self.assertNotIn('result', small)
+            self.assertEqual(small['summary']['counts']['profiles'], 1)
+            docs = saved['result']['profiles'][0]['documents']
+            query = path + '&select=/profiles/0/documents/modlist.txt/rows'
+            page = self.api(query + '&offset=1&limit=2')
+            self.assertEqual(page['result'], docs['modlist.txt']['rows'][1:3])
+            self.assertEqual(page['total'], len(docs['modlist.txt']['rows']))
+            self.assertEqual(self.api(path), saved)
+            for field in ('/profiles/1', '/profiles/-1', '/profiles/01', '/profiles/~2', '/schema&limit=1',
+                          '/profiles&offset=-1', '/profiles&limit=0', '/profiles&select=/profiles'):
+                self.api(path + '&select=' + field, code=400)
+            result = self.finish(self.api('research/start', dict(mode='generators', savedId=saved['id'])))
+            info = result['result']
+            self.assertEqual(info['schema'], 'mo2-bridge/generators/1')
+            self.assertEqual(info['archiveMembers'], 'not-inspected')
+            self.assertEqual(info, self.invoke('generators', '--instance', self.instance,
+                                               '--profile', self.args.profile, status=0 if info['complete'] else 1))
+            self.assertEqual(self.api('research/status?select=/findings')['result'], info['findings'])
+            projection = self.finish(self.api('research/start', dict(mode='project', view='vfs', savedId=saved['id'],
+                                                                     paths=['Data/meshes/shared.nif'])))
+            item = self.api('research/status?select=/profiles/0/selected/Data~1meshes~1shared.nif')
+            self.assertEqual(item['result'], projection['result']['profiles'][0]['selected']['Data/meshes/shared.nif'])
+
+        def test_stale_inputs_and_incomplete_data(self):
+            args = self.args
+            for query in [dict(mode='saved', expectedInstance='other'), dict(mode='observe', profile='Second'),
+                          dict(mode='saved', executable='other'), dict(mode='project', instance='other'),
+                          dict(mode='observe', paths=['../other']), dict(mode='observe', pins=[], paths=[])]:
+                self.api('research/start', query, code=400)
+            with patch.object(self.fx.organizer.managedGame(), 'gameDirectory', side_effect=RuntimeError):
+                self.api('research/start', dict(mode='project'), code=400)
+            params = dict(mode='saved', profile=args.profile)
+            saved = self.finish(self.api('research/start', params))
+            (self.instance / 'profiles' / args.profile / 'plugins.txt').unlink()
+            self.finish(self.api('research/start', dict(mode='project', savedId=saved['id'])), 'failed')
+            self.assertFalse(self.finish(self.api('research/start', params))['complete'])
+            with patch.object(self.fx.organizer, 'modsPath', return_value=str(self.instance / 'different')):
+                failure = self.finish(self.api('research/start', params), 'failed')
+                self.assertIn('Saved paths differ', failure['error'])
+
+        def test_drift_while_observing(self):
+            def invalidate(path):
+                self.svc.event_log.add('plugins.moved')
+                return []
+            with patch.object(self.fx.organizer, 'getFileOrigins', side_effect=invalidate):
+                query = dict(mode='observe', paths=['mesh.nif'])
+                self.finish(self.api('research/start', query), 'failed')
+            original = self.svc.research._exchange
+            def switched(*args):
+                report = original(*args)
+                self.fx.organizer._profile = 'Second'
+                return report
+            with patch.object(self.svc.research, '_exchange', side_effect=switched):
+                failure = self.finish(self.api('research/start', dict(mode='saved')), 'failed')
+                self.assertIn('Profile', failure['error'])
+
+        def test_busy_cancel_timeout_and_close(self):
+            jobs = self.svc.research
+            module = sys.modules[self.plugin + '.research_jobs']
+            original = jobs._exchange
+            def block(process, inputs):
+                active.set()
+                self.assertTrue(resume.wait(8))
+                return original(process, inputs)
+            for reason in ('cancel', 'close', 'timeout'):
+                active, resume = threading.Event(), threading.Event()
+                with self.subTest(reason=reason), patch.object(jobs, '_exchange', side_effect=block), \
+                        patch.object(module, 'TIMEOUT', 1 if reason == 'timeout' else 30):
+                    job = self.api('research/start', dict(mode='project'))
+                    try:
+                        self.assertTrue(active.wait(5))
+                        process = jobs.process
+                        self.assertEqual(self.api('research/status')['id'], job['id'])
+                        self.assertTrue(self.api('ping')['ok'])
+                        self.api('research/start', dict(mode='saved'), code=400)
+                        self.api('research/cancel', dict(id='wrong'), code=400)
+                        if reason == 'cancel':
+                            self.api('research/cancel', dict(id=job['id']))
+                        elif reason == 'close':
+                            jobs.close()
+                        process.wait(timeout=5)
+                    finally:
+                        resume.set()
+                    self.finish(job, 'timedOut' if reason == 'timeout' else 'cancelled')
+                    self.assertIsNone(jobs.process)
+            self.finish(self.api('research/start', dict(mode='saved')))
+
+        def test_qt_main_thread_dispatch(self):
+            from PyQt6.QtCore import QCoreApplication, QEventLoop, QTimer
+            module = sys.modules[self.plugin + '.runtime']
+            app = QCoreApplication.instance() or QCoreApplication([])
+            original_path = app.property('dataPath')
+            app.setProperty('dataPath', str(self.instance))
+            self.addCleanup(app.setProperty, 'dataPath', original_path)
+            runner = module.MainThreadRunner()
+            self.addCleanup(runner.close)
+            for owner in (self.svc, self.svc.ctx, self.svc.reader, self.svc.guard):
+                owner.run_main = runner.call
+            calls = []
+            organizer = self.fx.organizer
+            original_profile = organizer.profile
+            def profile():
+                calls.append(threading.get_ident())
+                return original_profile()
+            def compare():
+                return self.finish(self.api('research/start', dict(mode='observe', paths=['meshes/shared.nif'])))
+            timer, loop, ticks = QTimer(), QEventLoop(), []
+            with patch.object(organizer, 'profile', side_effect=profile), ThreadPoolExecutor(1) as pool:
+                task = pool.submit(compare)
+                def tick():
+                    ticks.append(time.monotonic())
+                    if task.done():
+                        loop.quit()
+                timer.timeout.connect(tick)
+                timer.start(5)
+                loop.exec()
+                timer.stop()
+                self.assertTrue(task.result()['complete'])
+            self.assertGreater(len(ticks), 1)
+            self.assertGreater(len(calls), 2)
+            self.assertEqual(set(calls), {threading.get_ident()})
+
+        def test_changed_package_refuses_launch(self):
+            jobs = sys.modules[self.plugin + '.research_jobs']
+            damaged = dict(hashes={jobs.PYTHON: '0' * 64}, digest='invalid')
+            with patch.object(jobs, '_manifest', return_value=(damaged, None)), \
+                    patch.object(jobs.subprocess, 'Popen') as create:
+                report = self.finish(self.api('research/start', dict(mode='saved')), 'failed')
+                self.assertIn('package', report['error'])
+                create.assert_not_called()
+            self.assertTrue(self.api('ping')['ok'])
+
+        def test_launcher(self):
+            self.assertEqual(manifest['version'], sys.modules[self.plugin].__version__)
+            self.assertTrue(Path(sys.modules[self.plugin].__file__).is_relative_to(plugin))
+            self.assertTrue(sys.modules[self.plugin].BUILD_SHA256)
+            source = ['--instance', self.instance, '--profile', self.args.profile]
+            output = self.inputs.parent / 'Пробный снимок'
+            self.assertTrue(self.invoke('saved', *source, '--output', output)['complete'])
+            saved = output / 'saved.json'
+            self.assertEqual(json.loads(saved.read_bytes())['schema'], 'mo2-bridge/saved/1')
+            self.invoke('saved', *source, '--output', output, status=2)
+            projected = self.invoke('project', *source, '--view', 'vfs', '--path', 'Data/meshes/shared.nif')
+            item = projected['profiles'][0]['selected']['Data/meshes/shared.nif']
+            live = ['observe', '--saved', saved, '--profile', self.args.profile, '--port', self.args.port,
+                    '--token-file', self.args.token_file]
+            write(self.inputs, '["meshes/shared.nif","missing"]')
+            result = self.invoke(*live, '--paths', self.inputs)
+            winner, missing = result['files']
+            self.assertEqual(winner['origins'], item['expectedOrigins'])
+            self.assertEqual(missing['status'], 'not-found')
+            real = self.fx.organizer.resolvePath(winner['path'])
+            pin = dict(path=winner['path'], real=real, sha256=sha256(Path(real).read_bytes()).hexdigest())
+            write(self.inputs, json.dumps([pin, dict(path='missing', absent=True)]))
+            self.assertEqual(len(self.invoke(*live, '--pins', self.inputs)['verification']), 2)
+            write(self.args.token_file, self.admin)
+            self.invoke(*live, status=2)
+            (self.instance / 'profiles' / self.args.profile / 'plugins.txt').unlink()
+            self.assertFalse(self.invoke('saved', *source, status=1)['complete'])
+
+    Portable.plugin = plugin.name
+    result = unittest.TextTestRunner().run(unittest.defaultTestLoader.loadTestsFromTestCase(Portable))
+    check_files(folder)
+    imports = {'mo2aibridge_research', 'skyrim_autotest', 'sqlite3'} & (set(sys.modules) - before)
+    if imports:
+        raise AssertionError('Unexpected imports in Bridge host: ' + repr(imports))
+    return result.wasSuccessful() and not result.skipped
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('client', type=Path, help='Extracted folder containing Research.cmd')
+    parser.add_argument('plugin', type=Path, help='Extracted mo2aibridge folder containing _build.py')
+    args = parser.parse_args()
+    raise SystemExit(0 if run(args.client.resolve(), args.plugin.resolve()) else 1)

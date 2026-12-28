@@ -1,6 +1,14 @@
 # Исследование профилей MO2
 
-Клиент `development/tools/research.py` работает отдельно от плагина. Нужен Python
+В версии 2.6.5 Research устанавливается как [дополнение Bridge](research/README.ru.md).
+Для агента предусмотрены [запуск, чтение и отмена задания](../src/main/plugin_mo2aibridge/API.md#optional-research-extension)
+в одном сеансе. Вызовы работают только с текущим экземпляром MO2. В отдельном
+процессе выполняются те же операции, что и в командной строке. При сравнении
+активного профиля процесс запрашивает у Bridge только разрешённые чтения.
+
+## Запуск из исходников
+
+Для запуска `development/src/main/mo2aibridge_research` из исходников нужен Python
 3.11 или новее и совместимый пакет `skyrim_autotest`. Укажите через `--autotest`
 доверенный каталог, внутри которого находится папка `skyrim_autotest`, или
 используйте уже установленный пакет. Утилита импортирует код из этого каталога.
@@ -13,7 +21,7 @@
 ```powershell
 $python = Resolve-Path '../../Tools/Skyrim Autotest/python/python.exe'
 $sa = Resolve-Path '../skyrim-autotest/development/common/src/main'
-$cli = Resolve-Path 'development/tools/research.py'
+$cli = Resolve-Path 'development/src/main/mo2aibridge_research'
 & $python -B -I -X utf8 $cli saved --autotest $sa --instance '../../Mo2/mo2 se'
 & $python -B -I -X utf8 $cli saved --autotest $sa --instance '../../Mo2/mo2 vr'
 ```
@@ -138,13 +146,12 @@ $cli = Resolve-Path 'development/tools/research.py'
 
 ### Интерфейс Python для анализатора совместимости
 
-Добавьте `development/tools` Bridge и родительский каталог `skyrim_autotest`
+Добавьте `development/src/main` Bridge и родительский каталог `skyrim_autotest`
 в `sys.path`. Передавайте в `build` результат текущего вызова `export`.
 
 ```python
 from pathlib import Path
-import saved_profiles
-import profile_layers
+from mo2aibridge_research import saved_profiles, profile_layers
 
 saved = saved_profiles.export(Path(instance))  # либо profiles=[точное_имя]
 index = profile_layers.build(saved)
@@ -198,13 +205,21 @@ index.recheck()
 
 ### Входы генераторов и источники файлов
 
+Команда `generators` проверяет один профиль целиком и повторно сверяет входы.
+Из API можно выбрать один раздел результата, например `/findings` или `/bodyslide`.
+Пример вызова из исходников приведён для переменных из начала документа.
+
+```powershell
+& $python -B -I -X utf8 $cli generators --autotest $sa --instance '../../Mo2/mo2 vr' --profile SkyrimVR-Nudity
+```
+
 Модуль `generator_inputs` дополняет физическую проекцию для автономного
 анализатора Skyrim Autotest. Работает без запуска MO2, игры и генераторов.
 Сведения о программах и старые пути из ведомостей читаются как данные.
 Не выполняйте код и не открывайте внешние пути из этих документов.
 
 ```python
-import generator_inputs
+from mo2aibridge_research import generator_inputs
 
 index = profile_layers.build(saved)
 results = [

@@ -309,6 +309,7 @@ class MO2ApIBridge(mobase.IPluginTool):
                 wanted, runtime.make_handler(token, get, post, svc.ctx.operations, fresh,
                                              research_token=research, research_routes=RESEARCH_ROUTES),
                 tries=int(cfg.get('portTries')), settings=cfg)
+            svc.research.port = self._port
             self._token_file = publish_token(token_file(self._port, wanted), token)
             if research:
                 directory, filename = os.path.split(self._token_file)
@@ -367,6 +368,7 @@ class MO2ApIBridge(mobase.IPluginTool):
         """
         if self._svc is not None:
             self._svc.ctx.stopping = True
+            self._svc.research.close()
             self._svc.ctx.operations.close()
             self._retired.retire(self._svc.ctx.operations)
             self._svc.updater.close()

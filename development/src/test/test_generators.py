@@ -9,9 +9,7 @@ from zlib import crc32
 
 from test_research import write
 
-import generator_inputs
-import profile_layers
-import saved_profiles
+from mo2aibridge_research import generator_inputs, profile_layers, saved_profiles
 
 
 class GeneratorInputs(unittest.TestCase):

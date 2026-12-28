@@ -2,6 +2,8 @@
 build/
 dist/
 target/
+# Optional installed runtime when plugins/mo2aibridge is a development junction.
+/development/src/main/plugin_mo2aibridge/research/
 .venv/
 models/
 __pycache__/

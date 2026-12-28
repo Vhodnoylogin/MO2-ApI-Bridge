@@ -28,8 +28,12 @@ generates the token every time its server starts and writes it next to the plugi
 
 ## 2. Layout
 
-Production code, locale, runtime user documentation and licence live in
-`development/src/main/plugin_mo2aibridge/`. Packaging source is `development/tools/pack.py`.
+The two packages share the [source directory](../src/main/README.md).
+`plugin_mo2aibridge` contains the MO2 host, locale and HTTP contract.
+`mo2aibridge_research` contains the optional worker, Python library and CLI.
+The packagers `development/tools/pack.py` and `development/tools/pack_research.py`
+take user guides from `development/docs/plugin` and `development/docs/research`
+and the MIT license from the repository root.
 Tests and fixtures live in `development/src/test/` with [instructions](testing/README.md); generated artifacts
 belong in ignored `target/` or an explicit external build directory. Root READMEs
 describe build and installation. The plugin READMEs cover settings and module ownership.
@@ -40,6 +44,30 @@ Only runtime package files ship. The installed directory in MO2 must be
 `plugins/mo2aibridge/`, because Python takes the package name from that directory.
 `PLUGIN_ID` remains a literal string in `__init__.py`; never derive it from the
 source directory. The packer writes the correct installed package name.
+
+### Background profile analysis
+
+The optional extension lives in `plugins/mo2aibridge/research` on disk. The host
+imports only its controller, `research_jobs.py`. To start a job it captures the current
+instance paths, profile, event cursor and mutation generation on the Qt thread.
+An HTTP handler returns the job id. A background thread checks the manifest hashes,
+then starts the fixed embedded Python executable with an argument list in isolated mode.
+The process reads its input on stdin. It has no general file or command arguments.
+The local manifest detects unintended changes. Only install trusted releases.
+
+The CLI uses the research credential on loopback for live reads. The worker uses
+a separate private pipe. Both paths call the same observation function.
+The parent binds each pipe to this server's port and a per-job key. Only session,
+events, ping, snapshot and the two VFS batch reads are accepted on the pipe.
+All organizer calls still use the host's existing Qt dispatcher. File scans, profile
+parsing, checksums and generator analysis execute in the worker. The host repeats
+the identity and change checks before retaining a report. These checks cover
+observed changes and cannot create an atomic snapshot of the filesystem.
+
+Jobs are held in memory for one server boot. Cancelling a job, timing out or
+stopping the service terminates only the owned helper. The plugin never starts
+a game or generator through this interface. The [API reference](../src/main/plugin_mo2aibridge/API.md#optional-research-extension)
+defines lookup, retention, selection and limits.
 
 Use the [repository branch workflow](../../README.md#source-and-release-layout).
 Independent features can use separate local Git worktrees. Merge only finished

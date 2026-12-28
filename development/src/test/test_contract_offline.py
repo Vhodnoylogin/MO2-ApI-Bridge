@@ -45,12 +45,13 @@ r = common.Report(T('contract.title'))
 KEY = {'iUnderstandTheRisk': 'yes-I-read-the-docs-and-accept-irreversible-changes'}
 FOREIGN_RUN = {'C:' + chr(92) + 'x' + chr(92) + 'foo.exe': {'n': 1, 'mine': False}}
 
-GET_ROUTES = ['/fomod/options', '/runtime/dll', '/help', '/snapshot', '/dependencies',
+GET_ROUTES = ['/research/status', '/fomod/options', '/runtime/dll', '/help', '/snapshot', '/dependencies',
               '/diagnostics', '/overwrite', '/ping', '/api', '/mods', '/mod', '/mod/files', '/mod/conflicts',
               '/analyze', '/profiles', '/profile', '/plugins', '/install/target', '/vfs',
               '/origins', '/resolve', '/programs', '/procs', '/windows', '/windows/modals', '/updates',
               '/session', '/events', '/operations', '/profiles/capabilities']
-POST_ROUTES = ['/programs/edit', '/mods/preview', '/run/preview', '/snapshot/diff', '/fomod/validate', '/fomod/plan', '/vfs/lookup', '/refresh',
+POST_ROUTES = ['/research/start', '/research/cancel',
+               '/programs/edit', '/mods/preview', '/run/preview', '/snapshot/diff', '/fomod/validate', '/fomod/plan', '/vfs/lookup', '/refresh',
                '/install', '/install/preview', '/install/verify', '/toggle', '/plugins/state', '/plugins/order',
                '/vfsexport', '/vfs/verify', '/analyze/paths', '/run', '/window', '/mods/priority', '/mods/rename',
                '/mods/remove', '/profiles/rename', '/profiles/clone', '/profiles/select']

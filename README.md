@@ -2,7 +2,7 @@
 
 [Русский](README.ru.md) · [HTTP API reference](development/src/main/plugin_mo2aibridge/API.md) · [Testing](development/docs/testing/README.md)
 
-A Windows plugin that connects scripts and AI agents to Mod Organizer 2. [Download the latest published release](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest) · [What's new in 2.6.0](development/docs/releases/2.6.0.md)
+A Windows plugin that connects scripts and AI agents to Mod Organizer 2. [Download the latest published release](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest) · [2.6.5 changes](development/docs/releases/2.6.5.md)
 
 MO2 ApI Bridge is **free and open source** under the [MIT License](LICENSE). You can use, modify and redistribute it, including in modlists. Keep the copyright and license notices with copies.
 
@@ -12,9 +12,9 @@ MO2 ApI Bridge is **free and open source** under the [MIT License](LICENSE). You
 architecture/graph/                       graph, requirements, decisions and evidence
 architecture/verification/                models, proofs and route checks
 development/docs/                         engineering and test documentation
-development/src/main/plugin_mo2aibridge/  runtime Python package, locale, user documentation, MIT licence
-development/tools/pack.py                 release packaging source
-development/tools/research.py             saved profiles, file providers and read-only comparison
+development/src/main/plugin_mo2aibridge/  MO2 plugin, HTTP reference and translations
+development/src/main/mo2aibridge_research/ optional Research worker, CLI and Python API
+development/tools/                         packagers for both archives
 development/src/test/                     offline/live test source and synthetic fixtures
 target/                                   ignored generated output
 ```
@@ -25,8 +25,9 @@ then synchronize `develop` with `main`. Release archives contain only the runtim
 licence. Build instructions, test fixtures and developer tools stay in this repository.
 The original `Skyrim-Mods/mo2aibridge` history remains preserved.
 
-[Profile research](development/docs/research.md) covers the optional standalone client.
-Only that client requires Skyrim Autotest.
+[Compare the two components](development/src/main/README.md) or read the
+[Research guide](development/docs/research/README.md). The optional extension
+ships with its own Python x64 runtime and the Skyrim Autotest readers it uses.
 
 ## Installation
 
@@ -35,6 +36,11 @@ Extract the release archive into `<MO2>/plugins/`, producing
 installed directory, so it must be `mo2aibridge`. Copying the repository wholesale does
 not install the plugin. For development, copy `development/src/main/plugin_mo2aibridge/` or create a
 junction to it at that installed path. Restart MO2 to load changed code.
+
+To add Research, close MO2 and extract `mo2aibridge-research-2.6.5-windows-x64.7z`
+to the same `plugins` directory. Verify `mo2aibridge/research/Research.cmd`.
+Use matching versions of both archives. For updates replace the `research` folder
+as a unit. The base plugin works on its own.
 
 ## Build and verify
 
@@ -45,11 +51,11 @@ python development/src/test/run.py --offline
 python development/tools/pack.py
 ```
 
-The packer writes `target/release/mo2aibridge-<version>.zip`; an explicit output directory
-may be passed as its argument. The packer writes only the ZIP and replaces a
-previous ZIP after closing the new one. It includes runtime `.py` files, both user
-READMEs, the API reference, `LICENSE` and translation JSON sections. Credentials, tokens, config,
-logs, tests and bytecode must stay outside Git and the package.
+The main packer produces a ZIP in `target/release`. Pass an output directory as
+the first argument to change it. To build both installation archives in 7z format,
+use [the packaging instructions](development/docs/testing/README.md#package-check).
+The plugin guides come from `development/docs/plugin`. Both packages include the
+root MIT notice. No release includes local tokens, settings, logs or tests.
 
 Offline checks never probe the owner's manager. Optional Qt tests require PyQt6. Run
 `python development/src/test/run.py` only when the intended live test manager is available; live

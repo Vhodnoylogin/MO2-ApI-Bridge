@@ -67,18 +67,56 @@ class Inspection(unittest.TestCase):
         rows = re.findall(r'^\| (GET|POST) (/[^ ]+) \| (\S+) ', doc, re.M)
         expected = [('GET', route) for route in self.get] + [('POST', route) for route in self.post]
         self.assertCountEqual([(method, path) for method, path, _ in rows], expected)
-        self.assertEqual(self.fresh, {'/vfs/verify', '/analyze/paths', '/snapshot/diff',
+        self.assertEqual(self.fresh, {'/research/start', '/research/cancel',
+                                     '/vfs/verify', '/analyze/paths', '/snapshot/diff',
                                      '/mods/preview', '/run/preview', '/fomod/plan', '/fomod/validate', '/vfs/lookup'})
         self.assertTrue(all(mode == 'R' and method == 'POST' for method, path, mode in rows
                             if path in self.fresh))
 
+    def test_optional_research_rejects_missing_and_malformed_packages(self):
+        root = Path(self.fx.root) / 'uninstalled-extension'
+        jobs = services.research_jobs
+        with patch.object(jobs, 'ROOT', root), patch.object(jobs.subprocess, 'Popen') as spawn:
+            def check(reason):
+                caps = self.svc.session()['capabilities']['research']
+                self.assertEqual(caps['reason'], reason)
+                self.assertFalse(caps['available'])
+                self.assertEqual(self.svc.research_status({})['state'], 'idle')
+                with self.assertRaisesRegex(ValueError, reason):
+                    self.svc.research_start({'mode': 'saved'})
+            check('notInstalled')
+            root.mkdir()
+            manifest = root / 'manifest.json'
+            manifest.write_bytes(b'{')
+            check('invalidManifest')
+            manifest.write_bytes(b'{"extension":"research","version":"0","protocolVersion":1,"target":"windows-x64"}')
+            check('incompatible')
+            self.assertEqual(self.turns, 0)
+            spawn.assert_not_called()
+
+    def test_research_rejects_untrusted_fields_and_non_read_callbacks(self):
+        for params in [dict(), dict(mode=[]), dict(mode='run'), dict(mode='saved', profile='../other'),
+                       dict(mode='saved', instance='other'), dict(mode='project', output='other'),
+                       dict(mode='project', paths=['Root/foo'], view='vfs'),
+                       dict(mode='observe', pins=[], paths=[]), dict(mode='observe', paths=['../foo']),
+                       dict(mode='observe', pins=[{}]), dict(mode='observe', token='X')]:
+            with self.subTest(params=params), self.assertRaises(ValueError):
+                self.svc.research_start(params)
+        for route in ['run', 'toggle', 'profiles/select', 'vfsexport', 'research/start', 'updates', 'window']:
+            for body in (None, {}):
+                with self.assertRaises(ValueError):
+                    self.svc.research._read(route, body)
+        self.assertEqual(self.turns, 0)
+
     def test_readmes_link_to_the_reference_without_repeating_routes(self):
-        for root in (Path(common.ROOT).parent, Path(common.PKG)):
+        for root in (Path(common.ROOT).parent, Path(common.ROOT) / 'docs/plugin'):
             for name in ('README.md', 'README.ru.md'):
                 with self.subTest(root=root, name=name):
                     text = (root / name).read_text(encoding='utf-8')
+                    self.assertEqual(text.count('```') % 2, 0)
+                    self.assertIn('](LICENSE)' if root == Path(common.ROOT).parent else '](../../../LICENSE)', text)
                     links = re.findall(r'\]\(([^)]*API\.md)\)', text)
-                    self.assertEqual([root / link for link in links],
+                    self.assertEqual([(root / link).resolve() for link in links],
                                      [services.API_DOCUMENT])
                     for route in self.get.keys() | self.post.keys():
                         self.assertNotIn('`' + route + '`', text)

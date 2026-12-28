@@ -17,18 +17,12 @@ if importlib.util.find_spec('skyrim_autotest') is None:
     raise SystemExit(77)
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
-import saved_profiles
-import observe
-import profile_layers
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'main'))
+from mo2aibridge_research import saved_profiles, observe, profile_layers
 import compare_project
+from check_research_bundle import BridgeHost, write
 
-CLI = Path(saved_profiles.__file__).with_name('research.py')
-
-
-def write(path, text):
-    path.parent.mkdir(exist_ok=True, parents=True)
-    path.write_bytes(text.encode('utf-8'))
+CLI = Path(saved_profiles.__file__).parent
 
 
 class Saved(unittest.TestCase):
@@ -389,36 +383,10 @@ class Saved(unittest.TestCase):
 
 
 @unittest.skipUnless(importlib.util.find_spec('PyQt6') and os.name == 'nt', 'Standalone Windows PyQt6')
-class Web(unittest.TestCase):
+class Web(BridgeHost):
     def setUp(self):
-        sys.path.insert(0, str(CLI.parents[1] / "src" / "main"))
-        import fake_mo2
-        fake_mo2.install()
-        from plugin_mo2aibridge import config, runtime, services
-        self.fx = fake_mo2.Fixture()
-        self.addCleanup(self.fx.cleanup)
-        temp = TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        base, self.instance = Path(temp.name), Path(self.fx.root)
-        game = self.instance/'game'
-        (game/'Data').mkdir(parents=True)
-        write(self.instance/'ModOrganizer.ini', f'[General]\ngameName=Skyrim VR\ngamePath={game.as_posix()}\n')
-        saved_profiles.export(self.instance, base/'saved', profiles=['Claude'])
-        self.svc = services.Services(self.fx.organizer, lambda fn, timeout=None: fn(), '',
-                                     cfg=config.Config({'researchAccess': True, 'vfsVerifyPathLimit': 1}))
-        self.svc.game_exe = 'FakeSkyrimVR.exe'
-        self.admin, token = runtime.new_token(), 'research-' + runtime.new_token()
-        get, post, fresh = self.svc.routes()
-        handler = runtime.make_handler(self.admin, get, post, self.svc.ctx.operations, fresh,
-                                       research_token=token, research_routes=services.RESEARCH_ROUTES)
-        server, _ = runtime.serve(0, handler)
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        self.args = SimpleNamespace(port=server.server_address[1], profile='Claude',
-                                    saved=base/'saved/saved.json', token_file=base/'research.txt',
-                                    paths=None, pins=None)
-        write(self.args.token_file, token)
-        self.inputs = base/'paths.json'
+        super().setUp()
+        saved_profiles.export(self.instance, self.args.saved.parent, profiles=[self.args.profile])
 
     def test_snapshot_does_not_require_batch_support(self):
         self.svc.cfg.values['vfsVerifyPathLimit'] = 0

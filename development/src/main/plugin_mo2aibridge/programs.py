@@ -37,10 +37,16 @@ def _saved(path):
     return rows if settings.status() == QSettings.Status.NoError else None
 
 
+def data_path():
+    from PyQt6.QtCore import QCoreApplication
+    app = QCoreApplication.instance()
+    return app.property('dataPath') if app else None
+
+
 def inventory(organizer, edited=None):
     from PyQt6.QtCore import QCoreApplication, QSettings
     app = QCoreApplication.instance()
-    root = app.property('dataPath') if app else None
+    root = data_path()
     saved = safe(lambda: _saved(root and os.path.join(root, 'ModOrganizer.ini')))
     visible = safe(lambda: _visible(app))
     rows = saved if saved is not None else {}

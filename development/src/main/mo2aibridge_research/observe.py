@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 
 from skyrim_autotest import bridge_vfs
 
-from saved_profiles import SCHEMA
+from .saved_profiles import SCHEMA
 
 
 def _request(port, route, body=None, *, token, timeout):
@@ -78,22 +78,29 @@ def observe(args):
 
 def sample(saved, profile, port, token_file, *, paths=None, pins=None):
     """Observe a saved profile in memory with the same checks as the CLI."""
-    if not isinstance(saved, dict) or saved.get('schema') != SCHEMA or saved.get('source') != 'saved':
-        raise ValueError('Expected a Bridge saved export')
-    matches = [p for p in saved['profiles'] if p['profile'] == profile]
-    if len(matches) != 1 or not 1 <= port <= 65535:
-        raise ValueError('Expected one saved profile and a valid port')
-    rows = _selection(paths, pins)
     token = token_file.read_text(encoding='ascii').strip()
     if not re.fullmatch('research-[0-9a-f]{32}', token):
         raise ValueError('Research access requires a separate research token')
+    if not 1 <= port <= 65535:
+        raise ValueError('Expected a valid port')
+    return sample_using(saved, profile, _request, port=port, token=token, paths=paths, pins=pins)
+
+
+def sample_using(saved, profile, request, *, port=None, token=None, paths=None, pins=None):
+    """Use either the CLI's loopback transport or the extension's private read channel."""
+    if not isinstance(saved, dict) or saved.get('schema') != SCHEMA or saved.get('source') != 'saved':
+        raise ValueError('Expected a Bridge saved export')
+    matches = [p for p in saved['profiles'] if p['profile'] == profile]
+    if len(matches) != 1:
+        raise ValueError('Expected one matching saved profile')
+    rows = _selection(paths, pins)
     deadline = time.monotonic() + 60
 
     def read(route, body=None):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError('Observation deadline exceeded')
-        return _request(port, route, body, token=token, timeout=remaining)
+        return request(port, route, body, token=token, timeout=remaining)
 
     session = read('session')
     start = read('events')
@@ -123,7 +130,7 @@ def sample(saved, profile, port, token_file, *, paths=None, pins=None):
         started = time.monotonic()
         if pins is not None:
             proof = bridge_vfs.verify(context=context, profile_dir=str(Path(roots['profiles']) / profile),
-                                      entries=batch, capabilities=caps, request=_request, port=port,
+                                      entries=batch, capabilities=caps, request=request, port=port,
                                       token=token, deadline=deadline)
             first = proof.get('observation') or proof['byteLimitedObservation']
             current = first['snapshot']['observations']['before']

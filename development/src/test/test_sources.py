@@ -23,6 +23,7 @@ T = common.T
 
 r = common.Report(T('sources.title'))
 HERE = os.path.dirname(os.path.abspath(__file__))
+RESEARCH = os.path.join(common.SOURCE_ROOT, 'mo2aibridge_research')
 CONTROL = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f]')
 # An absolute Windows path with a drive letter. Allowed only in documentation examples.
 DRIVE = re.compile(r'(?<![A-Za-z])[A-Z]:\\(?!\\)')
@@ -30,9 +31,8 @@ DRIVE = re.compile(r'(?<![A-Za-z])[A-Z]:\\(?!\\)')
 
 def files(root, exts):
     out = []
-    for dp, _dn, fs in os.walk(root):
-        if '__pycache__' in dp:
-            continue
+    for dp, dirs, fs in os.walk(root):
+        dirs[:] = [d for d in dirs if d != '__pycache__' and not (dp == common.PKG and d == 'research')]
         for f in fs:
             if f.lower().endswith(exts):
                 out.append(os.path.join(dp, f))
@@ -44,12 +44,12 @@ def read(path):
 
 
 r.head(T('sources.controlChars'))
-for path in files(common.PKG, ('.py', '.md')) + files(HERE, ('.py', '.md')):
+for path in (p for root in (common.PKG, RESEARCH, HERE) for p in files(root, ('.py', '.md'))):
     hits = [i for i, line in enumerate(read(path).split(chr(10)), 1) if CONTROL.search(line)]
     r.case(os.path.relpath(path, common.ROOT), hits, [])
 
 r.head(T('sources.compiles'))
-for path in files(common.PKG, ('.py',)):
+for path in files(common.PKG, ('.py',)) + files(RESEARCH, ('.py',)):
     try:
         with open(path, 'rb') as stream:
             compile(stream.read(), path, 'exec')
@@ -62,7 +62,7 @@ r.head(T('sources.inReadme'))
 modules = sorted(os.path.basename(p) for p in files(common.PKG, ('.py',))
                  if os.path.basename(p) != '__init__.py')
 for name in ('README.md', 'README.ru.md'):
-    text = read(os.path.join(common.PKG, name))
+    text = read(os.path.join(common.ROOT, 'docs', 'plugin', name))
     missing = [m for m in modules if '`%s`' % m not in text]
     r.case(name, missing, [])
 
@@ -74,6 +74,7 @@ r.head(T('sources.archiveComplete'))
 sys.path.insert(0, common.TOOLS)
 pack = __import__('pack')
 taken, _left = pack.collect(common.PKG)
+taken.extend(pack.documents())
 r.case(T('sources.stringsShip'), sorted(x for x in taken if x.startswith('locale')) != [], True)
 for code in sorted(common.import_package().i18n.languages()):
     r.case(T('sources.languageInArchive', code=code),
@@ -85,8 +86,8 @@ r.case(T('sources.localOnlyStays'),
        [x for x in taken if 'token' in x or x.endswith('.log') or 'config.json' in x], [])
 
 r.head(T('sources.noMachinePaths'))
-# The package only: in the checks, stand-in paths like C:\no\such.exe are deliberate.
-for path in files(common.PKG, ('.py',)):
+# Runtime sources only: in the checks, stand-in paths like C:\no\such.exe are deliberate.
+for path in files(common.PKG, ('.py',)) + files(RESEARCH, ('.py',)):
     hits = [i for i, line in enumerate(read(path).split(chr(10)), 1)
             if DRIVE.search(line) and not line.lstrip().startswith('#')]
     r.case(os.path.relpath(path, common.ROOT), hits, [])

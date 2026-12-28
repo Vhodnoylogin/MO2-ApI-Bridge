@@ -1,10 +1,8 @@
 # -*- coding: utf-8 -*-
 """Shared ground for the checks: where the plugin is, how to reach it, how to report.
 
-Not one machine-specific path lives here. The development root is derived from this file's
-location, the plugin folder is found in development/src/main by the presence of __init__.py, the token
-file name comes from that folder's own name, and the port comes from the environment. So
-the checks travel with the mod and work for whoever cloned it.
+The plugin is selected explicitly, independent of other source packages.
+The test port comes from the environment.
 
 The checks carry no phrases of their own: their wording lives in
 development/src/test/locale\\<language>\\<section>.json and is read through T().
@@ -23,17 +21,7 @@ SOURCE_ROOT = os.path.join(ROOT, 'src', 'main')
 TOOLS = os.path.join(ROOT, 'tools')
 
 
-def _find_package():
-    """The runtime package in development/src/main, identified by __init__.py.
-
-    We search rather than assemble the name: the repository root and the package have separate names, and the checks must not depend on conventions."""
-    for name in sorted(os.listdir(SOURCE_ROOT)):
-        if os.path.isfile(os.path.join(SOURCE_ROOT, name, '__init__.py')):
-            return os.path.join(SOURCE_ROOT, name)
-    raise SystemExit('no folder with an __init__.py in development/src/main - where is the plugin?')
-
-
-PKG = _find_package()
+PKG = os.path.join(SOURCE_ROOT, 'plugin_mo2aibridge')
 NAME = os.path.basename(PKG)
 PORT = int(os.environ.get('MO2AIBRIDGE_PORT') or 8930)
 BASE = 'http://127.0.0.1:%d' % PORT

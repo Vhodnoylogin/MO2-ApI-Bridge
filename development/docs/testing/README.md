@@ -22,6 +22,31 @@ provides a disposable test window for `test_busy_live.py`.
 projects, HKX labels and independent input and output CRCs. It uses temporary
 fixtures without invoking generators.
 
+### Package check
+
+Run from the Bridge repository using Python 3.11+ and 7-Zip. Point `$auto` at a
+Skyrim Autotest Git checkout that contains commit `a80dcea38c0a0fd6facfc6f3b8b8d1bd9b4b40e1`.
+Set `$embed` to the original `python-3.14.11-embed-amd64.zip` from python.org.
+The script checks the ZIP against its pinned SHA-256, reads only the required
+Autotest modules from Git and checks their MIT notice. It does not fetch dependencies.
+Set `$out` to an empty build directory and `$seven` to the path of `7z.exe`.
+Use a Python environment with PyQt6 for the last command.
+
+```powershell
+python -B development/tools/pack.py $out --seven-zip $seven
+python -B development/tools/pack_research.py --output $out --seven-zip $seven --python-zip $embed --autotest-repo $auto
+& $seven x "$out\mo2aibridge-2.6.5.7z" "-o$out\plugins"
+& $seven x "$out\mo2aibridge-research-2.6.5-windows-x64.7z" "-o$out\plugins"
+$plugin = Join-Path $out 'plugins\mo2aibridge'
+python -B development/src/test/check_research_bundle.py "$plugin\research" $plugin
+```
+
+This uses the extracted host, worker and CLI. The organizer is synthetic.
+The tests start an authenticated local HTTP server, run native reads through the
+Qt dispatcher and cover chained jobs, cancellation, timeouts and changed inputs.
+Keep these files separate from real installations. A passing package test does
+not establish that an installed copy is loaded by MO2.
+
 ### Compare the projected loose files with MO2
 
 Use an already running isolated profile with archive parsing disabled, a research
@@ -102,9 +127,9 @@ The first import the package from disk; the second speak HTTP to the plugin that
 the manager started. After an edit the standalone suites talk about the new version and the
 acceptance ones about the old; they agree again only once MO2 has been restarted.
 
-The checks live **outside** the plugin package and are not imported by it: `development/src/test/` sits outside
-`development/src/main/plugin_mo2aibridge/`. They find the plugin beside them, by the presence of
-an `__init__.py`, and not by a coincidence of names — the names are deliberately different.
+Tests live in `development/src/test` and import the host explicitly from
+`development/src/main/plugin_mo2aibridge`. The sibling `mo2aibridge_research`
+package is loaded only by the research checks.
 
 The name MO2 knows the plugin by, the checks ask the plugin itself — the `PLUGIN_ID` string in
 `__init__.py`; the name of the token file comes from it too. Assembling it from the folder name

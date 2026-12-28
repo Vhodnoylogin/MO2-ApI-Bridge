@@ -193,10 +193,12 @@ def recheck(saved):
         raise ValueError('MO2 configuration or profile list changed during export')
 
 
-def export(instance, output=None, *, profiles=None):
+def export(instance, output=None, *, profiles=None, expected_roots=None):
     """Return saved evidence only after rechecking the same instance and order pins."""
     info = layout(instance)
     paths = {k: Path(v) for k, v in info['paths'].items()}
+    if expected_roots is not None and any(paths.get(k) != Path(v) for k, v in expected_roots.items()):
+        raise ValueError('Saved paths differ from the active MO2 instance')
     if output is not None:
         output = _local(output.absolute())
         if output.exists() or any(output.resolve().is_relative_to(p.resolve()) for p in paths.values()):
