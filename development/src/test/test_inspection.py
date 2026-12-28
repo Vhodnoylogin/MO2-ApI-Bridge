@@ -1,14 +1,16 @@
 """Compare small read operations with the aggregate contracts on a fake profile."""
 from copy import deepcopy
 import hashlib
+from io import BytesIO
 from itertools import product
+import json
 import os
 from pathlib import Path
 import re
 import shutil
 import struct
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 import fake_mo2
@@ -91,8 +93,38 @@ class Inspection(unittest.TestCase):
             check('invalidManifest')
             manifest.write_bytes(b'{"extension":"research","version":"0","protocolVersion":1,"target":"windows-x64"}')
             check('incompatible')
+            previous = dict(extension='research', version=jobs.__version__, protocolVersion=1, target='windows-x64')
+            manifest.write_text(json.dumps(previous))
+            check('incompatible')
+            manifest.write_text(json.dumps(dict(previous, protocolVersion=jobs.PROTOCOL, sha256={})))
+            check('invalidManifest')
             self.assertEqual(self.turns, 0)
             spawn.assert_not_called()
+
+    def test_compatibility_frames_require_complete_ordered_delivery(self):
+        jobs = services.research_jobs
+        profiles = [dict(profile=name, counts={}) for name in ['A', 'B']]
+        a, b = [dict(profile=p) for p in profiles]
+        header = dict(result=dict(profiles=['A', 'B'], readComplete=True))
+        request = dict(request=dict(mode='compatibility'))
+
+        def receive(*messages, code=0):
+            reply = b''.join(json.dumps(m).encode() + b'\n' for m in messages)
+            proc = Mock(stdin=BytesIO(), stdout=BytesIO(reply))
+            proc.wait.return_value = code
+            return self.svc.research._exchange(proc, request)
+
+        self.assertEqual(receive(a, b, header)['profiles'], profiles)
+        for stream in ((header,), (a,), (a, header), (b, a, header), (a, a, header),
+                       (a, b, dict(error='unstable')), (a, dict(read='session', body=None))):
+            with self.subTest(stream=stream), self.assertRaises(ValueError):
+                receive(*stream)
+        with self.assertRaises(ValueError):
+            receive(a, b, header, code=1)
+        with patch.object(jobs, 'MAX_COMPATIBILITY', 100), self.assertRaisesRegex(ValueError, 'exceeds'):
+            receive(a, b, header)
+        with patch.object(jobs, 'MAX_FRAME', 100), self.assertRaisesRegex(ValueError, 'oversized'):
+            receive(dict(profile=dict(profile='A', payload='x'*150)), b, header)
 
     def test_research_rejects_untrusted_fields_and_non_read_callbacks(self):
         for params in [dict(), dict(mode=[]), dict(mode='run'), dict(mode='saved', profile='../other'),

@@ -55,6 +55,15 @@ def analyze(*, instance, roots, request, previous=None, endpoint=None):
     if mode == 'generators':
         from mo2aibridge_research.generator_inputs import report
         return report(saved, profile)
+    if mode == 'compatibility':
+        from compatibility.check import inspect_saved
+        names = [row['profile'] for row in saved['profiles']]
+        result = inspect_saved(saved)
+        if (result['schema'] != 'skyrim-autotest/compatibility/1' or result['source'] != 'saved'
+                or result['liveVerified'] is not False or not isinstance(result['readComplete'], bool)
+                or [row['profile'] for row in result['profiles']] != names):
+            raise ValueError('Unexpected compatibility report or profile selection')
+        return result
     if mode == 'observe':
         from mo2aibridge_research.observe import sample_using
         result = sample_using(saved, profile, native_read, **endpoint,
@@ -66,7 +75,15 @@ def analyze(*, instance, roots, request, previous=None, endpoint=None):
 
 if __name__ == '__main__':
     try:
-        send(result=analyze(**receive()))
+        inputs = receive()
+        report = analyze(**inputs)
+        if inputs['request']['mode'] == 'compatibility':
+            # Frame one profile at a time, followed by its ordered index.
+            # The host publishes nothing until the entire job has succeeded.
+            for row in report['profiles']:
+                send(profile=row)
+            report['profiles'] = [row['profile'] for row in report['profiles']]
+        send(result=report)
     except Exception as exc:
         send(error=str(exc)[:512] or type(exc).__name__)
         sys.exit(1)

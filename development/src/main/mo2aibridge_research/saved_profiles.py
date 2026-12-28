@@ -2,12 +2,9 @@
 from collections import Counter
 import configparser
 from hashlib import sha256
-import json
 import locale
-import os
 from pathlib import Path
 import re
-import tempfile
 
 import skyrim_autotest
 from skyrim_autotest import copied_profile, profile_inputs
@@ -193,16 +190,12 @@ def recheck(saved):
         raise ValueError('MO2 configuration or profile list changed during export')
 
 
-def export(instance, output=None, *, profiles=None, expected_roots=None):
+def export(instance, *, profiles=None, expected_roots=None):
     """Return saved evidence only after rechecking the same instance and order pins."""
     info = layout(instance)
     paths = {k: Path(v) for k, v in info['paths'].items()}
     if expected_roots is not None and any(paths.get(k) != Path(v) for k, v in expected_roots.items()):
         raise ValueError('Saved paths differ from the active MO2 instance')
-    if output is not None:
-        output = _local(output.absolute())
-        if output.exists() or any(output.resolve().is_relative_to(p.resolve()) for p in paths.values()):
-            raise ValueError('Choose a new output directory outside the instance, game and configured roots')
     directories = _profiles(paths['profiles'], profiles)
     records = [_profile(p, info['game']) for p in directories]
     result = dict(schema=SCHEMA, source='saved', atomic=False, **info,
@@ -211,10 +204,4 @@ def export(instance, output=None, *, profiles=None, expected_roots=None):
     if profiles:
         result['profileFilter'] = [p.name for p in directories]
     recheck(result)
-    if output is not None:
-        with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
-            stage = Path(temporary) / 'export'
-            stage.mkdir()
-            (stage / 'saved.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
-            os.rename(stage, output)
     return result

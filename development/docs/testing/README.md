@@ -25,7 +25,7 @@ fixtures without invoking generators.
 ### Package check
 
 Run from the Bridge repository using Python 3.11+ and 7-Zip. Point `$auto` at a
-Skyrim Autotest Git checkout that contains commit `a80dcea38c0a0fd6facfc6f3b8b8d1bd9b4b40e1`.
+Skyrim Autotest Git checkout that contains commit `7cccc54983cf582606ad8cac39aa199636ea8969`.
 Set `$embed` to the original `python-3.14.11-embed-amd64.zip` from python.org.
 The script checks the ZIP against its pinned SHA-256, reads only the required
 Autotest modules from Git and checks their MIT notice. It does not fetch dependencies.
@@ -41,9 +41,9 @@ $plugin = Join-Path $out 'plugins\mo2aibridge'
 python -B development/src/test/check_research_bundle.py "$plugin\research" $plugin
 ```
 
-This uses the extracted host, worker and CLI. The organizer is synthetic.
+This uses the extracted host, worker and packaged Skyrim Autotest analyzer with a synthetic organizer.
 The tests start an authenticated local HTTP server, run native reads through the
-Qt dispatcher and cover chained jobs, cancellation, timeouts and changed inputs.
+Qt dispatcher and cover all five modes, nested findings, partial inputs, saved scope, cancellation and timeouts.
 Keep these files separate from real installations. A passing package test does
 not establish that an installed copy is loaded by MO2.
 

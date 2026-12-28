@@ -1,32 +1,11 @@
 """Read the current profile only. Never launch, select, refresh or write via Bridge."""
-from http.client import HTTPConnection
-import json
 from pathlib import Path
-import re
 import time
 from urllib.parse import urlencode
 
 from skyrim_autotest import bridge_vfs
 
 from .saved_profiles import SCHEMA
-
-
-def _request(port, route, body=None, *, token, timeout):
-    # Direct loopback only: no proxy, redirects, retries or accidental full-token sessions.
-    connection = HTTPConnection('127.0.0.1', port, timeout=timeout)
-    try:
-        data = json.dumps(body).encode() if body is not None else None
-        connection.request('POST' if data else 'GET', '/' + route, data,
-                           {'X-Token': token, 'Content-Type': 'application/json'})
-        reply = connection.getresponse()
-        if reply.status != 200 or reply.getheader('X-Bridge-Access') != 'research':
-            raise ValueError(f'Research access required or request failed (HTTP {reply.status})')
-        value = json.load(reply)
-        if not isinstance(value, dict):
-            raise ValueError('Expected a Bridge object')
-        return value
-    finally:
-        connection.close()
 
 
 def _selection(paths, pins):
@@ -64,30 +43,8 @@ def _compare(record, snapshot):
     return differences
 
 
-def observe(args):
-    def load(path):
-        if path is None:
-            return None
-        value = json.loads(path.read_bytes())
-        if value is None:
-            raise ValueError('Expected a non-empty JSON array')
-        return value
-    return sample(json.loads(args.saved.read_bytes()), args.profile, args.port, args.token_file,
-                  paths=load(args.paths), pins=load(args.pins))
-
-
-def sample(saved, profile, port, token_file, *, paths=None, pins=None):
-    """Observe a saved profile in memory with the same checks as the CLI."""
-    token = token_file.read_text(encoding='ascii').strip()
-    if not re.fullmatch('research-[0-9a-f]{32}', token):
-        raise ValueError('Research access requires a separate research token')
-    if not 1 <= port <= 65535:
-        raise ValueError('Expected a valid port')
-    return sample_using(saved, profile, _request, port=port, token=token, paths=paths, pins=pins)
-
-
 def sample_using(saved, profile, request, *, port=None, token=None, paths=None, pins=None):
-    """Use either the CLI's loopback transport or the extension's private read channel."""
+    """Observe through the read channel supplied by the Bridge worker."""
     if not isinstance(saved, dict) or saved.get('schema') != SCHEMA or saved.get('source') != 'saved':
         raise ValueError('Expected a Bridge saved export')
     matches = [p for p in saved['profiles'] if p['profile'] == profile]

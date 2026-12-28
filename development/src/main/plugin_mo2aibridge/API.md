@@ -50,7 +50,9 @@ Poll `/events` without a cursor once before reading the initial state. Send the 
 Read `capabilities.research` from `/session`. Install the matching Research archive
 in the same MO2 plugins directory if `available` is false. A missing or incompatible
 extension leaves the base API usable. `version` and `manifestSha256` identify the installed
-extension. Each job reports the same manifest digest and verifies package files before launch.
+extension. Check `capabilities.research.modes` for the requested mode. The extension uses
+private protocol 2. The top-level Bridge `protocolVersion` stays at 1. Each job reports
+the same manifest digest and verifies package files before launch.
 `researchAccess` controls issuance of a separate
 read-only credential. Both that credential and the normal token can use these three routes.
 
@@ -81,14 +83,43 @@ read-only credential. Both that credential and the normal token can use these th
 | `project` | `{"mode":"project","savedId":"<id>","view":"vfs","paths":["Data/Skyrim.esm"]}` | `mo2-bridge/project/1`. Inferred loose file counts, conflicts and requested provider chains. Default `physical` also accepts `Root/...`. First provider wins. No archive members |
 | `observe` | `{"mode":"observe","savedId":"<id>","paths":["Skyrim.esm"]}` | `mo2-bridge/observed/1`. Active profile only. Compares saved activation with a live snapshot. Paths are relative to Data. Omit for snapshot only |
 | `generators` | `{"mode":"generators","profile":"Default"}` | `mo2-bridge/generators/1`. Inspect one profile for generator targets, file layers, plugin bindings, BodySlide, Pandora and ParallaxGen evidence. No generator execution or BSA resolution |
+| `compatibility` | `{"mode":"compatibility"}` | `skyrim-autotest/compatibility/1`. Full static analysis of all saved SE or VR profiles in this instance. Optional `profile` and `savedId` |
 
-`profile` takes one exact name. For `project` it defaults to all profiles in the source.
+`profile` takes one exact name. For `project` and `compatibility` it defaults to all profiles in the source.
 For `observe` and `generators` it defaults to the active profile. No operation switches profiles.
 For `observe` use `pins` instead of `paths` to verify files, for example
 `[{"path":"old.esp","absent":true}]` or entries with `path`, expected absolute `real`
 and lowercase `sha256`. Native batches respect `vfsBatchPathLimit` and the byte budget.
 A pin mismatch fails the job. `readComplete` in a generator report concerns input reads.
 A complete report can contain findings and unknown states. These checks cannot certify gameplay.
+
+### Compatibility analysis
+
+Send `{"mode":"compatibility"}` directly for the entire instance, or
+`{"mode":"compatibility","profile":"Default","savedId":"<id>"}` to select a profile
+from a completed `saved` job on this server. The worker checks the original scope before
+filtering. A saved id cannot add profiles, change instances or supply arbitrary JSON.
+The game stays closed. MO2 stays open and its active profile stays selected.
+
+Skyrim Autotest reads the projected providers, plugin headers and records, master links,
+scripts and native plugin metadata, mesh and texture references, BSA candidates,
+generator evidence and supported configuration and installer data. No DLL is loaded,
+external archiver invoked or generator run. Archive order is inferred. The report
+uses `source:"saved"` and `liveVerified:false`. Use `observe` separately for active VFS paths.
+
+1. Poll `GET /research/status?id=<id>&select=summary`. On `done` inspect
+   `summary.readComplete` and `summary.profiles`. Each entry contains `profile` and
+   `counts` in the same order as the report. Counts omit levels with zero findings.
+2. `GET /research/status?id=<id>&select=/profiles/0/findings&offset=0&limit=25`
+   reads the first 25 findings of the first profile. Each has `level`, `rule` and `subject`.
+   Use `/recommendations/<rule>` with the rule key, `/profiles/0/observed` for evidence
+   or `/profiles/0/generators` for generator details. Each selector is relative to `result`.
+3. Job `complete` mirrors `result.readComplete`. A finished read can report `error`, `risk`
+   or `review`. Inspect `gap` findings and `/projectionIssues` for missing coverage.
+   A failure to read a stable version of inputs can fail the job without a report.
+   A complete static read does not certify that the game will start or mods will work together.
+
+### Result selection and limits
 
 `select=summary` returns the schema, top-level fields and list counts without the report.
 For a section use a URL-encoded JSON Pointer relative to `result`, for example
@@ -100,7 +131,11 @@ The worker accepts only the current instance and fixed modes. It has a private c
 for native reads and receives no HTTP token. The API accepts no program, arguments,
 instance directory, port or output file. Each server holds one active job and the latest
 three job records in memory, shared by authorized clients until eviction or restart.
-Maximum 256 paths, 16 MiB per message, 120 seconds per job. Narrow large queries to one profile.
+The maximum is 256 paths per request. Jobs time out after 120 seconds except
+`compatibility`, which has 1,800 seconds. Check `timeoutSec` on the returned job.
+A private worker message is limited to 16 MiB. Compatibility sends each profile
+separately with a 64 MiB aggregate limit including framing. On overflow, select
+one profile. HTTP pages slice a completed report in memory. No results are saved to disk.
 Errors at admission (including busy, unavailable, stale ids and wrong target) return HTTP 400.
 Terminal states are `done`, `failed` (see `error`), `cancelled` and `timedOut`.
 `cancelling` is transient. A changed profile, observed mutation or event invalidates

@@ -13,7 +13,7 @@ architecture/graph/                       граф, требования, реш
 architecture/verification/                модели, доказательства и проверка маршрутов
 development/docs/                         документация разработки и проверок
 development/src/main/plugin_mo2aibridge/  плагин MO2, справочник HTTP и переводы
-development/src/main/mo2aibridge_research/ расширение Research, команды и Python API
+development/src/main/mo2aibridge_research/ дополнение Research для API Bridge
 development/tools/                         сборка обоих архивов
 development/src/test/                     исходники проверок и синтетические примеры
 target/                                   игнорируемые результаты сборки
@@ -27,7 +27,7 @@ target/                                   игнорируемые резуль�
 
 [Назначение компонентов](development/src/main/README.md) ·
 [Инструкция Research](development/docs/research/README.ru.md).
-В дополнительный архив входят Python x64 и используемые модули Skyrim Autotest.
+В дополнительный архив входят Python x64 и анализатор совместимости Skyrim Autotest.
 
 ## Установка
 
@@ -38,7 +38,7 @@ target/                                   игнорируемые резуль�
 по указанному пути установки. Перезапустить MO2 для загрузки нового кода.
 
 Для подключения Research закройте MO2 и распакуйте `mo2aibridge-research-2.6.5-windows-x64.7z`
-в тот же каталог `plugins`. Проверьте наличие `mo2aibridge/research/Research.cmd`.
+в тот же каталог `plugins`. Проверьте наличие `mo2aibridge/research/manifest.json`.
 Версии архивов должны совпадать. При обновлении заменяйте подпапку `research`
 целиком. Основной плагин можно использовать самостоятельно.
 

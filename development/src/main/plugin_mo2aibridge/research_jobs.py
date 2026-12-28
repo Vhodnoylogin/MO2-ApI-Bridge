@@ -15,11 +15,15 @@ ROOT = Path(__file__).resolve().with_name('research')
 PYTHON = 'python/python.exe'
 WORKER = 'mo2aibridge_research/worker.py'
 ESSENTIAL = {PYTHON, WORKER, 'python/python314._pth', 'mo2aibridge_research/saved_profiles.py',
-             'skyrim_autotest/__init__.py'}
+             'skyrim_autotest/__init__.py', 'skyrim_autotest/pex.py',
+             'compatibility/__init__.py', 'compatibility/check.py'}
+PROTOCOL = 2
 MAX_FRAME = 16 * 1024 * 1024
+MAX_COMPATIBILITY = 64 * 1024 * 1024
 TIMEOUT = 120
+COMPATIBILITY_TIMEOUT = 1800
 MODES = {'saved': set(), 'project': {'paths', 'view', 'savedId'},
-         'observe': {'paths', 'pins', 'savedId'}, 'generators': {'savedId'}}
+         'observe': {'paths', 'pins', 'savedId'}, 'generators': {'savedId'}, 'compatibility': {'savedId'}}
 TARGET = {'expectedInstance', 'expectedProfile', 'expectedServerBootId'}
 
 
@@ -36,7 +40,7 @@ def _manifest():
         data = path.read_bytes()
         info = json.loads(data)
         if (info['extension'], info['version'], info['protocolVersion'], info['target']) != (
-                'research', __version__, 1, 'windows-x64'):
+                'research', __version__, PROTOCOL, 'windows-x64'):
             return None, 'incompatible'
         hashes = info['sha256']
         if not isinstance(hashes, dict) or not ESSENTIAL <= hashes.keys():
@@ -99,6 +103,9 @@ def _select(job, args):
     if pointer == 'summary' and not args.keys() & {'offset', 'limit'}:
         job['summary'] = dict(schema=value['schema'], fields=list(value),
                               counts={k: len(v) for k, v in value.items() if isinstance(v, list)})
+        if job['mode'] == 'compatibility':
+            job['summary'].update(readComplete=value['readComplete'], profiles=[
+                dict(profile=row['profile'], counts=row['counts']) for row in value['profiles']])
         return
     if not pointer.startswith('/'):
         raise ValueError('Expected select=summary or a JSON Pointer into the result')
@@ -134,8 +141,9 @@ class Research:
         package, reason = _manifest()
         return dict(installed=reason != 'notInstalled', available=reason is None, reason=reason,
                     version=__version__ if package else None, requiredVersion=__version__,
-                    manifestSha256=package['digest'] if package else None, protocolVersion=1, modes=list(MODES),
+                    manifestSha256=package['digest'] if package else None, protocolVersion=PROTOCOL, modes=list(MODES),
                     maxPaths=config.VFS_VERIFY_MAX_PATHS, timeoutSec=TIMEOUT,
+                    compatibilityTimeoutSec=COMPATIBILITY_TIMEOUT, maxCompatibilityBytes=MAX_COMPATIBILITY,
                     history=self.jobs.maxlen, maxMessageBytes=MAX_FRAME)
 
     def _boundary(self, body):
@@ -166,7 +174,7 @@ class Research:
             raise ValueError('Research unavailable: ' + reason)
         boundary = self._boundary(body)
         profile, _, roots, _ = boundary
-        if mode in ('project', 'generators') and 'game' not in roots:
+        if mode in ('project', 'generators', 'compatibility') and 'game' not in roots:
             raise ValueError('MO2 game directory unavailable for physical analysis')
         request = {key: value for key, value in body.items() if key not in TARGET}
         if mode in ('observe', 'generators'):
@@ -194,6 +202,7 @@ class Research:
                     raise ValueError('Research endpoint is not ready')
                 inputs['endpoint'] = dict(port=self.port, token=secrets.token_hex(32))
             job = dict(id=uuid.uuid4().hex, mode=mode, profile=request.get('profile'),
+                       timeoutSec=COMPATIBILITY_TIMEOUT if mode == 'compatibility' else TIMEOUT,
                        serverBootId=self.service.ctx.boot_id, instanceId=self.service.ctx.instance_id,
                        manifestSha256=package['digest'], activeProfile=profile, state='running', terminal=False)
             self.stop_reason = None
@@ -258,17 +267,30 @@ class Research:
 
     def _exchange(self, process, inputs):
         _send(process.stdin, inputs)
+        compatibility = inputs['request']['mode'] == 'compatibility'
+        profiles, size = [], 0
         while True:
             line = process.stdout.readline(MAX_FRAME + 1)
             if len(line) > MAX_FRAME or not line.endswith(b'\n'):
                 raise ValueError('Missing or oversized Research reply')
+            size += len(line)
+            if compatibility and size > MAX_COMPATIBILITY:
+                raise ValueError('Compatibility report exceeds 64 MiB. Select one profile.')
             message = json.loads(line)
             if 'error' in message:
                 raise ValueError(message['error'])
+            if compatibility and message.keys() == {'profile'}:
+                profiles.append(message['profile'])
+                continue
             if 'result' in message:
                 if process.wait(timeout=5):
                     raise ValueError('Research worker failed')
-                return message['result']
+                result = message['result']
+                if compatibility:
+                    if not profiles or result['profiles'] != [row['profile'] for row in profiles]:
+                        raise ValueError('Incomplete or unordered compatibility report')
+                    result['profiles'] = profiles
+                return result
             scope = inputs.get('endpoint')
             if (self.stop_reason or not scope or message.get('port') != scope['port']
                     or not secrets.compare_digest(message.get('key', ''), scope['token'])):
@@ -276,7 +298,7 @@ class Research:
             _send(process.stdin, self._read(message['read'], message['body']))
 
     def _run(self, job, inputs, boundary, hashes):
-        timer = threading.Timer(TIMEOUT, self._stop, (job, 'timedOut'))
+        timer = threading.Timer(job['timeoutSec'], self._stop, (job, 'timedOut'))
         outcome = {}
         try:
             timer.start()
@@ -298,7 +320,8 @@ class Research:
                 return
             if self._boundary({}) != boundary:
                 raise ValueError('Profile, roots or Bridge state changed during Research')
-            outcome = dict(state='done', result=result, complete=result['complete'])
+            field = 'readComplete' if job['mode'] == 'compatibility' else 'complete'
+            outcome = dict(state='done', result=result, complete=result[field])
         except Exception as exc:
             outcome = dict(state='failed', error=str(exc)[:512] or type(exc).__name__)
         finally:
