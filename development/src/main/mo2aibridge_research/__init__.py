@@ -1,8 +1,7 @@
-"""Read MO2 profiles on disk, project file providers and observe a running Bridge.
+"""Read-only workers for Bridge's Research API.
 
-saved_profiles.export() captures persisted inputs. profile_layers.build() indexes
-loose files. generator_inputs.inspect() reports generator evidence for that index.
-Only observe.sample() uses HTTP, with a separate read-only Bridge credential.
+Saved order documents and projected providers feed the Skyrim Autotest
+compatibility engine. Only observe reads live state over Bridge's private pipe.
 """
 
 __version__ = '2.6.5'

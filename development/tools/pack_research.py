@@ -1,4 +1,4 @@
-"""Package the optional Windows x64 Bridge Research extension and its offline CLI."""
+"""Package the optional Windows x64 Research worker for the Bridge API."""
 import argparse
 from hashlib import sha256
 import io
@@ -15,14 +15,16 @@ from pack import ROOT, SOURCE_ROOT, find_package, plugin_id_and_version, source_
 
 CLIENT = Path(SOURCE_ROOT, 'mo2aibridge_research')
 FOLDER = 'mo2aibridge/research'
-SOURCES = ('__init__', '__main__', 'worker', 'saved_profiles', 'profile_layers', 'observe',
+SOURCES = ('__init__', 'worker', 'saved_profiles', 'profile_layers', 'observe',
            'generator_inputs', 'generator_behaviors', 'generator_builds')
 PYTHON = 'python-3.14.11-embed-amd64.zip'
 PYTHON_SHA256 = '52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964'
-AUTOTEST = 'a80dcea38c0a0fd6facfc6f3b8b8d1bd9b4b40e1'
-SUPPORT = ('__init__', 'bridge_vfs', 'command_bus', 'component_selection', 'config',
-           'connection', 'copied_profile', 'devbench_startup', 'editions', 'profile_cache',
+AUTOTEST = '7cccc54983cf582606ad8cac39aa199636ea8969'
+SUPPORT = ('__init__', 'api_contract', 'bridge_vfs', 'command_bus', 'component_selection', 'config',
+           'connection', 'copied_profile', 'devbench_startup', 'editions', 'installation', 'pex', 'profile_cache',
            'profile_inputs', 'root_builder', 'session_guard', 'setup', 'storage')
+COMPATIBILITY = ('__init__', 'archives', 'assets', 'check', 'configuration', 'declarations', 'generation',
+                 'interfaces', 'links', 'members', 'meshes', 'packages', 'records', 'rules', 'vmad')
 
 
 def python_files(archive):
@@ -34,15 +36,18 @@ def python_files(archive):
 
 
 def autotest_files(repo):
-    """Only the reader's dependencies, from a public revision, never the working tree."""
+    """Read the analyzer and its supporting libraries from the same pinned Git tree."""
     def read(path):
         return subprocess.check_output(
             ['git', '--no-optional-locks', '--no-replace-objects', '-C', str(repo),
              'show', AUTOTEST + ':' + path], env=dict(os.environ, GIT_NO_LAZY_FETCH='1'))
 
-    files = {'skyrim_autotest/' + name + '.py':
-             read('development/common/src/main/skyrim_autotest/' + name + '.py')
-             for name in SUPPORT}
+    files = {}
+    for parent, package, names in (('development/common/src/main', 'skyrim_autotest', SUPPORT),
+                                   ('development/tools', 'compatibility', COMPATIBILITY)):
+        for name in names:
+            relative = f'{package}/{name}.py'
+            files[relative] = read(f'{parent}/{relative}')
     # Both projects use the same copyright notice and MIT text.
     if read('LICENSE').replace(b'\r\n', b'\n') != text(Path(ROOT, 'LICENSE')):
         raise ValueError('Review the Autotest license before redistributing')
@@ -57,18 +62,17 @@ def payload(archive, autotest):
     files = {CLIENT.name + '/' + name + '.py': text(CLIENT / (name + '.py')) for name in SOURCES}
     version = re.search(rb"^__version__ = '(\d+\.\d+\.\d+)'$", files[CLIENT.name + '/__init__.py'], re.M)
     if not version:
-        raise ValueError('Missing research client version')
+        raise ValueError('Missing Research worker version')
     version = version[1].decode('ascii')
     if plugin_id_and_version(find_package()) != (FOLDER.split('/')[0], version):
         raise ValueError('The Research extension and MO2 plugin must have matching versions')
-    files['Research.cmd'] = text(CLIENT / 'Research.cmd').replace(b'\n', b'\r\n')
     files['LICENSE'] = text(Path(ROOT, 'LICENSE'))
     for name in ('README.md', 'README.ru.md'):
-        files[name] = text(Path(ROOT, 'development', 'docs', 'research', name))
+        guide = text(Path(ROOT, 'development', 'docs', 'research', name))
+        files[name] = guide.replace(b'](../../src/main/plugin_mo2aibridge/API.md', b'](../API.md')
     files.update(python_files(archive))
     files.update(autotest_files(autotest))
-    manifest = dict(extension='research', protocolVersion=1, version=version,
-                    target='windows-x64', launcher='Research.cmd',
+    manifest = dict(extension='research', protocolVersion=2, version=version, target='windows-x64',
                     python=dict(archive=PYTHON, sha256=PYTHON_SHA256, license='python/LICENSE.txt'),
                     autotest=dict(source='https://github.com/Vhodnoylogin/skyrim-autotest',
                                   revision=AUTOTEST, license='LICENSE'),

@@ -7,10 +7,40 @@ import argparse
 from collections import Counter
 import csv
 import hashlib
-from http.client import HTTPException
+from http.client import HTTPConnection, HTTPException
 import json
 from pathlib import Path
+import re
 import sys
+
+
+def _request(port, route, body=None, *, token, timeout):
+    # Direct loopback only: no proxy, redirects, retries or accidental full-token sessions.
+    connection = HTTPConnection('127.0.0.1', port, timeout=timeout)
+    try:
+        data = json.dumps(body).encode() if body is not None else None
+        connection.request('POST' if data else 'GET', '/' + route, data,
+                           {'X-Token': token, 'Content-Type': 'application/json'})
+        reply = connection.getresponse()
+        if reply.status != 200 or reply.getheader('X-Bridge-Access') != 'research':
+            raise ValueError(f'Research access required or request failed (HTTP {reply.status})')
+        value = json.load(reply)
+        if not isinstance(value, dict):
+            raise ValueError('Expected a Bridge object')
+        return value
+    finally:
+        connection.close()
+
+
+def sample_http(saved, profile, port, token_file, *, paths=None, pins=None):
+    """Test-only loopback transport, restricted to the read credential."""
+    from mo2aibridge_research.observe import sample_using
+    token = token_file.read_text(encoding='ascii').strip()
+    if not re.fullmatch('research-[0-9a-f]{32}', token):
+        raise ValueError('Research access requires a separate research token')
+    if not 1 <= port <= 65535:
+        raise ValueError('Expected a valid port')
+    return sample_using(saved, profile, _request, port=port, token=token, paths=paths, pins=pins)
 
 
 def inventory(path, expected):
@@ -57,7 +87,7 @@ def pin_batches(projected, limit):
 
 
 def compare(args):
-    from mo2aibridge_research import observe, profile_layers, saved_profiles
+    from mo2aibridge_research import profile_layers, saved_profiles
     from skyrim_autotest.bridge_vfs import _absolute_path, _data_path
 
     saved = saved_profiles.export(args.instance, profiles=[args.profile])
@@ -74,7 +104,7 @@ def compare(args):
 
     def sample(**selection):
         nonlocal reference
-        result = observe.sample(saved, args.profile, args.port, args.token_file, **selection)
+        result = sample_http(saved, args.profile, args.port, args.token_file, **selection)
         identity = result['snapshot'], result['events']
         if reference is not None and identity != reference:
             raise ValueError('Profile, session or event cursor changed between samples')

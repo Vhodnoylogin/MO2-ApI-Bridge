@@ -1,131 +1,76 @@
 # MO2 Bridge Research 2.6.5
 
-[Русский](README.ru.md)
+[Русский](README.ru.md) · [API reference](../../src/main/plugin_mo2aibridge/API.md#optional-research-extension)
 
-Research adds background profile analysis to the local Bridge API on Windows x64.
-Agents can start, inspect and cancel reports. It never launches MO2, a game
-or a generator, switches profiles or enables mods.
+Research adds five read-only modes to MO2 ApI Bridge on Windows x64. An agent can
+investigate every saved profile of a Skyrim SE or VR instance without switching
+profiles or starting the game. The running Bridge provides the only user interface.
 
-## Install
+## Install and connect
 
-1. Close MO2. Extract `mo2aibridge-2.6.5.7z` to `<MO2>\plugins`.
-2. Extract `mo2aibridge-research-2.6.5-windows-x64.7z` to the **same directory**.
-   Check for `mo2aibridge\research\Research.cmd` beside `manifest.json`.
-   The worker includes Python x64 and the required Skyrim Autotest modules.
-3. Restart MO2 and enable the main Bridge plugin. Research is discovered by Bridge.
-   It has no separate MO2 menu entry, network port or background service.
+1. Close MO2. Install `mo2aibridge-2.6.5.7z` and then
+   `mo2aibridge-research-2.6.5-windows-x64.7z` in the same MO2 `plugins` directory.
+   Verify `mo2aibridge/research/manifest.json`. For an update, replace the entire
+   `research` folder and retain the parent plugin's configuration. Upgrade both
+   archives together, including when replacing an earlier 2.6.5 candidate.
+2. Start MO2 and enable Bridge. The extension includes Python x64 and the required
+   Skyrim Autotest libraries. It needs no separate installation, port or service.
+   To remove it, close MO2 and remove the `research` folder. The base plugin still works.
+3. Use the loopback port shown in Bridge. Send the current token in `X-Token`.
+   For read-only access set `"researchAccess":true` in `mo2aibridge-config.json`
+   before starting Bridge. Give the client only the value of `research-mo2aibridge-token.txt`
+   or the corresponding port-specific file, including the `research-` prefix.
+   Keep tokens out of logs and chat. The regular token also permits changes and launches.
+4. Check `GET /session` for the expected `profilesPath` and
+   `capabilities.research.available:true`. Check `modes` and `protocolVersion:2`
+   **inside** `capabilities.research`. Read `GET /help` for all request fields.
 
-Use matching versions. Version 2.6.0 cannot host this extension. To update or
-uninstall it, close MO2 and replace or remove only `mo2aibridge\research`.
-Keep personal exports outside that folder.
+## Check a build
 
-## Use from an agent
+Send `POST /research/start` with a JSON body. This checks every saved profile of the connected instance.
 
-Use the normal authenticated Bridge connection. For a read-only client, set
-`"researchAccess": true` in `mo2aibridge-config.json` and restart the server.
-Use its separate research token in `X-Token`. Never paste a token into chat.
-
-1. Check `GET /session` → `capabilities.research.available` and read `GET /help`.
-2. Call `POST /research/start` with `{"mode":"saved"}`. Keep the returned `id`.
-3. Poll `GET /research/status?id=<id>&select=summary` until `terminal:true`.
-   On `done` read `complete`. Use `select=/profiles/0/profile` for one field
-   or omit `select` for the full result. On `failed` read `error`.
-4. Start another job with `{"mode":"project","savedId":"<id>","view":"vfs","paths":["Data/Skyrim.esm"]}`.
-   Compare the active profile with `{"mode":"observe","savedId":"<id>","paths":["Skyrim.esm"]}`.
-   To inspect generator inputs use `{"mode":"generators","profile":"Default"}`.
-   Read only the findings with `select=/findings&offset=0&limit=20`.
-5. Cancel a job with `POST /research/cancel` and `{"id":"<id>"}`.
-   The last three jobs are held in memory until the server restarts or replaces them.
-
-The API always uses its own MO2 instance. A new saved report is required after
-a change to the order documents. Submit one job at a time. For full field definitions,
-target checks and limits read the **Optional Research extension** section of `GET /help`.
-
-## Command line
-
-Open PowerShell in `mo2aibridge\research` and run `.\Research.cmd --help`.
-For offline use, the Research archive alone can also be extracted to a tools folder.
-A separate Python installation is unnecessary.
-
-## Read profiles without starting MO2
-
-Replace the example values with the directory containing `ModOrganizer.ini`
-and an exact profile name. For a global instance, the configuration and
-`ModOrganizer.exe` can be in different folders.
-
-```powershell
-$instance = 'D:\MO2'
-$profile = 'Default'
-.\Research.cmd saved --instance $instance
-.\Research.cmd project --instance $instance --profile $profile --path 'Data/Skyrim.esm'
-.\Research.cmd generators --instance $instance --profile $profile
+```json
+{"mode":"compatibility"}
 ```
 
-- `saved` reads the order documents for every profile unless you pass `--profile`.
-  Inspect the markers, SHA-256 values and missing or unknown states in the result.
-- `project` reads the physical layers. Find the requested path in
-  `profiles[].selected`. The first provider wins in the projection.
-  Use `--view vfs` to predict MO2's loose Data tree. The default physical view
-  separates `Root/`. Neither view proves archive membership or deployment of Root files.
-- `project` and `generators` skip links and junctions. If `modlist.txt` explicitly
-  disables the mod with `-`, look for `redirected` in `alternativeIssues`.
-  This sets `alternativesComplete` to `false` and leaves the active check unchanged.
-  Links in enabled or unlisted mods, Data and Overwrite still make the check
-  incomplete. For a multi-profile projection, read each `profiles[].complete`
-  and its two issue lists. The overall check requires all selected profiles to pass.
-- Use `--output` with `saved` for a reusable export. Choose a new folder under an
-  existing directory outside the MO2 and game trees. This writes `saved.json`
-  and prints a short summary. Otherwise JSON goes to standard output.
+To check just one, add `"profile":"Default"` with the exact profile name. For another
+instance, connect to that instance's Bridge. Keep the manager idle while reading.
 
-```powershell
-$export = 'D:\Reports\example-snapshot'
-.\Research.cmd saved --instance $instance --profile $profile --output $export
-```
+1. Keep the returned `id`. Poll `GET /research/status?id=<id>&select=summary`
+   every few seconds until `terminal:true`. The job can run for up to 30 minutes.
+2. On `state:"done"` read `summary.readComplete` and `summary.profiles`.
+   Each entry has `profile` and `counts`. Zero counts may be omitted.
+   Check `error`, `risk`, `review` and `gap` even when reading completed.
+3. Request `GET /research/status?id=<id>&select=/profiles/0/findings&offset=0&limit=25`.
+   Use `total` to page through the first profile. Change the zero-based index for
+   another profile. Use `select=/recommendations` to look up advice by `rule`.
+   Omit `select` for the entire `skyrim-autotest/compatibility/1` report in `result`.
+4. To stop a job send `POST /research/cancel` with `{"id":"<id>"}`. Wait for a terminal
+   state. `failed` includes an error message. `timedOut` and `cancelled` have no report.
+   If the profile, files or session changed, wait for stable inputs and start a fresh job.
 
-## Compare with a running Bridge
+The shared Skyrim Autotest analyzer reads plugins, dependencies, records, resources,
+script bindings, DLL metadata, BSA candidates, supported installer data and generator
+outputs. Check `/projectionIssues` and per-profile `observed` data for coverage.
+Archive order is inferred. The report has `source:"saved"` and `liveVerified:false`.
+A complete static read cannot establish that a game will run correctly.
 
-The CLI needs a running Bridge only for `observe`. In the plugin's
-`mo2aibridge-config.json` set `"researchAccess": true`, preserving other settings.
-Restart MO2 and select the profile you exported. Check the port in the Bridge tool.
-Use the current **research token file** in `plugins\mo2aibridge`. If Bridge selected
-another port, use the matching `research-mo2aibridge-token-<port>.txt` file.
+## Other modes
 
-```powershell
-$port = 8930
-$token = 'D:\MO2\plugins\mo2aibridge\research-mo2aibridge-token.txt'
-$saved = Join-Path $export 'saved.json'
-.\Research.cmd observe --saved $saved --profile $profile --port $port --token-file $token
-```
+Use the same start, status and cancel requests for all modes.
 
-The client calls `127.0.0.1`. It checks the active instance, profile, server
-session and change cursor. Leave MO2 idle during the request. On a mismatch
-check the profile and port, refresh the export where needed and try again.
-Pass the file path only. Never paste a token into a command or hand over the
-full token. Anyone who can read the full token may control MO2.
+| Body | Result |
+|---|---|
+| `{"mode":"saved"}` | Order files, hashes and plugin states for all profiles. Optional `profile` selects one. |
+| `{"mode":"project","view":"vfs","paths":["Data/Skyrim.esm"]}` | Predicted loose file providers. The default `physical` view also accepts `Root/...`. |
+| `{"mode":"generators"}` | One profile's BodySlide, Pandora and ParallaxGen evidence. Defaults to the active profile. |
+| `{"mode":"observe","paths":["Skyrim.esm"]}` | Active profile snapshot, activation differences and live VFS observations. Use `pins` instead of `paths` for verification. |
 
-Read `activationDifferences` and `snapshot`. To request file origins, add
-`--paths paths.json` with a UTF-8 JSON array such as `["Skyrim.esm","textures/example.dds"]`.
-Use paths relative to Data here. For file verification use `--pins pins.json` instead,
-with entries containing `path`, absolute `real` and lowercase `sha256`, or
-`{"path":"example.nif","absent":true}`. See `files` or `verification` respectively.
+Only a completed `saved` job can supply `savedId` to another mode. The saved profile set
+and input files are checked again. Bridge keeps the last three jobs in memory per server
+session. One job runs at a time. The other four modes time out after 120 seconds.
+For large builds, choose one profile and read results in pages. Do not share reports
+without reviewing local paths, file data and comments.
 
-## For scripts and agents
-
-| Command | JSON schema | Source |
-|---|---|---|
-| `saved` without `--output`, or the resulting `saved.json` | `mo2-bridge/saved/1` | `saved` |
-| `project` | `mo2-bridge/project/1` | `inferred` |
-| `generators` | `mo2-bridge/generators/1` | `physical`, no BSA lookup |
-| `observe` | `mo2-bridge/observed/1` | `observed` |
-
-Parse stdout as UTF-8 JSON and keep stderr separate. Exit `0` means the requested
-read completed, `1` means partial results, `2` means an input or service error.
-Check `complete` and individual statuses. A complete read can contain differences
-or unknown states. It cannot certify in-game compatibility. Reports may contain
-local paths, profile names and comments. Review them before sharing.
-
-The [source and data contracts](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/blob/main/development/docs/research.md)
-cover the Python API for generator evidence. The archive contains a reader subset
-of Skyrim Autotest. Full compatibility analysis is a separate Autotest feature.
-See `manifest.json` for file hashes and component versions. The included MIT
-`LICENSE` covers both projects. The embedded Python notices are in `python/LICENSE.txt`.
+The manifest records file hashes, Python and the single source revision of the
+Skyrim Autotest analyzer and its dependencies. See `LICENSE` and `python/LICENSE.txt`.

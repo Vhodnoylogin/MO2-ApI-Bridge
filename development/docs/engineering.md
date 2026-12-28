@@ -30,7 +30,7 @@ generates the token every time its server starts and writes it next to the plugi
 
 The two packages share the [source directory](../src/main/README.md).
 `plugin_mo2aibridge` contains the MO2 host, locale and HTTP contract.
-`mo2aibridge_research` contains the optional worker, Python library and CLI.
+`mo2aibridge_research` contains the private worker and profile readers for the optional Research API.
 The packagers `development/tools/pack.py` and `development/tools/pack_research.py`
 take user guides from `development/docs/plugin` and `development/docs/research`
 and the MIT license from the repository root.
@@ -55,8 +55,7 @@ then starts the fixed embedded Python executable with an argument list in isolat
 The process reads its input on stdin. It has no general file or command arguments.
 The local manifest detects unintended changes. Only install trusted releases.
 
-The CLI uses the research credential on loopback for live reads. The worker uses
-a separate private pipe. Both paths call the same observation function.
+All five modes use the host API. Only `observe` requests live data over the private pipe.
 The parent binds each pipe to this server's port and a per-job key. Only session,
 events, ping, snapshot and the two VFS batch reads are accepted on the pipe.
 All organizer calls still use the host's existing Qt dispatcher. File scans, profile
@@ -64,7 +63,17 @@ parsing, checksums and generator analysis execute in the worker. The host repeat
 the identity and change checks before retaining a report. These checks cover
 observed changes and cannot create an atomic snapshot of the filesystem.
 
-Jobs are held in memory for one server boot. Cancelling a job, timing out or
+For `compatibility` the packer reads `compatibility` and `skyrim_autotest` from one
+Git revision in `pack_research.py`. The worker calls `compatibility.check.inspect_saved(saved)`.
+It accepts only its own verified export or a previous `saved` result held by this server.
+The engine builds one shared index and rechecks its inputs. It owns format parsers,
+classification and recommendations. The host relays the original report unchanged,
+mapping `readComplete` to the job's `complete`. Private protocol 2 transfers one profile
+per message, followed by the report header with ordered profile names. The host checks
+the order, worker exit and MO2 boundary before publishing anything. A timed-out or
+interrupted exchange cannot expose a partial frame set.
+
+The latest three jobs are held in memory for one server boot. Cancelling a job, timing out or
 stopping the service terminates only the owned helper. The plugin never starts
 a game or generator through this interface. The [API reference](../src/main/plugin_mo2aibridge/API.md#optional-research-extension)
 defines lookup, retention, selection and limits.

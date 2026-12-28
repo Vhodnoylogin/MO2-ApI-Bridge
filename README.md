@@ -13,7 +13,7 @@ architecture/graph/                       graph, requirements, decisions and evi
 architecture/verification/                models, proofs and route checks
 development/docs/                         engineering and test documentation
 development/src/main/plugin_mo2aibridge/  MO2 plugin, HTTP reference and translations
-development/src/main/mo2aibridge_research/ optional Research worker, CLI and Python API
+development/src/main/mo2aibridge_research/ optional worker for the Bridge Research API
 development/tools/                         packagers for both archives
 development/src/test/                     offline/live test source and synthetic fixtures
 target/                                   ignored generated output
@@ -27,7 +27,7 @@ The original `Skyrim-Mods/mo2aibridge` history remains preserved.
 
 [Compare the two components](development/src/main/README.md) or read the
 [Research guide](development/docs/research/README.md). The optional extension
-ships with its own Python x64 runtime and the Skyrim Autotest readers it uses.
+ships with its own Python x64 runtime and the Skyrim Autotest compatibility engine.
 
 ## Installation
 
@@ -38,7 +38,7 @@ not install the plugin. For development, copy `development/src/main/plugin_mo2ai
 junction to it at that installed path. Restart MO2 to load changed code.
 
 To add Research, close MO2 and extract `mo2aibridge-research-2.6.5-windows-x64.7z`
-to the same `plugins` directory. Verify `mo2aibridge/research/Research.cmd`.
+to the same `plugins` directory. Verify `mo2aibridge/research/manifest.json`.
 Use matching versions of both archives. For updates replace the `research` folder
 as a unit. The base plugin works on its own.
 

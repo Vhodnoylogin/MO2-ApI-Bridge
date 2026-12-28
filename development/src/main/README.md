@@ -9,19 +9,22 @@ Choose the component by the question you want to answer.
 | Which mod would supply a path in another profile? | Research · `project` | Physical Data files, mod folders and Overwrite, in priority order |
 | Does the active profile agree with the saved one? | Research · `observe` | A saved export and native observations through Bridge |
 | What did the generators leave on disk? | Research · `generators` | BodySlide projects and targets, Pandora behavior files, ParallaxGen checksums and plugin bindings |
+| Which compatibility issues need attention across profiles? | Research · `compatibility` | Skyrim Autotest checks plugin dependencies and records, assets, scripts, archives, configurations and generator outputs |
 
 The [Bridge plugin](../../docs/plugin/README.md) runs inside MO2. Its optional
 [Research extension](../../docs/research/README.md) installs under `mo2aibridge/research`.
 An agent reads `GET /session` and `GET /help`, submits a job through the local API
 and can fetch selected results or cancel it. The worker runs separately and receives no
-Bridge token. Use `Research.cmd` for disk inspection while MO2 is closed.
+Bridge token. All five modes use the running Bridge API. They never start the game.
 
 For developers, see the [HTTP contract](plugin_mo2aibridge/API.md) and
-[Python data contracts](../../docs/research.md). The source package contains the CLI
-(`__main__.py`), private worker (`worker.py`), saved file reader (`saved_profiles.py`),
+[Python data contracts](../../docs/research.md). The source package contains the
+private worker (`worker.py`), saved file reader (`saved_profiles.py`),
 provider index (`profile_layers.py`), live comparison (`observe.py`) and generator readers
 (`generator_inputs.py`, `generator_builds.py`, `generator_behaviors.py`).
-The host controls jobs in `plugin_mo2aibridge/research_jobs.py`.
+The host controls jobs in `plugin_mo2aibridge/research_jobs.py`. The packager takes the
+compatibility engine and its dependencies from one Skyrim Autotest revision. The
+worker passes it a checked saved profile set in memory.
 
 ## Два компонента
 
@@ -32,9 +35,10 @@ The host controls jobs in `plugin_mo2aibridge/research_jobs.py`.
 
 `saved` читает сохранённые профили, `project` рассчитывает поставщиков файлов,
 `observe` сравнивает снимок с активным профилем. `generators` исследует данные
-BodySlide, Pandora и ParallaxGen. Три дисковых режима доступны и при закрытом
-MO2 через `Research.cmd`.
+BodySlide, Pandora и ParallaxGen. В режиме `compatibility` анализатор Skyrim Autotest
+проверяет сборку во всех сохранённых профилях или в одном выбранном. Все пять
+режимов доступны через API работающего Bridge. Игра остаётся закрытой.
 
 В [описании форматов](../../docs/research.md) приведены схемы JSON, значения
 статусов и ограничения. При анализе отличайте прогноз `inferred` от наблюдения
-`observed`. Код выхода `1` означает неполные данные.
+`observed`. В `compatibility` поле `readComplete` показывает полноту чтения.
