@@ -12,7 +12,7 @@ from zlib import crc32
 from skyrim_autotest.bridge_vfs import _data_path, _part
 from skyrim_autotest.root_builder import _installed_mod_dirs
 
-import saved_profiles
+from . import saved_profiles
 
 
 def _extended(path):

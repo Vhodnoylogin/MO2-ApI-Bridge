@@ -1,6 +1,6 @@
 # MO2 ApI Bridge
 
-[Русский](README.ru.md) · [HTTP API reference](API.md)
+[Русский](README.ru.md) · [HTTP API reference](../../src/main/plugin_mo2aibridge/API.md)
 
 A Windows plugin that connects local scripts and AI agents to Mod Organizer 2. Enable Python plugin support in MO2. The target manager version is 2.5.2.
 
@@ -8,6 +8,12 @@ A Windows plugin that connects local scripts and AI agents to Mod Organizer 2. E
 
 Copy the `mo2aibridge` folder into `<MO2>\plugins\` and restart MO2. It appears under
 **Settings → Plugins → Tool → MO2 ApI Bridge** and in the tools menu.
+
+**Optional Research extension.** With MO2 closed, extract the matching Windows x64
+Research archive to the same `plugins` folder. Check for `mo2aibridge\research\Research.cmd`.
+Replace only that subfolder when updating the extension. After restarting, an agent can
+discover Research in the session capabilities and start analyses through Bridge.
+The main plugin does not require this download.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -39,7 +45,7 @@ Share the token only with trusted clients. It grants control over the mod setup 
 
 For a read-only client, set `"researchAccess": true` in `mo2aibridge-config.json`
 and restart the Bridge server. Supply only the separate `research-mo2aibridge-token.txt`
-(or the corresponding port-specific file). See [research access](API.md#research-access).
+(or the corresponding port-specific file). See [research access](../../src/main/plugin_mo2aibridge/API.md#research-access).
 
 ## Translations
 
@@ -54,10 +60,10 @@ Copy `locale/en` to a directory named after the new language code. Translate the
 | State and files | `reading.py`, `inspection.py`, `vfsverify.py`, `peinfo.py` |
 | Installation | `archives.py`, `fomod.py`, `install.py`, `installationaudit.py`, `nativeinstall.py`, `provenance.py` |
 | MO2 models | `mods.py`, `profiles.py`, `loadorder.py` |
-| User interface and processes | `nativeui.py`, `modalui.py`, `launch.py`, `programs.py` |
+| User interface and processes | `nativeui.py`, `modalui.py`, `launch.py`, `programs.py`, `research_jobs.py` |
 | Nexus | `updates.py`, `updatepolicy.py` |
 | Settings, languages and logs | `config.py`, `i18n.py`, `journal.py` |
 
 ## License
 
-This plugin is free and open source under the [MIT License](LICENSE).
+This plugin is free and open source under the [MIT License](../../../LICENSE).

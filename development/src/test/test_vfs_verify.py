@@ -173,8 +173,9 @@ class VfsVerification(unittest.TestCase):
         allowed = {('GET', path) for path in (
             '/help', '/session', '/events', '/ping', '/mods', '/mod/files', '/profiles',
             '/snapshot', '/plugins', '/dependencies', '/diagnostics', '/vfs', '/runtime/dll',
-            '/overwrite')} | {('POST', path) for path in (
-                '/snapshot/diff', '/vfs/lookup', '/vfs/verify', '/analyze/paths')}
+            '/overwrite', '/research/status')} | {('POST', path) for path in (
+                '/snapshot/diff', '/vfs/lookup', '/vfs/verify', '/analyze/paths',
+                '/research/start', '/research/cancel')}
         self.assertEqual(service_module.RESEARCH_ROUTES, allowed)
         self.assertTrue(all(path in (get if method == 'GET' else fresh) for method, path in allowed))
         self.assertEqual(self.svc.session()['capabilities']['researchRoutes'],

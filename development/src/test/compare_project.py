@@ -57,9 +57,7 @@ def pin_batches(projected, limit):
 
 
 def compare(args):
-    import observe
-    import profile_layers
-    import saved_profiles
+    from mo2aibridge_research import observe, profile_layers, saved_profiles
     from skyrim_autotest.bridge_vfs import _absolute_path, _data_path
 
     saved = saved_profiles.export(args.instance, profiles=[args.profile])
@@ -138,7 +136,7 @@ def main():
         parser.error('Expected a nonnegative hash limit')
     if args.autotest:
         sys.path.insert(0, str(args.autotest.resolve()))
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'main'))
     try:
         result = compare(args)
     except (ImportError, OSError, ValueError, RuntimeError, HTTPException, csv.Error) as exc:

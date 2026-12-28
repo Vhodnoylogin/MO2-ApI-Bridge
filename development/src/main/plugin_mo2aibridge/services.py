@@ -6,7 +6,7 @@ from operator import attrgetter
 from pathlib import Path
 
 from . import (base, busy, config, fomod, inspection, install, installationaudit, launch, loadorder, mods,
-               modalui, profiles, reading, updates)
+               modalui, profiles, reading, research_jobs, updates)
 from .base import DANGER_KEY, DANGER_VALUE, one as _one  # noqa: F401
 
 API_DOCUMENT = Path(__file__).with_name('API.md')
@@ -62,6 +62,7 @@ class Services(object):
                                  self.loadorder.preservation_snapshot)
         self.launcher = launch.Launcher(ctx, self.guard)
         self.updater = updates.Updates(ctx, self.guard)
+        self.research = research_jobs.Research(self)
 
     # Resolve the current domain method on access, as for HTTP endpoints.
     on_about_to_run = property(attrgetter('guard.on_about_to_run'))
@@ -100,6 +101,7 @@ class Services(object):
                     'vfsBatchVerification': vfs_limit > 0,
                     'vfsBatchPathLimit': vfs_limit,
                     'vfsOriginsOnly': vfs_limit > 0, 'modToggleBatchLimit': self.modops.limit(),
+                    'research': self.research.capabilities(),
                     'researchAccess': self.cfg.get('researchAccess') is True,
                     'researchRoutes': sorted(method + ' ' + path for method, path in RESEARCH_ROUTES),
                     'vfsArchiveOriginCoverage': True,
@@ -157,6 +159,11 @@ class Services(object):
     ping = Endpoint('/ping', 'reader.ping', research=True)
     api = Endpoint('/api', 'reader.api')
     operation_status = Endpoint('/operations', '_operation_status')
+
+    # Optional, read-only Research extension
+    research_start = Endpoint('/research/start', 'research.start', post=True, fresh=True, research=True)
+    research_status = Endpoint('/research/status', 'research.status', research=True)
+    research_cancel = Endpoint('/research/cancel', 'research.cancel', post=True, fresh=True, research=True)
 
     # Mods and updates
     mods = Endpoint('/mods', 'reader.mods', research=True)

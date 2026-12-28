@@ -66,6 +66,25 @@ class PackagedBuildTests(unittest.TestCase):
         shutil.copytree(common.PKG, source, ignore=shutil.ignore_patterns('__pycache__'))
         return source
 
+    def test_documentation_comes_from_the_guides_and_repository_license(self):
+        self.assertEqual(Path(pack.find_package()), Path(common.PKG))
+        source = self.copy_source()
+        (source / 'research').mkdir(exist_ok=True)
+        (source / 'research' / 'worker.py').write_text('private', encoding='utf-8')
+        for name in ('LICENSE', 'README.md', 'README.ru.md'):
+            self.assertFalse((source / name).exists())
+            (source / name).write_text('Local file, do not distribute', encoding='utf-8')
+        package, _ = self.pack(self.root / 'out', source)
+        license_text = (Path(pack.ROOT) / 'LICENSE').read_bytes().replace(b'\r\n', b'\n')
+        self.assertEqual((package / 'LICENSE').read_bytes(), license_text)
+        for name in ('README.md', 'README.ru.md'):
+            text = (package / name).read_text(encoding='utf-8')
+            self.assertIn('](API.md)', text)
+            self.assertIn('](LICENSE)', text)
+            self.assertNotIn('../', text)
+        self.assertFalse((package / 'mo2aibridge_research').exists())
+        self.assertFalse((package / 'research').exists())
+
     def test_reproducible_zip_does_not_modify_a_preexisting_package_directory(self):
         source = self.copy_source()
         output = self.root / 'output'
@@ -75,7 +94,9 @@ class PackagedBuildTests(unittest.TestCase):
         marker.write_bytes(b'previous package')
         archive = self.build(output, source)
         initial = archive.read_bytes()
-        os.utime(source / '__init__.py', (1700000000, 1700000000))
+        init = source / '__init__.py'
+        init.write_bytes(init.read_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n'))
+        os.utime(init, (1700000000, 1700000000))
         self.assertEqual(sha256(self.build(output, source).read_bytes()).digest(),
                          sha256(initial).digest())
         self.assertEqual(marker.read_bytes(), b'previous package')

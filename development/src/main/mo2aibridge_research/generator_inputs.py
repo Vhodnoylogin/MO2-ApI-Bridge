@@ -9,8 +9,8 @@ import re
 from urllib.parse import unquote
 
 from skyrim_autotest.bridge_vfs import _part
-from profile_layers import _extended
-import saved_profiles
+from .profile_layers import _extended, build
+from . import saved_profiles
 
 SCHEMA = 'mo2-bridge/generators/1'
 BS = 'calientetools/bodyslide/'
@@ -207,10 +207,18 @@ class _Evidence:
         return bindings
 
 
+def report(saved, name):
+    """Read one profile without an external BSA reader and pin all physical inputs."""
+    index = build(saved)
+    result = inspect(index, name)
+    index.recheck()
+    return dict(result, source='physical', archiveMembers='not-inspected')
+
+
 def inspect(index, profile, *, archive_lookup=None):
     """Inspect saved inputs and physical winners. Call index.recheck() before reporting."""
-    from generator_builds import bodyslide, parallax
-    from generator_behaviors import behaviors
+    from .generator_builds import bodyslide, parallax
+    from .generator_behaviors import behaviors
 
     if index.view != 'physical':
         raise ValueError('Generator evidence requires a physical index')

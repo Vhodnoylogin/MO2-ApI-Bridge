@@ -5,7 +5,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from skyrim_autotest.bridge_vfs import _data_path
-from generator_inputs import BS, PG
+from .generator_inputs import BS, PG
 
 
 def _declaration(value):

@@ -2,7 +2,7 @@
 
 [English](README.md) · [Маршруты HTTP API](development/src/main/plugin_mo2aibridge/API.md) · [Проверки](development/docs/testing/README.ru.md)
 
-Плагин для связи скриптов и ИИ-агентов с Mod Organizer 2 на Windows. [Скачать последнюю опубликованную версию](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest) · [Что нового в 2.6.0](development/docs/releases/2.6.0.ru.md)
+Плагин для связи скриптов и ИИ-агентов с Mod Organizer 2 на Windows. [Скачать последнюю опубликованную версию](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest) · [Изменения в 2.6.5](development/docs/releases/2.6.5.ru.md)
 
 MO2 ApI Bridge — **бесплатный плагин с открытым исходным кодом** под [лицензией MIT](LICENSE). Его можно использовать, изменять и распространять, в том числе в составе сборок. При распространении сохраняйте уведомление об авторских правах и текст лицензии.
 
@@ -12,9 +12,9 @@ MO2 ApI Bridge — **бесплатный плагин с открытым ис�
 architecture/graph/                       граф, требования, решения и результаты проверок
 architecture/verification/                модели, доказательства и проверка маршрутов
 development/docs/                         документация разработки и проверок
-development/src/main/plugin_mo2aibridge/  рабочий Python-пакет, переводы, инструкции, лицензия MIT
-development/tools/pack.py                 исходник упаковщика
-development/tools/research.py             профили, поставщики файлов и сверка в режиме чтения
+development/src/main/plugin_mo2aibridge/  плагин MO2, справочник HTTP и переводы
+development/src/main/mo2aibridge_research/ расширение Research, команды и Python API
+development/tools/                         сборка обоих архивов
 development/src/test/                     исходники проверок и синтетические примеры
 target/                                   игнорируемые результаты сборки
 ```
@@ -25,8 +25,9 @@ target/                                   игнорируемые резуль�
 Инструкции сборки, тестовые примеры и инструменты разработки остаются в репозитории.
 Исходная история `Skyrim-Mods/mo2aibridge` сохранена.
 
-[Исследование профилей](development/docs/research.md) описывает автономный клиент.
-Skyrim Autotest нужен клиенту, сам плагин работает независимо от него.
+[Назначение компонентов](development/src/main/README.md) ·
+[Инструкция Research](development/docs/research/README.ru.md).
+В дополнительный архив входят Python x64 и используемые модули Skyrim Autotest.
 
 ## Установка
 
@@ -35,6 +36,11 @@ Skyrim Autotest нужен клиенту, сам плагин работает 
 папки: она должна называться `mo2aibridge`. Копирование всего репозитория плагин не устанавливает.
 При разработке скопировать `development/src/main/plugin_mo2aibridge/` или создать на неё junction
 по указанному пути установки. Перезапустить MO2 для загрузки нового кода.
+
+Для подключения Research закройте MO2 и распакуйте `mo2aibridge-research-2.6.5-windows-x64.7z`
+в тот же каталог `plugins`. Проверьте наличие `mo2aibridge/research/Research.cmd`.
+Версии архивов должны совпадать. При обновлении заменяйте подпапку `research`
+целиком. Основной плагин можно использовать самостоятельно.
 
 ## Сборка и проверка
 
@@ -45,11 +51,12 @@ python development/src/test/run.py --offline
 python development/tools/pack.py
 ```
 
-Упаковщик создаёт `target/release/mo2aibridge-<version>.zip`; другой каталог можно передать
-аргументом. Упаковщик создаёт только ZIP и заменяет предыдущий архив после
-завершения записи нового. В состав входят рабочие `.py`, оба пользовательских README, справочник API,
-`LICENSE` и JSON-секции переводов. Токены, настройки, журналы, тесты и байткод
-храните вне Git и архива.
+Основной упаковщик создаёт ZIP в `target/release`. Другой каталог можно передать
+первым аргументом. Оба установочных архива в формате 7z собираются
+[по инструкции](development/docs/testing/README.ru.md#проверка-архивов).
+Инструкции для плагина берутся из `development/docs/plugin`, лицензия MIT
+для обоих архивов — из корня проекта. Токены, настройки, журналы и тесты
+остаются за пределами архивов.
 
 Автономные проверки не обращаются к менеджеру владельца. Дополнительные Qt-проверки
 требуют PyQt6. `python development/src/test/run.py` запускать только с предназначенной для проверки
