@@ -2,7 +2,7 @@
 
 [Русский](README.ru.md) · [HTTP API reference](development/src/main/plugin_mo2aibridge/API.md) · [Testing](development/docs/testing/README.md)
 
-A Windows plugin that connects scripts and AI agents to Mod Organizer 2. [Download version 2.5.0](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/tag/v2.5.0).
+A Windows plugin that connects scripts and AI agents to Mod Organizer 2. [Download the latest published release](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest) · [What's new in 2.6.0](development/docs/releases/2.6.0.md)
 
 MO2 ApI Bridge is **free and open source** under the [MIT License](LICENSE). You can use, modify and redistribute it, including in modlists. Keep the copyright and license notices with copies.
 
