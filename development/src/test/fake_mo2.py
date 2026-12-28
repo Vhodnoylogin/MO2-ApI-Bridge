@@ -747,10 +747,17 @@ class FakeOrganizer(object):
             root = os.path.join(self.modsPath(), name)
             for rel in _files_under(root):
                 key = rel.replace('/', chr(92)).lower()
+                if key == 'readme.txt' or key.startswith('fomod' + chr(92)):
+                    continue
                 providers = vfs.get(key, ([], ''))[0]
-                # the providers are kept winner first, the way getFileOrigins hands them out
-                vfs[key] = ([name] + providers, os.path.join(root, rel))
+                providers.append(name)
+                vfs[key] = (providers, os.path.join(root, rel))
                 display[key] = rel.replace('/', chr(92))
+        # MO2 2.5.2 moves the strongest provider to the front after sorting
+        # from low to high. It leaves the remaining providers in that order.
+        for providers, _ in vfs.values():
+            if len(providers) > 1:
+                providers.insert(0, providers.pop())
         self._vfs, self._display = vfs, display
         self._plugins._rebuild()
 

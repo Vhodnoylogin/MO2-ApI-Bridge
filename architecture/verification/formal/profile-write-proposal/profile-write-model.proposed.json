@@ -1,0 +1,431 @@
+{
+  "version": 2,
+  "product": "mo2-api-bridge",
+  "parameters": {
+    "enabling": "Bool",
+    "mastersReady": "Bool",
+    "dependentsInactive": "Bool",
+    "sameProfile": "Bool",
+    "samePostimage": "Bool",
+    "nativeRoundTrip": "Bool",
+    "savedRoundTrip": "Bool",
+    "stepAllowed": "Bool",
+    "inverseAllowed": "Bool"
+  },
+  "inputParameters": [
+    "enabling",
+    "mastersReady",
+    "dependentsInactive",
+    "sameProfile",
+    "samePostimage",
+    "nativeRoundTrip",
+    "savedRoundTrip"
+  ],
+  "lean": {
+    "version": "4.29.1",
+    "proofIdentifiers": [
+      "Bool.eq_false_or_eq_true",
+      "Bool.noConfusion",
+      "Eq.refl",
+      "Eq.symm",
+      "Eq.trans",
+      "True.intro",
+      "rfl"
+    ],
+    "allowedAxioms": []
+  },
+  "assumptions": [
+    {
+      "id": "bridge-dependency-step-local-model",
+      "scope": "component",
+      "claim": "stepAllowed = (if enabling then mastersReady else dependentsInactive)",
+      "rationale": "The pure decision uses readback supplied by the caller and chooses the prerequisite state for the requested direction. Test that the Qt handler uses fresh readings and applies the decision before its setter."
+    },
+    {
+      "id": "bridge-inverse-admission-local-model",
+      "scope": "component",
+      "claim": "inverseAllowed = (sameProfile && samePostimage && nativeRoundTrip && savedRoundTrip)",
+      "rationale": "The pure decision consumes separate profile, postimage, native projection and exact profile-byte projection checks. Test the evidence suppliers and any native/file ordering in HTTP and isolated MO2."
+    }
+  ],
+  "witness": {
+    "enabling": "true",
+    "mastersReady": "true",
+    "dependentsInactive": "true",
+    "sameProfile": "true",
+    "samePostimage": "true",
+    "nativeRoundTrip": "true",
+    "savedRoundTrip": "true",
+    "stepAllowed": "true",
+    "inverseAllowed": "true"
+  },
+  "nodes": [
+    {
+      "id": "mo2-api-bridge",
+      "kind": "product",
+      "title": "MO2 API Bridge"
+    },
+    {
+      "id": "bridge-plugin-state-architecture",
+      "kind": "architecture",
+      "title": "Guarded profile plugin-state writes"
+    },
+    {
+      "id": "bridge-plugin-state-module",
+      "kind": "module",
+      "title": "Plugin-state admission and recovery"
+    },
+    {
+      "id": "bridge-activation-readback",
+      "kind": "requirement",
+      "entry": "bridge-activation-readback",
+      "title": "Use observed dependency state to admit the next native setter"
+    },
+    {
+      "id": "bridge-dependency-step-module-contract",
+      "kind": "module-contract",
+      "title": "Use observed dependency state to admit the next native setter"
+    },
+    {
+      "id": "bridge-dependency-step-decision",
+      "kind": "function",
+      "title": "Evaluate dependency step",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/loadorder.py",
+        "symbol": "plugin_state_step_allowed"
+      }
+    },
+    {
+      "id": "bridge-plugin-state-exact-recovery",
+      "kind": "requirement",
+      "entry": "bridge-plugin-state-exact-recovery",
+      "title": "Issue an executable inverse only with exact representability and matching custody"
+    },
+    {
+      "id": "bridge-inverse-admission-module-contract",
+      "kind": "module-contract",
+      "title": "Issue an executable inverse only with exact representability and matching custody"
+    },
+    {
+      "id": "bridge-inverse-admission-decision",
+      "kind": "function",
+      "title": "Evaluate inverse admission",
+      "locator": {
+        "path": "src/main/plugin_mo2aibridge/loadorder.py",
+        "symbol": "plugin_state_inverse_allowed"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "relation": "designed-as",
+      "source_id": "mo2-api-bridge",
+      "target_id": "bridge-plugin-state-architecture"
+    },
+    {
+      "relation": "decomposes-into",
+      "source_id": "bridge-plugin-state-architecture",
+      "target_id": "bridge-plugin-state-module"
+    },
+    {
+      "relation": "declares",
+      "source_id": "mo2-api-bridge",
+      "target_id": "bridge-activation-readback"
+    },
+    {
+      "relation": "allocates",
+      "source_id": "bridge-activation-readback",
+      "target_id": "bridge-plugin-state-architecture"
+    },
+    {
+      "relation": "exposes-contract",
+      "source_id": "bridge-plugin-state-module",
+      "target_id": "bridge-dependency-step-module-contract"
+    },
+    {
+      "relation": "contains-function",
+      "source_id": "bridge-plugin-state-module",
+      "target_id": "bridge-dependency-step-decision"
+    },
+    {
+      "relation": "implements-contract",
+      "source_id": "bridge-dependency-step-decision",
+      "target_id": "bridge-dependency-step-module-contract"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "bridge-plugin-state-module",
+      "target_id": "bridge-activation-readback"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "bridge-dependency-step-module-contract",
+      "target_id": "bridge-activation-readback"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "bridge-dependency-step-decision",
+      "target_id": "bridge-activation-readback"
+    },
+    {
+      "relation": "declares",
+      "source_id": "mo2-api-bridge",
+      "target_id": "bridge-plugin-state-exact-recovery"
+    },
+    {
+      "relation": "allocates",
+      "source_id": "bridge-plugin-state-exact-recovery",
+      "target_id": "bridge-plugin-state-architecture"
+    },
+    {
+      "relation": "exposes-contract",
+      "source_id": "bridge-plugin-state-module",
+      "target_id": "bridge-inverse-admission-module-contract"
+    },
+    {
+      "relation": "contains-function",
+      "source_id": "bridge-plugin-state-module",
+      "target_id": "bridge-inverse-admission-decision"
+    },
+    {
+      "relation": "implements-contract",
+      "source_id": "bridge-inverse-admission-decision",
+      "target_id": "bridge-inverse-admission-module-contract"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "bridge-plugin-state-module",
+      "target_id": "bridge-plugin-state-exact-recovery"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "bridge-inverse-admission-module-contract",
+      "target_id": "bridge-plugin-state-exact-recovery"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "bridge-inverse-admission-decision",
+      "target_id": "bridge-plugin-state-exact-recovery"
+    }
+  ],
+  "judgments": [
+    {
+      "id": "bridge-dependency-step-decision-law",
+      "node": "bridge-dependency-step-decision",
+      "claim": "stepAllowed = (if enabling then mastersReady else dependentsInactive)",
+      "premises": [
+        "bridge-dependency-step-local-model"
+      ]
+    },
+    {
+      "id": "bridge-dependency-step-module-guarantee",
+      "node": "bridge-dependency-step-module-contract",
+      "claim": "stepAllowed = (if enabling then mastersReady else dependentsInactive)",
+      "premises": [
+        "bridge-dependency-step-decision-law"
+      ]
+    },
+    {
+      "id": "bridge-dependency-step-obligation-judgment",
+      "node": "bridge-activation-readback",
+      "claim": "stepAllowed = (if enabling then mastersReady else dependentsInactive)",
+      "premises": [
+        "bridge-dependency-step-module-guarantee"
+      ],
+      "obligation": "bridge-dependency-transition-readback",
+      "domain": {
+        "admissible": "True",
+        "classes": [
+          {
+            "id": "enable-blocked",
+            "condition": "enabling = Bool.true ∧ mastersReady = Bool.false",
+            "outcome": "stepAllowed = Bool.false",
+            "witness": {
+              "enabling": "true",
+              "mastersReady": "false",
+              "dependentsInactive": "true",
+              "sameProfile": "true",
+              "samePostimage": "true",
+              "nativeRoundTrip": "true",
+              "savedRoundTrip": "true"
+            }
+          },
+          {
+            "id": "enable-permitted",
+            "condition": "enabling = Bool.true ∧ mastersReady = Bool.true",
+            "outcome": "stepAllowed = Bool.true",
+            "witness": {
+              "enabling": "true",
+              "mastersReady": "true",
+              "dependentsInactive": "true",
+              "sameProfile": "true",
+              "samePostimage": "true",
+              "nativeRoundTrip": "true",
+              "savedRoundTrip": "true"
+            }
+          },
+          {
+            "id": "disable-blocked",
+            "condition": "enabling = Bool.false ∧ dependentsInactive = Bool.false",
+            "outcome": "stepAllowed = Bool.false",
+            "witness": {
+              "enabling": "false",
+              "mastersReady": "true",
+              "dependentsInactive": "false",
+              "sameProfile": "true",
+              "samePostimage": "true",
+              "nativeRoundTrip": "true",
+              "savedRoundTrip": "true"
+            }
+          },
+          {
+            "id": "disable-permitted",
+            "condition": "enabling = Bool.false ∧ dependentsInactive = Bool.true",
+            "outcome": "stepAllowed = Bool.true",
+            "witness": {
+              "enabling": "false",
+              "mastersReady": "true",
+              "dependentsInactive": "true",
+              "sameProfile": "true",
+              "samePostimage": "true",
+              "nativeRoundTrip": "true",
+              "savedRoundTrip": "true"
+            }
+          }
+        ]
+      },
+      "control": {
+        "drop": "bridge-dependency-step-module-guarantee",
+        "class": "enable-blocked",
+        "witness": {
+          "enabling": "true",
+          "mastersReady": "false",
+          "dependentsInactive": "true",
+          "sameProfile": "true",
+          "samePostimage": "true",
+          "nativeRoundTrip": "true",
+          "savedRoundTrip": "true",
+          "stepAllowed": "true",
+          "inverseAllowed": "true"
+        },
+        "rationale": "An unconditional admit allows a dependent enable when the master was observed inactive."
+      }
+    },
+    {
+      "id": "bridge-inverse-admission-decision-law",
+      "node": "bridge-inverse-admission-decision",
+      "claim": "inverseAllowed = (sameProfile && samePostimage && nativeRoundTrip && savedRoundTrip)",
+      "premises": [
+        "bridge-inverse-admission-local-model"
+      ]
+    },
+    {
+      "id": "bridge-inverse-admission-module-guarantee",
+      "node": "bridge-inverse-admission-module-contract",
+      "claim": "inverseAllowed = (sameProfile && samePostimage && nativeRoundTrip && savedRoundTrip)",
+      "premises": [
+        "bridge-inverse-admission-decision-law"
+      ]
+    },
+    {
+      "id": "bridge-inverse-admission-obligation-judgment",
+      "node": "bridge-plugin-state-exact-recovery",
+      "claim": "inverseAllowed = (sameProfile && samePostimage && nativeRoundTrip && savedRoundTrip)",
+      "premises": [
+        "bridge-inverse-admission-module-guarantee"
+      ],
+      "obligation": "bridge-plugin-state-inverse-matches-preimage",
+      "domain": {
+        "admissible": "True",
+        "classes": [
+          {
+            "id": "other-profile",
+            "condition": "sameProfile = Bool.false",
+            "outcome": "inverseAllowed = Bool.false",
+            "witness": {
+              "enabling": "true",
+              "mastersReady": "true",
+              "dependentsInactive": "true",
+              "sameProfile": "false",
+              "samePostimage": "true",
+              "nativeRoundTrip": "true",
+              "savedRoundTrip": "true"
+            }
+          },
+          {
+            "id": "stale-postimage",
+            "condition": "sameProfile = Bool.true ∧ samePostimage = Bool.false",
+            "outcome": "inverseAllowed = Bool.false",
+            "witness": {
+              "enabling": "true",
+              "mastersReady": "true",
+              "dependentsInactive": "true",
+              "sameProfile": "true",
+              "samePostimage": "false",
+              "nativeRoundTrip": "true",
+              "savedRoundTrip": "true"
+            }
+          },
+          {
+            "id": "native-mismatch",
+            "condition": "sameProfile = Bool.true ∧ samePostimage = Bool.true ∧ nativeRoundTrip = Bool.false",
+            "outcome": "inverseAllowed = Bool.false",
+            "witness": {
+              "enabling": "true",
+              "mastersReady": "true",
+              "dependentsInactive": "true",
+              "sameProfile": "true",
+              "samePostimage": "true",
+              "nativeRoundTrip": "false",
+              "savedRoundTrip": "true"
+            }
+          },
+          {
+            "id": "saved-mismatch",
+            "condition": "sameProfile = Bool.true ∧ samePostimage = Bool.true ∧ nativeRoundTrip = Bool.true ∧ savedRoundTrip = Bool.false",
+            "outcome": "inverseAllowed = Bool.false",
+            "witness": {
+              "enabling": "true",
+              "mastersReady": "true",
+              "dependentsInactive": "true",
+              "sameProfile": "true",
+              "samePostimage": "true",
+              "nativeRoundTrip": "true",
+              "savedRoundTrip": "false"
+            }
+          },
+          {
+            "id": "exact-inverse",
+            "condition": "sameProfile = Bool.true ∧ samePostimage = Bool.true ∧ nativeRoundTrip = Bool.true ∧ savedRoundTrip = Bool.true",
+            "outcome": "inverseAllowed = Bool.true",
+            "witness": {
+              "enabling": "true",
+              "mastersReady": "true",
+              "dependentsInactive": "true",
+              "sameProfile": "true",
+              "samePostimage": "true",
+              "nativeRoundTrip": "true",
+              "savedRoundTrip": "true"
+            }
+          }
+        ]
+      },
+      "control": {
+        "drop": "bridge-inverse-admission-module-guarantee",
+        "class": "other-profile",
+        "witness": {
+          "enabling": "true",
+          "mastersReady": "true",
+          "dependentsInactive": "true",
+          "sameProfile": "false",
+          "samePostimage": "true",
+          "nativeRoundTrip": "true",
+          "savedRoundTrip": "true",
+          "stepAllowed": "true",
+          "inverseAllowed": "true"
+        },
+        "rationale": "An unconditional admit allows a guarded inverse under a different selected profile."
+      }
+    }
+  ]
+}

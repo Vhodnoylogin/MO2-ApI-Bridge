@@ -60,6 +60,7 @@ def inventory(root, error_limit, folder=''):
     try:
         if not root or not os.path.isabs(root):
             raise ValueError('Mod directory unavailable')
+        root = vfsverify.disk_path(root)
         if folder:
             for part in folder.split(os.sep):
                 root = os.path.join(root, part)
@@ -597,7 +598,7 @@ class Reader(Domain):
         return self.run_main(lambda: {'path': p, 'real': self.o.resolvePath(p)})
 
     def _batch(self, body):
-        return vfsverify.PathBatch(body, self.limit('vfsVerifyPathLimit'))
+        return vfsverify.PathBatch(body, self.cfg.vfs_path_limit())
 
     def analyze_paths(self, body):
         batch = self._batch(body)
@@ -733,7 +734,9 @@ class Reader(Domain):
                 if not entry.isDir():
                     rel = (path or '') + entry.name()
                     org = reported_origins(self.o, rel, diagnostics, error_limit) or []
-                    rows.append((rel, org[0] if org else '', '', '|'.join(org)))
+                    # None and '' both serialize to the legacy empty CSV cell.
+                    # Only FileInfo can distinguish unknown from a loose file.
+                    rows.append((rel, org[0] if org else '', None, '|'.join(org)))
                 return mobase.IFileTree.WalkReturn.CONTINUE
 
             self.o.virtualFileTree().walk(visit, chr(92))
@@ -758,8 +761,16 @@ class Reader(Domain):
             writer = csv.writer(fh, delimiter=';', lineterminator='\n')
             writer.writerow(('rel', 'winner', 'archive', 'providers'))
             writer.writerows(rows)
+        if how == 'virtualFileTree':
+            unknown, archived, coverage = len(rows), 0, 'unknown'
+        else:
+            unknown = sum(row[2] is None for row in rows)
+            archived = sum(1 for row in rows if row[2])
+            coverage = 'reported' if not unknown else 'unknown' if unknown == len(rows) else 'partial'
         return {'profile': profile, 'files': len(rows), 'how': how, 'path': folder or '.',
-                'fromArchive': sum(1 for r in rows if r[2]),
+                'source': 'observed', 'archiveOriginCoverage': coverage,
+                'archiveOriginsUnknown': unknown, 'archiveInventoryComplete': None,
+                'fromArchive': archived,
                 'contested': sum(1 for r in rows if '|' in r[3]),
                 'complete': diagnostics['errorCount'] == 0,
                 'partial': diagnostics['errorCount'] != 0,
@@ -790,5 +801,7 @@ def walk_files(o, folder, diagnostics, error_limit):
             org = list(fi.origins) if fi.origins else []
             base = os.path.basename(fi.filePath)
             rel = base if at_root else d + chr(92) + base
-            rows.append((rel, org[0] if org else '', fi.archive or '', '|'.join(org)))
+            archive = safe(lambda: fi.archive)
+            rows.append((rel, org[0] if org else '', archive if isinstance(archive, str) else None,
+                         '|'.join(org)))
     return o.profile().name(), rows

@@ -1,0 +1,299 @@
+{
+  "version": 2,
+  "product": "mo2-api-bridge",
+  "parameters": {
+    "depActive": "Int",
+    "depOrder": "Int",
+    "masterPresent": "Int",
+    "masterActive": "Int",
+    "masterOrder": "Int",
+    "depHeader": "Int",
+    "edgeCount": "Int",
+    "observed": "Int"
+  },
+  "inputParameters": [
+    "depActive",
+    "depOrder",
+    "masterPresent",
+    "masterActive",
+    "masterOrder",
+    "depHeader",
+    "edgeCount"
+  ],
+  "testProjections": {
+    "mo2-w4-active-master-order-oracle": {
+      "inputs": [
+        {
+          "path": [
+            0,
+            0,
+            "active"
+          ],
+          "op": "value"
+        },
+        {
+          "path": [
+            0,
+            0,
+            "loadOrder"
+          ],
+          "op": "value"
+        },
+        {
+          "path": [
+            0,
+            1
+          ],
+          "op": "presence"
+        },
+        {
+          "path": [
+            0,
+            1,
+            "active"
+          ],
+          "op": "value",
+          "ifMissing": 0
+        },
+        {
+          "path": [
+            0,
+            1,
+            "loadOrder"
+          ],
+          "op": "value",
+          "ifMissing": -1
+        },
+        {
+          "path": [
+            1,
+            "dep.esp"
+          ],
+          "op": "presence"
+        },
+        {
+          "path": [
+            1,
+            "dep.esp"
+          ],
+          "op": "length",
+          "ifMissing": 0
+        }
+      ],
+      "outputs": [
+        [],
+        [
+          {
+            "plugin": "dep.esp",
+            "reason": "missing-master",
+            "master": "master.esm"
+          }
+        ],
+        [
+          {
+            "plugin": "dep.esp",
+            "reason": "inactive-master",
+            "master": "master.esm"
+          }
+        ],
+        [
+          {
+            "plugin": "dep.esp",
+            "reason": "late-master",
+            "master": "master.esm"
+          }
+        ],
+        [
+          {
+            "plugin": "dep.esp",
+            "reason": "missing-file-header"
+          }
+        ]
+      ]
+    }
+  },
+  "lean": {
+    "version": "4.29.1",
+    "proofIdentifiers": [
+      "rfl",
+      "Eq",
+      "Eq.symm",
+      "LT.lt",
+      "True.intro",
+      "ite",
+      "of_decide_eq_true",
+      "Or.inr",
+      "Nat.noConfusion",
+      "Int.ofNat.inj"
+    ],
+    "allowedAxioms": []
+  },
+  "assumptions": [
+    {
+      "id": "mo2-w4-active-master-order-boundary-encoding",
+      "claim": "(ite (depActive = 0) 0 (ite (depHeader = 0) 4 (ite (edgeCount = 0) 0 (ite (masterPresent = 0) 1 (ite (masterActive = 0) 2 (ite (masterOrder < depOrder) 0 3)))))) = observed",
+      "scope": "component",
+      "rationale": "The modeled output code represents the exact ordered issue list from the trusted synthetic graph. Executable correspondence is tested separately over the declared cases; extraction, Unicode identities and live freshness are excluded."
+    }
+  ],
+  "judgments": [
+    {
+      "id": "mo2-w4-active-master-order-function-model",
+      "node": "mo2-w4-active-master-order-function",
+      "claim": "observed = (ite (depActive = 0) 0 (ite (depHeader = 0) 4 (ite (edgeCount = 0) 0 (ite (masterPresent = 0) 1 (ite (masterActive = 0) 2 (ite (masterOrder < depOrder) 0 3))))))",
+      "premises": [
+        "mo2-w4-active-master-order-boundary-encoding"
+      ]
+    },
+    {
+      "id": "mo2-w4-active-master-order-contract-model",
+      "node": "mo2-w4-active-master-order-module-contract",
+      "claim": "(ite (depActive = 0) 0 (ite (depHeader = 0) 4 (ite (edgeCount = 0) 0 (ite (masterPresent = 0) 1 (ite (masterActive = 0) 2 (ite (masterOrder < depOrder) 0 3)))))) = observed",
+      "premises": [
+        "mo2-w4-active-master-order-function-model"
+      ]
+    },
+    {
+      "id": "mo2-w4-active-master-order-observed-result",
+      "node": "mo2-w4-active-master-order-requirement",
+      "claim": "observed = (ite (depActive = 0) 0 (ite (depHeader = 0) 4 (ite (edgeCount = 0) 0 (ite (masterPresent = 0) 1 (ite (masterActive = 0) 2 (ite (masterOrder < depOrder) 0 3))))))",
+      "premises": [
+        "mo2-w4-active-master-order-contract-model"
+      ],
+      "obligation": "mo2-w4-active-master-order-obligation",
+      "domain": {
+        "admissible": "(depActive = 0 ∨ depActive = 1) ∧ (masterPresent = 0 ∨ masterPresent = 1) ∧ (masterActive = 0 ∨ masterActive = 1) ∧ (depHeader = 0 ∨ depHeader = 1) ∧ (edgeCount = 0 ∨ edgeCount = 1) ∧ (depActive = 1 → depOrder ≥ 0) ∧ (masterActive = 1 → masterPresent = 1 ∧ masterOrder ≥ 0 ∧ depOrder ≠ masterOrder) ∧ (masterPresent = 0 → masterActive = 0 ∧ masterOrder = -1) ∧ (depHeader = 0 → edgeCount = 0)",
+        "classes": [
+          {
+            "id": "synthetic-single-edge",
+            "condition": "True",
+            "outcome": "observed = (ite (depActive = 0) 0 (ite (depHeader = 0) 4 (ite (edgeCount = 0) 0 (ite (masterPresent = 0) 1 (ite (masterActive = 0) 2 (ite (masterOrder < depOrder) 0 3))))))",
+            "witness": {
+              "depActive": "1",
+              "depOrder": "1",
+              "masterPresent": "1",
+              "masterActive": "1",
+              "masterOrder": "0",
+              "depHeader": "1",
+              "edgeCount": "1"
+            }
+          }
+        ]
+      },
+      "control": {
+        "drop": "mo2-w4-active-master-order-contract-model",
+        "class": "synthetic-single-edge",
+        "witness": {
+          "depActive": "1",
+          "depOrder": "1",
+          "masterPresent": "1",
+          "masterActive": "1",
+          "masterOrder": "0",
+          "depHeader": "1",
+          "edgeCount": "1",
+          "observed": "1"
+        },
+        "rationale": "A qualifying ordered master edge cannot produce a missed-master diagnostic."
+      }
+    }
+  ],
+  "witness": {
+    "depActive": "1",
+    "depOrder": "1",
+    "masterPresent": "1",
+    "masterActive": "1",
+    "masterOrder": "0",
+    "depHeader": "1",
+    "edgeCount": "1",
+    "observed": "0"
+  },
+  "nodes": [
+    {
+      "id": "mo2-api-bridge",
+      "kind": "product",
+      "title": "MO2 API Bridge"
+    },
+    {
+      "id": "mo2-w4-active-master-order-requirement",
+      "kind": "requirement",
+      "title": "Classify synthetic active master edges and unknown headers",
+      "entry": "mo2-w4-active-master-order-requirement"
+    },
+    {
+      "id": "mo2-w4-active-master-order-architecture",
+      "kind": "architecture",
+      "title": "Read-only active master validation design"
+    },
+    {
+      "id": "mo2-w4-active-master-order-module",
+      "kind": "module",
+      "title": "Independent plugin master evidence example"
+    },
+    {
+      "id": "mo2-w4-active-master-order-module-contract",
+      "kind": "module-contract",
+      "title": "Exact ordered active master diagnostics"
+    },
+    {
+      "id": "mo2-w4-active-master-order-function",
+      "kind": "function",
+      "title": "Evaluate native active load order against file header edges",
+      "locator": {
+        "path": "src/test/examples/master_checks.py",
+        "symbol": "active_master_issues"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "relation": "declares",
+      "source_id": "mo2-api-bridge",
+      "target_id": "mo2-w4-active-master-order-requirement"
+    },
+    {
+      "relation": "designed-as",
+      "source_id": "mo2-api-bridge",
+      "target_id": "mo2-w4-active-master-order-architecture"
+    },
+    {
+      "relation": "allocates",
+      "source_id": "mo2-w4-active-master-order-requirement",
+      "target_id": "mo2-w4-active-master-order-architecture"
+    },
+    {
+      "relation": "decomposes-into",
+      "source_id": "mo2-w4-active-master-order-architecture",
+      "target_id": "mo2-w4-active-master-order-module"
+    },
+    {
+      "relation": "exposes-contract",
+      "source_id": "mo2-w4-active-master-order-module",
+      "target_id": "mo2-w4-active-master-order-module-contract"
+    },
+    {
+      "relation": "contains-function",
+      "source_id": "mo2-w4-active-master-order-module",
+      "target_id": "mo2-w4-active-master-order-function"
+    },
+    {
+      "relation": "implements-contract",
+      "source_id": "mo2-w4-active-master-order-function",
+      "target_id": "mo2-w4-active-master-order-module-contract"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mo2-w4-active-master-order-module",
+      "target_id": "mo2-w4-active-master-order-requirement"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mo2-w4-active-master-order-module-contract",
+      "target_id": "mo2-w4-active-master-order-requirement"
+    },
+    {
+      "relation": "addresses",
+      "source_id": "mo2-w4-active-master-order-function",
+      "target_id": "mo2-w4-active-master-order-requirement"
+    }
+  ]
+}

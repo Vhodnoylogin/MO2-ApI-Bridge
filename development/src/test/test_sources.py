@@ -13,7 +13,6 @@ a path to one particular machine.
 """
 import io
 import os
-import py_compile
 import re
 import sys
 
@@ -52,7 +51,8 @@ for path in files(common.PKG, ('.py', '.md')) + files(HERE, ('.py', '.md')):
 r.head(T('sources.compiles'))
 for path in files(common.PKG, ('.py',)):
     try:
-        py_compile.compile(path, doraise=True)
+        with open(path, 'rb') as stream:
+            compile(stream.read(), path, 'exec')
         ok = True
     except Exception as exc:
         ok = str(exc)

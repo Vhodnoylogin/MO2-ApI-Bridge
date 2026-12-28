@@ -14,14 +14,19 @@ architecture/verification/                models, proofs and route checks
 development/docs/                         engineering and test documentation
 development/src/main/plugin_mo2aibridge/  runtime Python package, locale, user documentation, MIT licence
 development/tools/pack.py                 release packaging source
+development/tools/research.py             saved profiles, file providers and read-only comparison
 development/src/test/                     offline/live test source and synthetic fixtures
 target/                                   ignored generated output
 ```
 
-Released source and tests belong on `main`; unfinished work uses the single `develop`
-branch. Release archives contain only the runtime package, required user instructions and
+Start `develop` from `main` and each independent `dev/<feature_name>` from `develop`.
+Merge completed features into `release_<version>`, merge that release into `main`,
+then synchronize `develop` with `main`. Release archives contain only the runtime package, required user instructions and
 licence. Build instructions, test fixtures and developer tools stay in this repository.
 The original `Skyrim-Mods/mo2aibridge` history remains preserved.
+
+[Profile research](development/docs/research.md) covers the optional standalone client.
+Only that client requires Skyrim Autotest.
 
 ## Installation
 

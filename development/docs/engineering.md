@@ -41,7 +41,10 @@ Only runtime package files ship. The installed directory in MO2 must be
 `PLUGIN_ID` remains a literal string in `__init__.py`; never derive it from the
 source directory. The packer writes the correct installed package name.
 
-`main` holds the released source; one `develop` branch holds unfinished work.
+Use the [repository branch workflow](../../README.md#source-and-release-layout).
+Independent features can use separate local Git worktrees. Merge only finished
+feature branches into the intended release so unfinished work stays isolated.
+
 Version 2.3.6's exact packaged runtime passed isolated MO2 2.5.2 native acceptance
 with a synthetic ZIP and positive source IDs: install/checkpoint/provenance,
 Installed/Uninstalled accounting, guarded removal, replay and manager-restart

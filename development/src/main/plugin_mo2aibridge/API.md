@@ -13,6 +13,21 @@ Start with `/session` and `/ping`. Confirm the game, instance, active profile, b
 | P | Previews by default. Only `apply: true` requests a write. |
 | ! | Requires explicit [acknowledgement](#irreversible-operations). |
 
+## Research access
+
+With `"researchAccess": true` in the Bridge JSON config, each server start issues a second,
+independent token in `research-mo2aibridge-token.txt` or `research-mo2aibridge-token-<port>.txt`.
+This is disabled by default. Supply the entire value, including its `research-` prefix,
+in one `X-Token` header. Authenticated replies identify the
+credential in `X-Bridge-Access` as `research` or `full`. Normal shutdown removes both files.
+
+Use `/session` → `capabilities.researchRoutes` for the exact allowed method/path pairs.
+All other operations return HTTP 403 with this token, including switching profiles, installing,
+refreshing, running tools, controlling windows, checking Nexus and writing CSV exports.
+Some read-only batches use POST. Do not infer permissions from the method alone.
+The server limits requests made with this credential. A process that can read the ordinary
+token from disk can still control the manager. Reports may contain private local paths.
+
 ## Session and discovery
 
 | Method | Effect | Inputs | Result |
@@ -93,7 +108,31 @@ A refresh already in progress yields `refreshRequested=false` and `reason=refres
 | POST /vfs/verify | R | paths[] | batch VFS winners and available loose file SHA-256 values |
 | GET /runtime/dll | R | path (SKSE/Plugins/*.dll) | VFS evidence and static PE architecture and ordinary import names for a verified loose DLL up to 32 MiB. No execution or compatibility verdict |
 | GET /overwrite | R | none | relative file names, sizes, modification times and skipped links/errors. Up to 10000 entries |
-| POST /vfsexport | W | path?, outDir?, timeout?, legacyWalk? | write a CSV for all Data or one subtree with Data-relative names |
+| POST /vfsexport | W | path?, outDir?, timeout?, legacyWalk? | write a CSV for all Data or one subtree with Data-relative names. Check archiveOriginCoverage separately from complete |
+
+Native provider order is significant. In MO2 2.5.2 a freshly sorted loose-file
+tree reports the winner first and then the alternatives from lowest to highest
+priority. For three competing mods this can be `High, Low, Mid`. Use the first
+entry for the winner. A DLC or Creation Club name can refer to a file in the
+game's Data directory. Long Windows paths are supported for loose-file
+verification and inventory. The API preserves the physical name supplied by MO2.
+
+### Archive evidence in CSV exports
+
+`complete` and `partial` describe traversal errors. They say nothing about archive coverage.
+`fromArchive` still counts only rows with a reported nonempty archive name. In particular,
+zero does not establish the absence of archives. Retain the JSON response with the CSV.
+
+* `archiveOriginCoverage: "unknown"` means the tree did not expose archive metadata or
+  none of the returned rows had a usable indicator. This is the normal fast tree mode.
+* `"reported"` means each returned FileInfo supplied its archive field. An empty string
+  means MO2 did not report an archive for that row. Use a subtree or `legacyWalk: true`.
+* `"partial"` means some rows lack that field. `archiveOriginsUnknown` counts them.
+  Unknown and empty values look alike in the four-column CSV. For specific paths,
+  use the full `/vfs/lookup` result and inspect each status.
+
+`archiveInventoryComplete` is null in every mode. No mode enumerates the contents
+of every BSA independently of MO2. The capability flag is `vfsArchiveOriginCoverage`.
 
 ## FOMOD and installation
 
@@ -137,7 +176,11 @@ A refresh already in progress yields `refreshRequested=false` and `reason=refres
 
 For a full mod analysis, check both `inventoryComplete` and `conflicts.complete`. The `conflicts.checked` flag indicates that the caller requested the check. Compare `attempted`, `succeeded` and `failed` within that object. The bridge yields to MO2 between batches of 256 provider lookups. A changed profile or a Bridge write observed between batches stops the scan. Inspect `snapshot.state` separately. A completed scan can still show a different identity at the final check.
 
-For a single known path, ask `/origins` for providers or `/resolve` for the resolved path. For a batch send e.g. `{"paths":["meshes/shared.nif","textures/example.dds"]}`. The default maximum is 128 entries with 1024 UTF-8 bytes per relative Data path. Order and duplicates are preserved. Provider order comes from MO2, with the winner first.
+For a single known path, ask `/origins` for providers or `/resolve` for the resolved path. For a batch send e.g. `{"paths":["meshes/shared.nif","textures/example.dds"]}`. Each Data-relative path can contain up to 1024 UTF-8 bytes. Duplicates count toward the limit and retain their positions. MO2 supplies the provider order, winner first.
+
+Read `capabilities.vfsBatchPathLimit` from `/session` before sending a batch. The default and hard maximum are both 256 entries. An existing `vfsVerifyPathLimit` of 128 or another smaller positive integer is preserved. Larger integers are capped at 256. A nonpositive value or a non-integer disables batches and reports zero with `vfsBatchVerification: false`. This applies to `/vfs/lookup`, `/vfs/verify`, `/analyze/paths`, `/mods/preview` with `paths`, and the single-file verification in `/runtime/dll`. A snapshot without path queries remains available.
+
+When an older Bridge advertises verification without a numeric limit, start with at most 128 paths and respect any lower local limit. The default verification budget remains 512 MiB of loose files per batch with a cooperative eight-second hashing deadline. A busy verifier or a native sampling timeout returns incomplete evidence.
 
 | Question | Request | Evidence |
 |---|---|---|

@@ -229,8 +229,11 @@ class _InputReader(io.RawIOBase):
             raise _InputTimeout() from exc
 
 
-def make_handler(token, routes_get, routes_post, operation_store=None, untracked_post=()):
+def make_handler(token, routes_get, routes_post, operation_store=None, untracked_post=(),
+                 *, research_token=None, research_routes=()):
     """Build the HTTP handler on top of ready route tables."""
+    if research_token is not None and (not research_token or research_token == token):
+        raise ValueError('Research access requires an independent credential')
 
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -306,6 +309,8 @@ def make_handler(token, routes_get, routes_post, operation_store=None, untracked
             body = json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
             try:
                 self.send_response(code)
+                if getattr(self, '_access', None):
+                    self.send_header('X-Bridge-Access', self._access)
                 self.send_header('Content-Type', 'application/json; charset=utf-8')
                 self.send_header('Content-Length', str(len(body)))
                 self.end_headers()
@@ -317,11 +322,18 @@ def make_handler(token, routes_get, routes_post, operation_store=None, untracked
             # compare_digest, not '!=': an ordinary string comparison returns on the first
             # mismatched character, and the token could be guessed one character at a time
             # from the response timing.
-            given = self.headers.get('X-Token') or ''
-            if not given.isascii() or not secrets.compare_digest(given, token):
-                self._send(403, {'error': i18n.t('err.token')})
-                return False
-            return True
+            values = self.headers.get_all('X-Token', [])
+            given = values[0] if len(values) == 1 else ''
+            if given and given.isascii():
+                if secrets.compare_digest(given, token):
+                    self._access = 'full'
+                    return True
+                if (research_token and secrets.compare_digest(given, research_token)
+                        and (self.command, urlparse(self.path).path) in research_routes):
+                    self._access = 'research'
+                    return True
+            self._send(403, {'error': i18n.t('err.token')})
+            return False
 
         def _dispatch(self, table, arg):
             u = urlparse(self.path)

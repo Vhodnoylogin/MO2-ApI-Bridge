@@ -17,14 +17,17 @@ import common  # noqa: E402
 
 T = common.T
 
+APP = os.environ.get('MO2AIBRIDGE_TEST_APP')
+if not APP:
+    print(T('live.skipNoApp'), T('live.setTestApp'))
+    raise SystemExit(77)
 common.need_live()
-APP = os.environ.get('MO2AIBRIDGE_TEST_APP') or 'TexGen'
 r = common.Report(T('live.title', app=APP))
 
 _, ping = common.call('GET', '/ping')
 if ping.get('busy'):
     r.note(T('live.skipNoApp'), T('live.alreadyBusy', busy=ping['busy']))
-    r.done()
+    raise SystemExit(77)
 
 r.head(T('live.startingViaMo2'))
 box = {}
@@ -54,6 +57,7 @@ for _ in range(60):
         r.note(T('live.skipNotStarted'),
                T('live.startFailed', app=APP, error=box['res'][1].get('error')))
         r.note(T('live.blank1'), T('live.setTestApp'))
+        r.case(T('live.programUp'), False, True)
         r.done()
 if not pid:
     r.case(T('live.programUp'), False, True)

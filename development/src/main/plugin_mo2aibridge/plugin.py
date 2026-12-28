@@ -15,6 +15,7 @@ Strings live in i18n.py, configurable values in config.py, and where a line goes
 been written is journal.py's business.
 """
 import os
+import tempfile
 import traceback
 import weakref
 from functools import partial
@@ -23,7 +24,7 @@ import mobase
 
 from . import busy, i18n, inspection, journal, loadorder, operations, runtime
 from .config import Config
-from .services import API_DOCUMENT, Services
+from .services import API_DOCUMENT, RESEARCH_ROUTES, Services
 
 from . import AUTHOR, PLUGIN_ID, version_info
 
@@ -48,6 +49,19 @@ def token_file(port, wanted):
     if int(port) == int(wanted):
         return TOKEN_FILE
     return os.path.join(HERE, '%s-token-%d.txt' % (PLUGIN_ID, int(port)))
+
+
+def publish_token(path, token):
+    """Replace stale files without following a link or exposing a partial credential."""
+    fd, temporary = tempfile.mkstemp(dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(token.encode('ascii'))
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
+    return path
 
 
 # Keep release warnings and errors in both the MO2 log and the local UTF-8 file.
@@ -93,6 +107,7 @@ class MO2ApIBridge(mobase.IPluginTool):
         self._svc = None
         self._port = None
         self._token_file = None
+        self._research_file = None
         self._quit_hooked = False
         self._runs_hooked = False
         self._quitting = False
@@ -278,6 +293,7 @@ class MO2ApIBridge(mobase.IPluginTool):
                 return i18n.t('err.operationCapacity')
             wanted = int(self._setting('port', cfg.get('port')) or cfg.get('port'))
             token = runtime.new_token()
+            research = 'research-' + runtime.new_token() if cfg.get('researchAccess') is True else None
             self._runner = runtime.MainThreadRunner(limit=cfg.get('mainThreadJobLimit'))
             self._runners.add(self._runner)
             self._events.start(self._organizer, self._order_refresh)
@@ -290,11 +306,13 @@ class MO2ApIBridge(mobase.IPluginTool):
             # The server comes up BEFORE the token is written: if the bind fails, no file is
             # left behind, and no client gets a key to a bridge that does not exist.
             self._server, self._port = runtime.serve(
-                wanted, runtime.make_handler(token, get, post, svc.ctx.operations, fresh),
+                wanted, runtime.make_handler(token, get, post, svc.ctx.operations, fresh,
+                                             research_token=research, research_routes=RESEARCH_ROUTES),
                 tries=int(cfg.get('portTries')), settings=cfg)
-            self._token_file = token_file(self._port, wanted)
-            with open(self._token_file, 'w', encoding='utf-8') as fh:
-                fh.write(token)
+            self._token_file = publish_token(token_file(self._port, wanted), token)
+            if research:
+                directory, filename = os.path.split(self._token_file)
+                self._research_file = publish_token(os.path.join(directory, 'research-' + filename), research)
             self._hook_quit()
             log(i18n.t('start.ok', port=self._port))
             if self._port != wanted:
@@ -365,12 +383,13 @@ class MO2ApIBridge(mobase.IPluginTool):
                 srv.server_close()
             except Exception:
                 pass
-        try:
-            if self._token_file and os.path.isfile(self._token_file):
-                os.remove(self._token_file)
-        except Exception:
-            pass
-        self._token_file = None
+        for path in (self._token_file, self._research_file):
+            try:
+                if path:
+                    os.remove(path)
+            except OSError:
+                pass
+        self._token_file = self._research_file = None
         self._svc = None
         self._runner = None
         if srv is not None:

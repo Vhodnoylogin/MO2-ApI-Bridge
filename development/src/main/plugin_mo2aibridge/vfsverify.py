@@ -47,6 +47,8 @@ def _open_shared_read(path):
 
 
 def requested_paths(body, limit):
+    if not limit:
+        raise ValueError(i18n.t('err.vfsVerifyDisabled'))
     values = body.get('paths') if isinstance(body, dict) else None
     if not isinstance(values, list) or not 1 <= len(values) <= limit:
         raise ValueError(i18n.t('err.vfsVerifyPaths', limit=limit))
@@ -99,11 +101,28 @@ def identity_allowed(found, exact, readable):
     return 0
 
 
+def disk_path(path):
+    """Use extended Windows paths for IO only. Keep MO2's own names in API replies."""
+    if os.name != 'nt':
+        return path
+    # A walk may encounter long children even when its root is short. The
+    # embedded interpreter inherits MAX_PATH from the manager's manifest.
+    value = os.path.normpath(path)
+    if value.startswith(('\\\\?\\', '\\\\.\\')):
+        return value
+    if value.startswith('\\\\'):
+        return '\\\\?\\UNC\\' + value[2:]
+    if value[1:3] == ':\\':
+        return '\\\\?\\' + value
+    return path
+
+
 def loose_member(root, path):
     """Stat a validated relative path. An inaccessible mod root is not an empty mod."""
     if not root or not os.path.isabs(root):
         return None
     try:
+        root = disk_path(root)
         entry = os.lstat(root)
         for part in path.split('/'):
             if not stat.S_ISDIR(entry.st_mode) or redirected(entry):
@@ -192,6 +211,7 @@ def _hash_file(path, budget, deadline, capture=None):
     """Read at most the observed size, and retain only an unchanged file handle."""
     read = 0
     try:
+        path = disk_path(path)
         observed = os.stat(path)
         if not stat.S_ISREG(observed.st_mode):
             return 'not-regular-file', None, None, read
@@ -257,7 +277,7 @@ def recheck_files(rows, stamps):
         real = row['real']
         if real not in same:
             try:
-                same[real] = file_stamp(os.stat(real)) == stamps[real]
+                same[real] = file_stamp(os.stat(disk_path(real))) == stamps[real]
             except OSError:
                 same[real] = False
         if not same[real]:

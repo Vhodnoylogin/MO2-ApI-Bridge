@@ -21,11 +21,14 @@ def _forward(owner, field):
 class Endpoint:
     """Bind one route directly to a domain method for the service lifetime."""
 
-    def __init__(self, path, target, *, post=False, fresh=False):
+    def __init__(self, path, target, *, post=False, fresh=False, research=False):
         self.path = path
         self.resolve = attrgetter(target)
         self.post = post
         self.fresh = fresh
+        self.research = research
+        if research and post and not fresh:
+            raise ValueError('Research reads must bypass the operation store')
 
     def __get__(self, service, owner):
         return self if service is None else self.resolve(service)
@@ -79,6 +82,7 @@ class Services(object):
     # ================================================== reads
     def _session(self, q=None):
         from . import BUILD_SHA256, __version__
+        vfs_limit = self.cfg.vfs_path_limit()
         return {'serverBootId': self.ctx.boot_id, 'instanceId': self.ctx.instance_id,
                 'mo2Pid': os.getpid(), 'bridgeVersion': __version__,
                 'bridgeBuildSha256': BUILD_SHA256,
@@ -93,10 +97,13 @@ class Services(object):
                     'selectedSourcesUnderFomod': True,
                     'qtModalInspection': True,
                     'launchOperationEvidence': True,
-                    'vfsBatchVerification': True,
-                    'vfsBatchPathLimit': self.reader.limit('vfsVerifyPathLimit'),
-                    'vfsOriginsOnly': True, 'modToggleBatchLimit': self.modops.limit(),
-                    'modPathAnalysis': True,
+                    'vfsBatchVerification': vfs_limit > 0,
+                    'vfsBatchPathLimit': vfs_limit,
+                    'vfsOriginsOnly': vfs_limit > 0, 'modToggleBatchLimit': self.modops.limit(),
+                    'researchAccess': self.cfg.get('researchAccess') is True,
+                    'researchRoutes': sorted(method + ' ' + path for method, path in RESEARCH_ROUTES),
+                    'vfsArchiveOriginCoverage': True,
+                    'modPathAnalysis': vfs_limit > 0,
                     'expectedTargets': ['expectedServerBootId', 'expectedInstance', 'expectedProfile'],
                     'snapshotAtomic': False, 'externalWritersTracked': False},
                 'mutation': self.ctx.mutations.snapshot()}
@@ -144,20 +151,20 @@ class Services(object):
         return get, post, frozenset(fresh)
 
     # Session and discovery
-    help = Endpoint('/help', '_help')
-    session = Endpoint('/session', '_session')
-    events = Endpoint('/events', '_events')
-    ping = Endpoint('/ping', 'reader.ping')
+    help = Endpoint('/help', '_help', research=True)
+    session = Endpoint('/session', '_session', research=True)
+    events = Endpoint('/events', '_events', research=True)
+    ping = Endpoint('/ping', 'reader.ping', research=True)
     api = Endpoint('/api', 'reader.api')
     operation_status = Endpoint('/operations', '_operation_status')
 
     # Mods and updates
-    mods = Endpoint('/mods', 'reader.mods')
+    mods = Endpoint('/mods', 'reader.mods', research=True)
     mod = Endpoint('/mod', 'reader.mod')
     mod_conflicts = Endpoint('/mod/conflicts', 'reader.mod_conflicts')
-    mod_files = Endpoint('/mod/files', 'reader.mod_files')
+    mod_files = Endpoint('/mod/files', 'reader.mod_files', research=True)
     analyze = Endpoint('/analyze', 'reader.analyze')
-    analyze_paths = Endpoint('/analyze/paths', 'reader.analyze_paths', post=True, fresh=True)
+    analyze_paths = Endpoint('/analyze/paths', 'reader.analyze_paths', post=True, fresh=True, research=True)
     updates = Endpoint('/updates', 'updater.updates')
     toggle = Endpoint('/toggle', 'modops.toggle', post=True)
     mods_priority = Endpoint('/mods/priority', 'modops.mods_priority', post=True)
@@ -166,32 +173,32 @@ class Services(object):
     refresh = Endpoint('/refresh', 'modops.refresh', post=True)
 
     # Profiles and snapshots
-    profiles = Endpoint('/profiles', 'profileops.profiles')
+    profiles = Endpoint('/profiles', 'profileops.profiles', research=True)
     profile = Endpoint('/profile', 'profileops.profile')
     profiles_capabilities = Endpoint('/profiles/capabilities', 'profileops.capabilities')
     profiles_clone = Endpoint('/profiles/clone', 'profileops.clone', post=True)
     profiles_select = Endpoint('/profiles/select', 'profileops.select', post=True)
     profiles_rename = Endpoint('/profiles/rename', 'profileops.rename', post=True)
-    snapshot = Endpoint('/snapshot', 'inspect.snapshot')
-    snapshot_diff = Endpoint('/snapshot/diff', 'inspect.diff', post=True, fresh=True)
+    snapshot = Endpoint('/snapshot', 'inspect.snapshot', research=True)
+    snapshot_diff = Endpoint('/snapshot/diff', 'inspect.diff', post=True, fresh=True, research=True)
 
     # Plugins and dependencies
-    plugins = Endpoint('/plugins', 'reader.plugins')
+    plugins = Endpoint('/plugins', 'reader.plugins', research=True)
     mods_preview = Endpoint('/mods/preview', '_mods_preview', post=True, fresh=True)
-    dependencies = Endpoint('/dependencies', 'inspect.graph')
-    diagnostics = Endpoint('/diagnostics', 'inspect.diagnostics')
+    dependencies = Endpoint('/dependencies', 'inspect.graph', research=True)
+    diagnostics = Endpoint('/diagnostics', 'inspect.diagnostics', research=True)
     plugins_state = Endpoint('/plugins/state', 'loadorder.plugins_state', post=True)
     plugins_order = Endpoint('/plugins/order', 'loadorder.plugins_order', post=True)
 
     # Virtual Data and Overwrite
-    vfs = Endpoint('/vfs', 'reader.vfs')
+    vfs = Endpoint('/vfs', 'reader.vfs', research=True)
     install_target = Endpoint('/install/target', 'install_audit.target')
     origins = Endpoint('/origins', 'reader.origins')
     resolve = Endpoint('/resolve', 'reader.resolve')
-    vfs_lookup = Endpoint('/vfs/lookup', 'reader.vfs_lookup', post=True, fresh=True)
-    vfs_verify = Endpoint('/vfs/verify', 'reader.vfs_verify', post=True, fresh=True)
-    dll = Endpoint('/runtime/dll', 'reader.dll')
-    overwrite = Endpoint('/overwrite', 'inspect.overwrite')
+    vfs_lookup = Endpoint('/vfs/lookup', 'reader.vfs_lookup', post=True, fresh=True, research=True)
+    vfs_verify = Endpoint('/vfs/verify', 'reader.vfs_verify', post=True, fresh=True, research=True)
+    dll = Endpoint('/runtime/dll', 'reader.dll', research=True)
+    overwrite = Endpoint('/overwrite', 'inspect.overwrite', research=True)
     vfsexport = Endpoint('/vfsexport', 'reader.vfsexport', post=True)
 
     # FOMOD and installation
@@ -211,3 +218,8 @@ class Services(object):
     windows = Endpoint('/windows', 'launcher.windows')
     windows_modals = Endpoint('/windows/modals', '_windows_modals')
     window = Endpoint('/window', 'launcher.window', post=True)
+
+
+RESEARCH_ROUTES = frozenset(
+    ('POST' if endpoint.post else 'GET', endpoint.path)
+    for endpoint in vars(Services).values() if isinstance(endpoint, Endpoint) and endpoint.research)

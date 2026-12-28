@@ -166,6 +166,56 @@ class VfsVerification(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
+    def test_research_token_denies_by_default_before_dispatch(self):
+        from http.client import HTTPConnection
+        runtime = importlib.import_module(common.NAME + '.runtime')
+        get, post, fresh = self.svc.routes()
+        allowed = {('GET', path) for path in (
+            '/help', '/session', '/events', '/ping', '/mods', '/mod/files', '/profiles',
+            '/snapshot', '/plugins', '/dependencies', '/diagnostics', '/vfs', '/runtime/dll',
+            '/overwrite')} | {('POST', path) for path in (
+                '/snapshot/diff', '/vfs/lookup', '/vfs/verify', '/analyze/paths')}
+        self.assertEqual(service_module.RESEARCH_ROUTES, allowed)
+        self.assertTrue(all(path in (get if method == 'GET' else fresh) for method, path in allowed))
+        self.assertEqual(self.svc.session()['capabilities']['researchRoutes'],
+                         sorted(' '.join(pair) for pair in allowed))
+        with self.assertRaises(ValueError):
+            runtime.make_handler('full', get, post, research_token='full')
+        called = []
+        def stand_in(arg):
+            called.append(arg)
+            return {}
+        for table in (get, post):
+            table['/future'] = None
+            table.update(dict.fromkeys(table, stand_in))
+        store = self.svc.ctx.operations
+        handler = runtime.make_handler('full', get, post, store, fresh,
+                                       research_token='limited', research_routes=allowed)
+        server, _ = runtime.serve(0, handler)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        def request(method, path, *tokens):
+            with_connection = HTTPConnection(*server.server_address, timeout=5)
+            try:
+                with_connection.putrequest(method, path)
+                for value in tokens:
+                    with_connection.putheader('X-Token', value)
+                with_connection.endheaders()
+                response = with_connection.getresponse()
+                response.read()
+                return response.status, response.getheader('X-Bridge-Access')
+            finally:
+                with_connection.close()
+        for method in ('GET', 'POST'):
+            for path in get.keys() | post.keys():
+                expected = (200, 'research') if (method, path) in allowed else (403, None)
+                self.assertEqual(request(method, path + '?apply=1', 'limited'), expected, (method, path))
+        self.assertEqual(len(called), len(allowed))
+        self.assertFalse(store.records)
+        self.assertEqual(request('POST', '/run', 'limited', 'full'), (403, None))
+        self.assertEqual(request('POST', '/run', 'full', 'limited'), (403, None))
+        self.assertEqual(request('GET', '/future', 'full'), (200, 'full'))
+
     def test_active_lease_prevents_path_probes(self):
         lease = self.svc.ctx.mutations.acquire('test', self.svc.ctx.boot_id)
         try:
@@ -264,6 +314,40 @@ class VfsVerification(unittest.TestCase):
                                  [{'rel': relative, 'winner': name,
                                    'archive': '', 'providers': name}])
 
+    def test_export_distinguishes_unknown_origin_from_no_reported_archives(self):
+        export = self.svc.vfsexport
+        tree = export({})
+        self.assertTrue(tree['complete'])
+        self.assertEqual(tree['archiveOriginCoverage'], 'unknown')
+        self.assertEqual(tree['archiveOriginsUnknown'], tree['files'])
+        self.assertIsNone(tree['archiveInventoryComplete'])
+        loose = export({'legacyWalk': True})
+        self.assertEqual((loose['archiveOriginCoverage'], loose['fromArchive'],
+                          loose['archiveOriginsUnknown']), ('reported', 0, 0))
+        original = self.o.findFileInfos
+
+        def mixed(directory, predicate):
+            rows = original(directory, predicate)
+            for row in rows:
+                if row.filePath == str(self.real):
+                    row.archive = 'Example.bsa'
+                elif row.filePath.endswith('alpha.dds'):
+                    del row.archive
+            return rows
+
+        with patch.object(self.o, 'findFileInfos', side_effect=mixed):
+            whole = export({'legacyWalk': True})
+            part = export({'path': 'meshes'})
+            self.assertEqual(self.verify(self.path)['files'][0]['status'], 'archive-member')
+            with patch.object(self.o, 'virtualFileTree', side_effect=RuntimeError('no tree')):
+                fallback = export({})
+        self.assertEqual((whole['archiveOriginCoverage'], whole['archiveOriginsUnknown'],
+                          whole['fromArchive']), ('partial', 1, 1))
+        self.assertEqual((part['archiveOriginCoverage'], part['fromArchive']), ('reported', 1))
+        self.assertIn('Example.bsa', Path(part['csv']).read_text('utf-8'))
+        self.assertFalse(fallback['complete'])
+        self.assertEqual(fallback['archiveOriginCoverage'], 'partial')
+
     def test_root_and_nested_paths_follow_native_matching(self):
         with patch.object(self.o, 'findFileInfos', wraps=self.o.findFileInfos) as infos:
             result = self.verify('bETA.EsP', 'MeShEs\\ShArEd.NiF')
@@ -283,6 +367,77 @@ class VfsVerification(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 self.reader.vfs_verify(invalid)
         self.assertEqual(self.qt_calls, 0)
+
+    def test_advertised_capacity_accepts_one_large_batch(self):
+        capabilities = self.svc.session()['capabilities']
+        self.assertIs(capabilities['vfsBatchVerification'], True)
+        self.assertEqual(capabilities['vfsBatchPathLimit'], 256)
+        for count in (152, 256):
+            with self.subTest(count=count):
+                paths = [self.path] + ['unused/sample-%d.nif' % i for i in range(count - 1)]
+                before = self.qt_calls
+                result = self.svc.vfs_verify({'paths': paths, 'expectedProfile': 'Claude'})
+                self.assertEqual(self.qt_calls - before, 2)
+                self.assertEqual(result['count'], count)
+                self.assertIs(result['complete'], True)
+                self.assertIs(result['snapshot']['mappingRechecked'], True)
+                self.assertEqual([row['path'] for row in result['files']], paths)
+                self.assertEqual([row['status'] for row in result['files']],
+                                 ['verified'] + ['not-found'] * (count - 1))
+
+    def test_loading_an_existing_limit_does_not_rewrite_it(self):
+        path = Path(self.fx.root) / 'test-config.json'
+        self.assertEqual(config.Config.load(path).vfs_path_limit(), 256)
+        for raw, expected in ((b'{}', 256), (b'{"vfsVerifyPathLimit":128}', 128),
+                              (b'{"vfsVerifyPathLimit":true}', 0)):
+            path.write_bytes(raw)
+            self.assertEqual(config.Config.load(path).vfs_path_limit(), expected)
+            self.assertEqual(path.read_bytes(), raw)
+
+    def test_configured_capacity_and_hard_limit_agree_with_advertisement(self):
+        for configured, effective in ((128, 128), (1, 1), (4096, 256)):
+            with self.subTest(configured=configured):
+                self.reset_service(vfsVerifyPathLimit=configured)
+                capabilities = self.svc.session()['capabilities']
+                self.assertIs(capabilities['vfsBatchVerification'], True)
+                self.assertEqual(capabilities['vfsBatchPathLimit'], effective)
+                paths = ['unused/sample-%d.nif' % i for i in range(effective + 1)]
+                before = self.qt_calls
+                self.assertTrue(self.svc.vfs_verify({'paths': paths[:-1]})['complete'])
+                self.assertEqual(self.qt_calls - before, 2)
+                with self.assertRaises(ValueError):
+                    self.svc.vfs_verify({'paths': paths})
+                self.assertEqual(self.qt_calls - before, 2)
+
+    def test_disabled_capacity_is_advertised_and_does_no_native_work(self):
+        for configured in (0, -1, False, True, None, '128', 1.5, []):
+            with self.subTest(configured=configured):
+                self.reset_service(vfsVerifyPathLimit=configured)
+                capabilities = self.svc.session()['capabilities']
+                self.assertIs(capabilities['vfsBatchVerification'], False)
+                self.assertEqual(capabilities['vfsBatchPathLimit'], 0)
+                with self.assertRaises(ValueError):
+                    self.svc.vfs_verify({'paths': [self.path]})
+        self.assertEqual(self.qt_calls, 0)
+
+    def test_batch_consumers_enforce_the_same_limit_before_native_sampling(self):
+        preview = dict(action='remove', mod='Alpha Mod')
+        for configured, count in ((256, 257), (2, 3), (0, 1)):
+            self.reset_service(vfsVerifyPathLimit=configured)
+            caps = self.svc.session()['capabilities']
+            self.assertIs(caps['vfsOriginsOnly'], configured > 0)
+            self.assertIs(caps['modPathAnalysis'], configured > 0)
+            paths = [self.path] * count
+            for fn, body in ((self.svc.vfs_verify, {}), (self.svc.vfs_lookup, {}),
+                             (self.svc.vfs_lookup, dict(fields=['origins'])),
+                             (self.svc.analyze_paths, dict(name='Alpha Mod')),
+                             (self.svc.mods_preview, preview)):
+                with self.subTest(limit=configured, route=fn.__name__), self.assertRaises(ValueError):
+                    fn(dict(body, paths=paths))
+        with self.assertRaisesRegex(ValueError, 'vfsVerifyPathLimit'):
+            self.svc.dll({'path': ['SKSE/Plugins/Example.dll']})
+        self.assertEqual(self.qt_calls, 0)
+        self.assertFalse(self.svc.mods_preview(preview)['applied'])
 
     def test_expected_profile_checked_in_native_job(self):
         for expected in ({'expectedProfile': 'Second'}, {'expectedInstance': 'wrong'},
@@ -381,6 +536,35 @@ class VfsVerification(unittest.TestCase):
         with vfsverify._open_shared_read(self.real) as handle:
             self.real.replace(self.real.with_suffix('.renamed'))
             self.assertEqual(handle.read(), payload)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows extended-length IO')
+    def test_long_loose_file_retains_native_name_and_rechecks_same_object(self):
+        mod = 'Alpha Mod'
+        source = Path(self.fx.path('mods', mod))
+        path = 'textures/' + 'a' * 118 + '/' + 'b' * 119 + '/long.dds'
+        original = str(source / path)
+        disk = Path('\\\\?\\' + original)
+        self.assertGreater(len(original), 260)
+        self.assertEqual(vfsverify.disk_path(original), str(disk))
+        self.assertEqual(vfsverify.disk_path(str(disk)), str(disk))
+        self.assertEqual(vfsverify.disk_path(r'\\server\share\mod'), r'\\?\UNC\server\share\mod')
+        self.assertEqual(vfsverify.disk_path('relative'), 'relative')
+        for folder in [disk.parent.parent, disk.parent]:
+            folder.mkdir()
+            self.addCleanup(folder.rmdir)
+        disk.write_bytes(b'long')
+        self.addCleanup(disk.unlink)
+        self.o._vfs[self.o._norm(path)] = ([mod], original)
+        with patch.object(vfsverify, '_open_shared_read', wraps=vfsverify._open_shared_read) as opened:
+            row, = self.verify(path)['files']
+        opened.assert_called_once_with(str(disk))
+        self.assertEqual(row['real'], original)
+        self.assertEqual(row['status'], 'verified')
+        self.assertEqual(row['sha256'], hashlib.sha256(b'long').hexdigest())
+        self.assertTrue(self.analyze(path, name=mod)['files'][0]['looseMember'])
+        self.assertIn(path, self.reader.mod_files({'name': mod})['files'])
+        disk.write_bytes(b'replaced')
+        self.assertEqual(self.verify(path)['files'][0]['sha256'], hashlib.sha256(b'replaced').hexdigest())
 
     def test_native_profile_change_disqualifies_every_row(self):
         hash_rows = vfsverify.hash_rows

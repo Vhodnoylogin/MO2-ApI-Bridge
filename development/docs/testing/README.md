@@ -13,6 +13,57 @@ running — a skip does not count as a failure.
 
 Use `python development/src/test/run.py --offline` to skip live suites without even probing a running manager.
 
+The runner creates disposable storage under `development/src/test` and removes it on exit.
+To include [profile research](../research.md) tests, put the parent of the
+`skyrim_autotest` package on `PYTHONPATH`. The offline `test_research.py` uses synthetic
+profiles and an ephemeral loopback server. The optional `examples/BridgeProbe.cs` source
+provides a disposable test window for `test_busy_live.py`.
+`test_generators.py` checks physical layers, output targets, alternative OSP
+projects, HKX labels and independent input and output CRCs. It uses temporary
+fixtures without invoking generators.
+
+### Compare the projected loose files with MO2
+
+Use an already running isolated profile with archive parsing disabled, a research
+token, the directory containing `skyrim_autotest`, and the exact active profile name.
+
+```powershell
+& $python -B -I -X utf8 development/src/test/compare_project.py --autotest $sa --instance $instance --profile $name --port $port --token-file $researchToken --absent textures/absent.dds
+```
+
+This read-only test prints JSON. It checks the physical winner and full origin
+chain of every `project --view vfs` path against `observe`, plus explicit absence
+controls. To detect unexpected paths too, use repeated `--inventory` arguments
+with existing full Data CSVs from normal and `legacyWalk: true` exports. Check
+each export's `complete` flag and profile separately. Snapshot or input drift
+invalidates the comparison. Exit codes are 0 for agreement, 1 for differences
+and 2 for an unavailable comparison.
+
+Payload verification is off by default. Add `--hash-up-to-mib 32` to independently
+hash each winner up to 32 MiB after the mappings agree and verify it through
+`observe`. See `hashes.verified` and `hashes.skippedLarger` for coverage.
+A hash mismatch aborts verification with code 2.
+
+### Archive members and profile changes
+
+Exercise archive parsing separately from the strict loose-file comparison above.
+
+1. In an isolated test profile, enable archive parsing and mount a known BSA.
+   Override one member with a loose file in Overwrite. Prepare a second test
+   profile with the archive disabled and the test mod priorities changed.
+2. Compare paths, winners and provider chains in both complete exports with
+   `observe.sample(..., paths=...)`. A blank archive name in the fast export
+   with `archiveOriginCoverage=unknown` is inconclusive. Check the archive name
+   through `legacyWalk` and `observe`. Account for every projected loose file.
+3. Confirm extra members have `archive-member` status with no loose path or
+   per-member SHA-256. Check that Overwrite wins the contested path, the archive
+   remains an alternative and the digest belongs to the loose file. An archive
+   member must fail both an absence assertion and a loose-file pin.
+4. Switch between the two test profiles during a series of observations.
+   Discard the series on a profile or event change. Use a fresh snapshot to
+   compare the second profile and confirm the original chains after switching
+   back. Verify restoration before removing temporary inputs.
+
 The wording of the checks is localised the same way the plugin's is: the catalogue lives in
 `locale\<language>\`, and `MO2AIBRIDGE_LANG=ru` runs the same suites in Russian. English is the
 default. There is no English duplicated inside the code as a fallback — a missing key is meant
@@ -63,10 +114,11 @@ is not allowed: in the repository the folder is called `plugin_mo2aibridge`, and
 There are no paths to one particular machine: the module root is derived from the file's own
 location, and the port comes from `MO2AIBRIDGE_PORT` (8930 by default).
 
-`test_busy_live.py` starts a tool through MO2 so that the tool occupies the manager. The name
-comes from `MO2AIBRIDGE_TEST_APP` (`TexGen` by default) and must be **registered in MO2**:
-`startApplication` takes a name from the list of executables, not a path. The tool is closed
-through its window using the bridge.
+`test_busy_live.py` checks the write lock while an external tool occupies MO2.
+Register the disposable window in the isolated manager and set
+`$env:MO2AIBRIDGE_TEST_APP = 'BridgeProbe'` to its exact registered name.
+The test closes the window through Bridge. An unset name or an already busy manager
+skips this test with code 77. A failed launch of the selected tool fails the test.
 
 `fake_mo2.py` is a stand-in `mobase` and `IOrganizer` over a real temporary folder with a
 profile, a `plugins.txt` and a few mods. It exists so that the contract can be checked without a
