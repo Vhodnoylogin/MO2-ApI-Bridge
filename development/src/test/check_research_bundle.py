@@ -126,8 +126,11 @@ def run(folder, plugin):
             self.assertEqual(caps['requiredVersion'], manifest['version'])
             self.assertEqual(caps['protocolVersion'], manifest['protocolVersion'])
             self.assertEqual(caps['modes'], ['saved', 'project', 'observe', 'generators', 'compatibility'])
+            doc = self.api('help')['markdown']
             for name in ('start', 'cancel', 'status'):
-                self.assertIn('/research/' + name, self.api('help')['markdown'])
+                self.assertIn('/research/' + name, doc)
+            for mode in caps['modes']:
+                self.assertIn('"mode":"' + mode + '"', doc)
             self.assertEqual(self.api('research/status')['state'], 'idle')
             args = self.args
             target = dict(expectedInstance=session['instanceId'], expectedProfile=args.profile,
@@ -362,6 +365,34 @@ def run(folder, plugin):
             saved = self.finish(self.api('research/start', dict(mode='saved', profile=self.args.profile)))
             self.finish(start(savedId=saved['id'], profile='Second'), 'failed')
             self.finish(start(profile='absent'), 'failed')
+
+        def test_compatibility_distinguishes_errors_from_missing_coverage(self):
+            # All order inputs are readable. Missing game files are real findings.
+            folder = self.instance / 'profiles' / self.args.profile
+            write(folder / 'plugins.txt', '# implicit masters\n')
+            write(folder / 'loadorder.txt', 'Skyrim.esm\nUpdate.esm\nDawnguard.esm\n'
+                                            'HearthFires.esm\nDragonborn.esm\nSkyrimVR.esm\n')
+            write(folder / 'SkyrimVR.ini', '[Archive]\nsResourceArchiveList=Sample.bsa\n')
+            mods = self.instance / 'mods'
+            order = ''.join('-' + mod.name + '\n' for mod in mods.iterdir() if mod.is_dir())
+            write(folder / 'modlist.txt', order)
+            link = mods / 'Delta Mod/weights'
+            redirect(self, link, self.instance / 'game/Data')
+            body = dict(mode='compatibility', profile=self.args.profile)
+            disabled = self.finish(self.api('research/start', body))
+            self.assertTrue(disabled['complete'])
+            self.assertEqual(disabled['result']['projectionIssues'], [])
+            row, = disabled['result']['profiles']
+            self.assertGreater(row['counts']['error'], 0)
+            self.assertIn(('review', 'generator_alternative_unreadable'),
+                          [(f['level'], f['rule']) for f in row['findings']])
+
+            write(folder / 'modlist.txt', order.replace('-Delta Mod', '+Delta Mod'))
+            enabled = self.finish(self.api('research/start', body))
+            self.assertFalse(enabled['complete'])
+            self.assertGreater(enabled['result']['profiles'][0]['counts']['gap'], 0)
+            issue, = enabled['result']['projectionIssues']
+            self.assertEqual((issue['mod'], issue['path'], issue['reason']), ('Delta Mod', str(link), 'redirected'))
 
         def test_compatibility_admission(self):
             body = dict(mode='compatibility')
