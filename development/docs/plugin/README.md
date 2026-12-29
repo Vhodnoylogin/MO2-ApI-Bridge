@@ -63,6 +63,7 @@ Copy `locale/en` to a directory named after the new language code. Translate the
 | Area | Modules |
 |---|---|
 | Integration | `__init__.py`, `plugin.py`, `services.py`, `base.py`, `busy.py` |
+| Directory and plugin refresh completion | `refresh.py` |
 | Transport | `runtime.py`, `operations.py`, `winapi.py` |
 | Live downloads and Launch Queue notifications | `downloadactivity.py`, `downloadchannel.py` |
 | State and files | `reading.py`, `inspection.py`, `vfsverify.py`, `peinfo.py` |

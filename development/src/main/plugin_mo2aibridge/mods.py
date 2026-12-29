@@ -314,31 +314,6 @@ class ModOps(Domain):
                     filesBefore=before['files'], filesAfter=after['files'],
                     persistedBefore=before['persisted'], persistedAfter=after['persisted'])
 
-    def _refresh_cycle(self, prepare, state, marker, error, timeout):
-        """Arm on Qt before refreshing, wait off Qt and always detach the observer."""
-        wait = None
-
-        def begin():
-            nonlocal wait
-            stop = prepare()
-            if stop:
-                return stop
-            wait = self.refresh_tracker.watch(self.o, error)
-            if marker:
-                state[marker] = True
-            self.o.refresh(True)
-
-        try:
-            stop = self.run_main(begin)
-            if stop:
-                return stop
-            if not wait['event'].wait(self.timeout(timeout)):
-                return 'timeout'
-            return 'observed' if wait['complete'] else 'cancelled'
-        finally:
-            if wait is not None:
-                self.refresh_tracker.release(wait)
-
     def refresh(self, body=None):
         result = dict(refreshRequested=False, refreshed=False, applied=False)
 
@@ -359,13 +334,10 @@ class ModOps(Domain):
                 return dict(result, refreshCompletion='in-progress', reason='refreshInProgress')
 
         def work():
-            runner = self.ctx.runner
-            if callable(getattr(runner, 'thread', None)):
-                from PyQt6.QtCore import QThread
-                if QThread.currentThread() == runner.thread():
-                    raise RuntimeError('Refresh requires a worker thread')
-            status = self._refresh_cycle(prepare, result, 'refreshRequested',
-                                         'err.orderCapability', 'pluginOrderRefresh')
+            if self.ctx.on_qt_thread():
+                raise RuntimeError('Refresh requires a worker thread')
+            status = self.refresh_tracker.cycle(self.ctx, prepare, lambda: result.update(refreshRequested=True),
+                                                self.timeout('pluginOrderRefresh'))
             if isinstance(status, dict):
                 return status
             if status == 'observed':
@@ -518,15 +490,18 @@ class ModOps(Domain):
                             or self.guard.refusal('op.refresh')):
                         raise RuntimeError(i18n.t('err.removeState'))
 
-            marker = 'preservationStarted' if before else None
-            if self._refresh_cycle(preflight, state, marker, 'err.removeRefresh', 'modRemoveRefresh') != 'observed':
+            def mark():
+                if before:
+                    state['preservationStarted'] = True
+
+            status = self.refresh_tracker.cycle(self.ctx, preflight, mark, self.timeout('modRemoveRefresh'),
+                                                'err.removeRefresh')
+            if status != 'observed':
                 raise RuntimeError(i18n.t('err.removeRefresh'))
 
         def work():
-            if self.ctx.runner is not None:
-                from PyQt6.QtCore import QThread
-                if QThread.currentThread() == self.ctx.runner.thread():
-                    raise RuntimeError(i18n.t('err.removeThread'))
+            if self.ctx.on_qt_thread():
+                raise RuntimeError(i18n.t('err.removeThread'))
             stop = self.run_main(inspect)
             card = stop.get('card') if stop else state['card']
             if card is not None:

@@ -275,6 +275,35 @@ class OrderPersistence(OrderHarness, unittest.TestCase):
         self.complete_refresh()
         self.assertFalse(result['refreshed'])
 
+    def test_late_directory_signal_cannot_finish_another_refresh(self):
+        self.refresh_mode = 'hold'
+        self.assertEqual(self.svc.refresh()['refreshCompletion'], 'timeout')
+        old_directory = self.callbacks.pop()
+
+        def old_signals(_save):
+            old_directory()
+            self.pl.emit_refreshed()
+
+        self.o.refresh = old_signals
+        result = self.svc.refresh()
+        self.assertEqual(result['refreshCompletion'], 'timeout')
+        self.assertFalse(result['applied'])
+        self.assertEqual(self.svc.modops.refresh_tracker.waits, [])
+
+    def test_refresh_cancellation_and_failed_subscription_release_the_wait(self):
+        tracker = self.svc.modops.refresh_tracker
+        self.assertIs(tracker, self.svc.loadorder.order_refresh)
+        self.o.refresh = lambda _save: tracker.cancel()
+        result = self.svc.refresh()
+        self.assertEqual(result['refreshCompletion'], 'cancelled')
+        self.assertFalse(result['applied'])
+        self.assertEqual(tracker.waits, [])
+        self.o.onNextRefresh = lambda cb, immediate: self.on_next_refresh(cb) if immediate else False
+        with self.assertRaises(RuntimeError):
+            self.svc.refresh()
+        self.assertEqual(tracker.waits, [])
+        self.assertEqual(len(self.pl.refreshed_callbacks), 1)
+
     def test_plain_refresh_observes_async_directory_then_plugin_list(self):
         self.refresh_mode = 'async'
         result = self.svc.refresh()
@@ -540,6 +569,28 @@ class OrderPersistence(OrderHarness, unittest.TestCase):
         self.assertEqual(self.pl.order, self.wanted)
         self.assertTrue(self.files.reads)
         self.assertEqual(self.completed_refreshes, 1)
+
+    def test_cached_load_indexes_are_read_only_for_native_and_final_readback(self):
+        with patch.object(self.pl, 'loadOrder', wraps=self.pl.loadOrder) as index:
+            self.assertTrue(self.svc.loadorder.preservation_snapshot()['persisted'])
+            index.assert_not_called()
+            result = self.apply()
+            self.assertTrue(result['applied'], result)
+            self.assertEqual(index.call_count, 2 * len(self.wanted))
+            self.assertEqual(result['loadOrdersAfter'], {n: self.pl.loadOrder(n) for n in self.wanted})
+
+    def test_preparation_loses_native_order_before_snapshot(self):
+        def move_after_preview():
+            result = self.svc.plugins_order({'order': self.wanted})
+            self.pl.order.reverse()
+            return result
+
+        outcome = self.svc.loadorder._apply_order(self.body, self.wanted, move_after_preview)
+        self.assertFalse(outcome['applied'])
+        self.assertTrue(outcome['failed'])
+        self.assertFalse(outcome['partial'])
+        self.assertEqual(self.pl.set_calls, 0)
+        self.assertEqual(self.disk(), self.initial)
 
     def test_busy_state_is_rechecked_before_each_native_mutation(self):
         busy = [False]

@@ -8,7 +8,6 @@ import os
 import hashlib
 import locale
 import tempfile
-import threading
 from dataclasses import dataclass
 from functools import partial
 from graphlib import CycleError
@@ -19,6 +18,7 @@ from .plugingraph import (cascade_dependents, cascade_native_order, dependent_in
                           plugin_activation_snapshot, plugin_changes, plugin_masters,
                           projected_active, reverse_conflicts, sampled_active)
 from .base import Domain, file_sha256, flag, path_key, safe, stamp
+from .refresh import RefreshMonitor
 
 
 def plugin_state_step_allowed(enabling, masters_ready, dependents_inactive):
@@ -143,72 +143,25 @@ class StateChange:
         return after, current, conflicts, peers, restore, changed
 
 
-class OrderRefresh:
-    """One host-lifetime native hook for refresh, removal and order verification.
+ORDER_FILES = ('loadorder.txt', 'plugins.txt')
 
-    Directory callbacks precede the final PluginList::refresh in MO2. Completion
-    requires a subsequent onRefreshed event, emitted after native constraints and
-    active load-order indexes have actually been recomputed.
-    """
-    def __init__(self):
-        self.lock = threading.RLock()
-        self.attached = False
-        self.on_refresh = None
-        self.waits = []
 
-    def attach(self, plugins, notify=None):
-        if not self.attached:
-            callback = getattr(plugins, 'onRefreshed', None)
-            if callback is None or not callback(self._refreshed):
-                raise RuntimeError(i18n.t('err.orderCapability'))
-            self.attached = True
-        if notify is not None:
-            self.on_refresh = notify
-        return True
+def _file_evidence(path, contents):
+    return {'path': path, 'sha256': hashlib.sha256(contents).hexdigest(), 'bytes': len(contents)}
 
-    def watch(self, organizer, error):
-        self.attach(organizer.pluginList())
-        wait = {'event': threading.Event(), 'directory': False, 'complete': False}
-        with self.lock:
-            self.waits.append(wait)
-        try:
-            # Directory completion alone can precede a nested Qt loop and a stale list.
-            if not organizer.onNextRefresh(lambda: self.directory(wait), False):
-                raise RuntimeError(i18n.t(error))
-            return wait
-        except Exception:
-            self.release(wait)
-            raise
 
-    def directory(self, wait):
-        with self.lock:
-            if any(item is wait for item in self.waits):
-                wait['directory'] = True
-
-    def _refreshed(self):
-        with self.lock:
-            for wait in self.waits:
-                if wait['directory']:
-                    wait['complete'] = True
-                    wait['event'].set()
-        if self.on_refresh:
-            self.on_refresh()
-
-    def release(self, wait):
-        with self.lock:
-            self.waits[:] = [item for item in self.waits if item is not wait]
-
-    def cancel(self):
-        with self.lock:
-            for wait in self.waits:
-                wait['event'].set()
-            self.waits.clear()
+def _order_files(root):
+    for name in ORDER_FILES:
+        path = os.path.join(root, name)
+        with open(path, 'rb') as stream:
+            data = stream.read()
+        yield name, data, _file_evidence(path, data)
 
 
 class LoadOrder(Domain):
     def __init__(self, ctx, guard, refresh=None):
         super().__init__(ctx, guard)
-        self.order_refresh = refresh if refresh is not None else OrderRefresh()
+        self.order_refresh = refresh if refresh is not None else RefreshMonitor()
 
     def _profile_root(self):
         return path_key(self.o.profile().absolutePath())
@@ -518,7 +471,7 @@ class LoadOrder(Domain):
     @staticmethod
     def _save_plugin_preimage(root, contents):
         path = staged_bytes(root, contents, '.recovery', 'plugins.txt.mo2aibridge-')
-        return {'path': path, 'sha256': hashlib.sha256(contents).hexdigest(), 'bytes': len(contents)}
+        return _file_evidence(path, contents)
 
     def write_plugins_txt(self, wanted, *, root=None, expected_sha256=None, recovery=None, prepared=None):
         """Persist only activation markers. MO2 refresh reloads these from disk.
@@ -630,15 +583,16 @@ class LoadOrder(Domain):
             return stamp(self.run_main(f), 'pluginOrder', applied=False)
         return self.change('pluginOrder', lambda: self._apply_order(body, order, f), on_main=False)
 
-    def _order_memory(self):
+    def _order_memory(self, *, indexes=False):
         import mobase
         pl = self.o.pluginList()
         names = list(pl.pluginNames())
         priorities = {n: pl.priority(n) for n in names}
-        return {'order': sorted(names, key=priorities.__getitem__),
-                'states': {n: bool(pl.state(n) & mobase.PluginState.ACTIVE) for n in names},
-                'priorities': priorities,
-                'loadOrders': {n: pl.loadOrder(n) for n in names}}
+        snapshot = dict(order=sorted(names, key=priorities.__getitem__), priorities=priorities,
+                        states={n: bool(pl.state(n) & mobase.PluginState.ACTIVE) for n in names})
+        if indexes:
+            snapshot['loadOrders'] = {n: pl.loadOrder(n) for n in names}
+        return snapshot
 
     def preservation_snapshot(self):
         """Read current plugin choices and their durable native representation only.
@@ -675,12 +629,8 @@ class LoadOrder(Domain):
         result = {'verified': False, 'files': {}}
         try:
             lines = {}
-            for name in ('loadorder.txt', 'plugins.txt'):
-                path = os.path.join(root, name)
-                with open(path, 'rb') as stream:
-                    raw = stream.read()
-                result['files'][name] = {'path': path, 'bytes': len(raw),
-                                         'sha256': hashlib.sha256(raw).hexdigest()}
+            for name, raw, info in _order_files(root):
+                result['files'][name] = info
                 lines[name] = [line.strip() for line in self._order_text(
                     raw, system=name == 'plugins.txt').splitlines()
                     if line.strip() and not line.lstrip().startswith('#')]
@@ -691,24 +641,20 @@ class LoadOrder(Domain):
                     for n in lines['plugins.txt']]
             listed = [name for name, _active in rows]
             listed_set = set(listed)
-            non_primary = [n for n in order if n.lower() not in primary]
-            active_non_primary = [n for n in non_primary if states[n]]
-            has_markers = any(active for _name, active in rows)
-            if has_markers:
-                states_match = all(states[name] == active for name, active in rows)
-                members_match = set(non_primary) <= listed_set
+            optional = {n for n in order if n.lower() not in primary}
+            active_optional = {n for n in optional if states[n]}
+            if any(active for _name, active in rows):
                 style = 'starred'
+                members_match = optional <= listed_set
+                states_match = all(states[name] == active for name, active in rows)
+            elif not active_optional and optional <= listed_set:
+                # Creation can save every non-primary plugin disabled without any star.
+                style, members_match, states_match = 'starred-inactive', True, True
             else:
-                # Gamebryo uses active-only plain names; Creation also retains inactive
-                # names, but then every non-primary state must be inactive to omit '*'.
+                # Plain Gamebryo lists contain only active plugins.
                 style = 'plain'
-                members_match = ((listed_set - {n for n in order if n.lower() in primary})
-                                 == set(active_non_primary))
+                members_match = (listed_set & optional) == active_optional
                 states_match = all(states[n] for n in listed)
-                if set(non_primary) <= listed_set and not any(states[n] for n in non_primary):
-                    members_match = True
-                    states_match = all(not states[n] for n in listed if n.lower() not in primary)
-                    style = 'starred-inactive'
             result.update(order=disk_order, plugins=listed, format=style,
                           statesVerified=states_match)
             result['verified'] = (disk_order == order and len(listed) == len(listed_set)
@@ -725,14 +671,10 @@ class LoadOrder(Domain):
         those priorities; native writers also return void on some silent failures.
         Exact disk and post-refresh evidence decide the operation's terminal state.
         """
-        runner = self.ctx.runner
-        if runner is not None and callable(getattr(runner, 'thread', None)):
-            from PyQt6.QtCore import QThread
-            if QThread.currentThread() is runner.thread():
-                raise ValueError(i18n.t('err.orderWorker'))
+        if self.ctx.on_qt_thread():
+            raise ValueError(i18n.t('err.orderWorker'))
         state = {'touched': False, 'phase': 'prepare'}
         result = None
-        wait = None
 
         def target():
             self.ctx.expected(body)
@@ -748,7 +690,7 @@ class LoadOrder(Domain):
             # Fail before native SafeWriteFile opens an interactive Shell retry
             # dialog for an already locked/read-only list. This does not reserve
             # the files against a later external lock.
-            for name in ('loadorder.txt', 'plugins.txt'):
+            for name in ORDER_FILES:
                 path = os.path.join(state['root'], name)
                 try:
                     winapi.check_file_replaceable(path)
@@ -756,17 +698,20 @@ class LoadOrder(Domain):
                     raise RuntimeError(i18n.t('err.orderFileUnavailable',
                                              path=path, reason=str(exc))) from exc
 
+        def readback():
+            disk = self._order_disk(state['root'], order, result['statesBefore'])
+            result.update(filesAfter=disk, persisted=disk['verified'])
+
         def observe(final=False, diagnostic=False):
             target()
-            memory = self._order_memory()
+            memory = self._order_memory(indexes=not diagnostic)
             result.update(after=memory['order'], statesAfter=memory['states'])
             same = memory['order'] == order and memory['states'] == result['statesBefore']
             if diagnostic:
                 result['memoryApplied'] = same
             else:
                 result['loadOrdersAfter'] = memory['loadOrders']
-            disk = self._order_disk(state['root'], order, result['statesBefore'])
-            result.update(filesAfter=disk, persisted=disk['verified'])
+            readback()
             if diagnostic:
                 return
             memory_ok = same and sorted(memory['priorities'].values()) == list(range(len(order)))
@@ -776,21 +721,22 @@ class LoadOrder(Domain):
                     n for n in order if result['statesBefore'][n])}
                 memory_ok = memory_ok and all(memory['loadOrders'][n] ==
                     active_indexes.get(n, -1) for n in order)
-            if not memory_ok or not disk['verified']:
+            if not memory_ok or not result['persisted']:
                 raise RuntimeError(i18n.t('err.orderPersistence'))
 
         def begin():
-            nonlocal result, wait
+            nonlocal result
             result = prepare()
             if 'before' not in result:
-                return False
+                return result
             stop = self.busy_refusal('pluginOrder')
             if stop:
-                result = stop
-                return False
+                return stop
             self.ctx.expected(body)
             state['root'] = self._profile_root()
             memory = self._order_memory()
+            if memory['order'] != result['before']:
+                raise RuntimeError(i18n.t('err.orderTarget'))
             result.update(statesBefore=memory['states'], persisted=False, memoryApplied=False,
                           nativeRoundtripVerified=False, refreshRequested=False, refreshed=False,
                           undoState={'route': '/plugins/state', 'body': {
@@ -806,14 +752,10 @@ class LoadOrder(Domain):
             self.order_refresh.attach(self.o.pluginList())
             # Save exact reversal bytes before either native file can be changed.
             state['phase'] = 'snapshot'
-            for name in ('loadorder.txt', 'plugins.txt'):
-                path = os.path.join(state['root'], name)
-                with open(path, 'rb') as stream:
-                    original = stream.read()
-                recovery = staged_bytes(state['root'], original, '-' + name + '.recovery',
-                                        '.mo2aibridge-order-')
-                result['filesBefore'][name] = {'path': path, 'recovery': recovery,
-                    'sha256': hashlib.sha256(original).hexdigest(), 'bytes': len(original)}
+            for name, original, info in _order_files(state['root']):
+                info['recovery'] = staged_bytes(state['root'], original, '-' + name + '.recovery',
+                                                '.mo2aibridge-order-')
+                result['filesBefore'][name] = info
             guard_step()
             state.update(touched=True, phase='set-order')
             self.o.pluginList().setLoadOrder(order)
@@ -827,8 +769,7 @@ class LoadOrder(Domain):
             feature.writePluginLists(self.o.pluginList())
             target()
             state['phase'] = 'disk-readback'
-            result['filesAfter'] = self._order_disk(state['root'], order, memory['states'])
-            result['persisted'] = result['filesAfter']['verified']
+            readback()
             if not result['persisted']:
                 raise RuntimeError(i18n.t('err.orderPersistence'))
             state['phase'] = 'native-readback'
@@ -838,19 +779,20 @@ class LoadOrder(Domain):
             result['nativeRoundtripVerified'] = True
             state['phase'] = 'refresh'
             guard_step('op.refresh')
-            wait = self.order_refresh.watch(self.o, 'err.orderCapability')
+
+        def before_refresh():
             guard_step('op.refresh')
             result['refreshRequested'] = True
-            self.o.refresh(True)
-            return True
 
         try:
-            if not self.run_main(begin):
-                return result
+            status = self.order_refresh.cycle(self.ctx, begin, before_refresh,
+                                              self.timeout('pluginOrderRefresh'))
+            if isinstance(status, dict):
+                return status
             state['phase'] = 'refresh-wait'
-            if not wait['event'].wait(self.timeout('pluginOrderRefresh')):
+            if status == 'timeout':
                 raise RuntimeError(i18n.t('err.orderRefreshTimeout'))
-            if not wait['complete']:
+            if status != 'observed':
                 raise RuntimeError(i18n.t('err.orderPersistence'))
             state['phase'] = 'refresh-readback'
             def final():
@@ -872,6 +814,3 @@ class LoadOrder(Domain):
                 except Exception as read_error:
                     result['readbackError'] = str(read_error)
             return result
-        finally:
-            if wait is not None:
-                self.order_refresh.release(wait)

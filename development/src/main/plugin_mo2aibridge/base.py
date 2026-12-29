@@ -179,6 +179,13 @@ class Context(object):
                                                 cfg.get('operationWaitSec'),
                                                 cfg.get('operationStageLimit'), note)
 
+    def on_qt_thread(self):
+        thread = getattr(self.runner, 'thread', None)
+        if not callable(thread):
+            return False
+        from PyQt6.QtCore import QThread
+        return QThread.currentThread() == thread()
+
     def expected(self, body):
         """Check target fields on Qt and return the profile from the same observation."""
         profile = self.o.profile().name()
