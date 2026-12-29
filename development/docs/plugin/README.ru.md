@@ -12,7 +12,9 @@
 **Дополнение Research.** При закрытом MO2 распакуйте архив Research для Windows x64
 той же версии в тот же каталог `plugins`. Проверьте наличие `mo2aibridge\research\manifest.json`.
 При обновлении дополнения заменяйте только эту подпапку. После перезапуска агент
-увидит Research в возможностях сеанса и сможет проверить совместимость сборки через Bridge. См. `research/README.ru.md`.
+увидит Research в возможностях сеанса и сможет проверить совместимость сборки через Bridge.
+Для самостоятельной проверки активного профиля выберите **Research — анализ профиля**
+в меню инструментов MO2. См. `research/README.ru.md`.
 Основной плагин можно использовать отдельно.
 
 | Настройка | По умолчанию | Смысл |
@@ -60,7 +62,7 @@
 | Состояние и файлы | `reading.py`, `inspection.py`, `vfsverify.py`, `peinfo.py` |
 | Установка | `archives.py`, `fomod.py`, `install.py`, `installationaudit.py`, `nativeinstall.py`, `provenance.py` |
 | Модели MO2 | `mods.py`, `profiles.py`, `loadorder.py` |
-| Интерфейс и процессы | `nativeui.py`, `modalui.py`, `launch.py`, `programs.py`, `research_jobs.py` |
+| Интерфейс и процессы | `nativeui.py`, `modalui.py`, `launch.py`, `programs.py`, `research_jobs.py`, `research_ui.py` |
 | Nexus | `updates.py`, `updatepolicy.py` |
 | Настройки, языки и журнал | `config.py`, `i18n.py`, `journal.py` |
 

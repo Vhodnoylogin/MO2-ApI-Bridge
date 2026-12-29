@@ -4,7 +4,7 @@
 
 Research adds six read-only modes to MO2 ApI Bridge on Windows x64. An agent can
 investigate every saved profile of a Skyrim SE or VR instance without switching
-profiles or starting the game. The running Bridge provides the only user interface.
+profiles or starting the game. You can check the active profile directly in MO2.
 
 ## Install and connect
 
@@ -25,7 +25,20 @@ profiles or starting the game. The running Bridge provides the only user interfa
    `capabilities.research.available:true`. Check `modes` and `protocolVersion:2`
    **inside** `capabilities.research`. Read `GET /help` for all request fields.
 
-## Check a build
+## Analyze the active profile in MO2
+
+With Bridge running, choose **Research — Analyze Profile** from the MO2 tools menu.
+The window starts a background compatibility check of the active profile's saved files.
+Keep the profile and its files unchanged until it finishes. Closing the window during
+analysis cancels its own job. Another request already running in Bridge stays untouched.
+
+Check input coverage first. Filter the table by category or search by file or rule.
+Select a finding to read its evidence and rule-based recommendation. **Copy JSON** copies
+the full report, which can contain local paths. Nothing is exported automatically.
+An agent can read the same job using the displayed ID and the API while Bridge retains it.
+The analyzer runs locally without a language model. Risks and review items need interpretation.
+
+## Check a build via the API
 
 Send `POST /research/start` with a JSON body. This checks every saved profile of the connected instance.
 

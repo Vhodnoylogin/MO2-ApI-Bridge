@@ -12,7 +12,9 @@ Copy the `mo2aibridge` folder into `<MO2>\plugins\` and restart MO2. It appears 
 **Optional Research extension.** With MO2 closed, extract the matching Windows x64
 Research archive to the same `plugins` folder. Check for `mo2aibridge\research\manifest.json`.
 Replace only that subfolder when updating the extension. After restarting, an agent can
-discover Research in the session capabilities and request static compatibility analysis through Bridge. See the included `research/README.md`.
+discover Research in the session capabilities and request static compatibility analysis through Bridge.
+To check the active profile yourself, choose **Research — Analyze Profile** in the MO2 tools menu.
+See the included `research/README.md`.
 The main plugin does not require this download.
 
 | Setting | Default | Meaning |
@@ -60,7 +62,7 @@ Copy `locale/en` to a directory named after the new language code. Translate the
 | State and files | `reading.py`, `inspection.py`, `vfsverify.py`, `peinfo.py` |
 | Installation | `archives.py`, `fomod.py`, `install.py`, `installationaudit.py`, `nativeinstall.py`, `provenance.py` |
 | MO2 models | `mods.py`, `profiles.py`, `loadorder.py` |
-| User interface and processes | `nativeui.py`, `modalui.py`, `launch.py`, `programs.py`, `research_jobs.py` |
+| User interface and processes | `nativeui.py`, `modalui.py`, `launch.py`, `programs.py`, `research_jobs.py`, `research_ui.py` |
 | Nexus | `updates.py`, `updatepolicy.py` |
 | Settings, languages and logs | `config.py`, `i18n.py`, `journal.py` |
 

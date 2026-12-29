@@ -48,6 +48,8 @@ python -B development/src/test/run.py --offline
 The bundle check uses the extracted host, worker and Research analyzer with a synthetic organizer.
 The tests start an authenticated local HTTP server, run native reads through the
 Qt dispatcher and cover all six modes, nested findings, partial inputs, saved scope, cancellation and timeouts.
+The menu test opens the modeless Qt report and checks that the API returns the same
+single-profile result under the ID displayed in the window.
 Keep these files separate from real installations. A passing package test does
 not establish that an installed copy is loaded by MO2.
 
@@ -130,6 +132,7 @@ to be loud, not papered over.
 | `test_launch_validation.py` | no | malformed/nonfinite/oversized waits refused before process creation |
 | `test_launch_observation.py` | no | operation correlation, verified launch identities and native Win32 exit observations using disposable processes |
 | `test_modalui.py` | no, uses PyQt6 | visible modal text, disabled buttons, nested windows and editable-input exclusion |
+| `test_research_ui.py` | no, uses PyQt6 | optional menu, active profile, nonblocking polling, cancellation, agent job ownership, filters and JSON copy |
 | `test_vfs_verify.py` | no | batch VFS observations, archive and loose-file distinction, hash limits and consistent profile evidence |
 | `test_update_targets.py` | no | pure update verdicts, game-scoped identities, absent downloads and per-sweep page reuse |
 | `test_busy_state.py` | no | deterministic concurrent callbacks, stale observations, mixed launch ownership and detached snapshots |

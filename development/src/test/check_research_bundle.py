@@ -92,6 +92,13 @@ def run(folder, plugin):
     before = set(sys.modules)
 
     class Portable(BridgeHost):
+        @classmethod
+        def setUpClass(cls):
+            os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+            from PyQt6.QtWidgets import QApplication
+            cls.app = QApplication.instance() or QApplication([])
+            cls.app.setQuitOnLastWindowClosed(False)
+
         def api(self, path, body=None, *, code=200, access='research'):
             token = self.args.token_file.read_text('ascii') if access == 'research' else self.admin
             if access == 'invalid':
@@ -394,6 +401,32 @@ def run(folder, plugin):
             missing = self.finish(self.api('research/start', dict(body, archives=['missing.zip'])))
             self.assertFalse(missing['complete'])
             self.assertEqual(missing['result']['issues'], [dict(archive='missing.zip', reason='not-found')])
+
+        def test_profile_menu_and_agent_share_one_worker_report(self):
+            from PyQt6.QtTest import QTest
+            package = importlib.import_module(self.plugin)
+            with patch.object(sys.modules['mobase'], 'IPluginInstallerSimple', object, create=True):
+                bridge, _, tool = package.createPlugins()
+            bridge._svc = self.svc
+            tool.display()
+            window = tool._dialog
+            self.addCleanup(window.close)
+            identifier = window.job
+            self.assertTrue(identifier, window.status.text())
+            self.assertIn(identifier, window.identity.text())
+            deadline = time.monotonic() + 20
+            while window.timer.isActive() and time.monotonic() < deadline:
+                QTest.qWait(20)
+            job = self.api('research/status?id=' + identifier)
+            self.assertEqual(job['state'], 'done', job.get('error'))
+            self.assertEqual(job['profile'], self.args.profile)
+            self.assertEqual(job['mode'], 'compatibility')
+            self.assertEqual(job['result'], window.report, window.status.text())
+            profile, = window.report['profiles']
+            self.assertEqual(profile['profile'], self.args.profile)
+            self.assertEqual(window.table.topLevelItemCount(), len(profile['findings']))
+            self.assertTrue(window.copy.isEnabled())
+            self.assertFalse(self.svc.ctx.operations.records)
 
         def test_compatibility_all_profiles_and_pages(self):
             caps = self.api('session')['capabilities']['research']
