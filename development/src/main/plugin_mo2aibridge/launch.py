@@ -459,6 +459,12 @@ class Launcher(Domain):
             verify()
         title = winapi.window_text(hwnd)
         if action == 'close':
+            if winapi.window_pid(hwnd) == os.getpid():
+                def primary():
+                    window = self.ctx.downloads.main
+                    return window is None or int(window.effectiveWinId() or 0) == hwnd
+                if self.run_main(primary, timeout=2):
+                    raise ValueError('Use guarded target=mo2 to close the MO2 main window')
             winapi.close(hwnd, before_post=verify)
             return {'hwnd': hwnd, 'title': title, 'did': 'close'}
         if action == 'click':

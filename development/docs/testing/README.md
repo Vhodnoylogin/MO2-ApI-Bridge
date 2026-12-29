@@ -23,6 +23,54 @@ provides a disposable test window for `test_busy_live.py`.
 projects, HKX labels and independent input and output CRCs. It uses temporary
 fixtures without invoking generators.
 
+### Download-aware shutdown on MO2 2.5.2
+
+The [offline Qt tests](../../src/test/test_download_activity.py) exercise
+unfiltered rows, resets, translations, staleness, independent listeners and
+late cancellation. Use [the API contract](../../src/main/plugin_mo2aibridge/API.md#live-download-activity)
+for the target fields and the difference between a scheduled and an observed exit.
+
+For an end-to-end check, reserve one existing test instance at a time.
+Preserve the installation, INI, settings and profile files. Use a temporary
+profile, a private empty download directory and a loopback HTTP server.
+Keep game processes stopped. Exercise these steps on both SE and VR.
+
+1. Have a temporary MO2 tool call `startDownloadURLs` for two distinct ZIPs.
+   Send 64 KiB of each and hold the rest. Start the owned Autotest shutdown
+   path. Reject an earlier idle observation. A one-second Queue wait must
+   expire while both files are in progress.
+2. Release one file, leave the second open beyond the old 12-second shutdown
+   window and check for one active transfer. Complete the second file.
+   Check independent listeners and the events from the same boot.
+3. In a separate race check, start a third download following the first idle
+   and before the final client check. Require zero close requests until this
+   file is complete and the model has settled again.
+4. Start a fourth download immediately after acknowledgement of a scheduled
+   request, before the 150 ms Qt callback. Match the deferral to its exact
+   operation. Require a new idle generation before one fresh request.
+5. Verify the exact file set once the final rename and metadata writes settle.
+   Check the bytes, SHA-256 and ZIP integrity of every download and confirm
+   the final directory contents again after process exit.
+   MO2 can leave a companion `.unfinished.meta` after a completed transfer.
+   Distinguish this metadata from an incomplete `.unfinished` archive.
+   Verify the original PID exited normally, restore and verify the prior
+   installation and profiles, then release the reservation and remove fixtures.
+
+On 2026-12-29, both test instances passed this procedure with Bridge
+`8f23242` and the Autotest client `8fa3bdf` combined with `dcf68d3`.
+The shared queue (0.5.1) reserved the host. The candidate Queue (0.5.5)
+observed the live transfers. A test controller invoked the owned shutdown
+path without starting Skyrim.
+
+| Instance | Fourth transfer started after the first acknowledgement | Final close request after transfer four finished | Valid ZIPs | MO2 exit code |
+| --- | ---: | ---: | ---: | ---: |
+| SE | ≤ 32 ms | 2.32 s | 4/4 | 0 |
+| VR | ≤ 21 ms | 2.27 s | 4/4 | 0 |
+
+These timings are observations from the test runs. The regression check
+is that the first operation was explicitly deferred and the final request
+followed a fresh idle observation.
+
 ### Package check
 
 Run from the Bridge repository using Python 3.11+ and 7-Zip. Point `$auto` at a

@@ -1,0 +1,265 @@
+"""Live MO2 download barrier. Never infer a transfer from files in shared Downloads."""
+from collections import Counter
+import os
+
+from . import downloadchannel as channel, nativeinstall, operations
+
+
+# In MO2 2.5.2 DownloadList::data has no text for DOWNLOADING (progress
+# delegate) or NOFETCH (the final rename). Both must block an automated close.
+_STATES = {
+    'active': ('Started', 'Pausing', 'Canceling', 'Fetching Info'),
+    'pending': ('Pending',),
+    'paused': ('Paused',),
+    'failed': ('Error', 'Canceled'),
+    'finished': ('Downloaded', 'Installed', 'Uninstalled'),
+}
+QUIET_MS = 1500
+STALE_MS = 5000
+
+
+def labels(translate):
+    result = {None: 'active', '': 'active'}
+    for category, texts in _STATES.items():
+        for text in texts:
+            label = translate('DownloadList', text)
+            previous = result.setdefault(label, category)
+            if previous != category:
+                result[label] = 'unknown'
+    return result
+
+
+class DownloadActivity:
+    """Qt owns the observations. HTTP reads an immutable snapshot without waiting."""
+
+    def __init__(self, ctx, events):
+        self.ctx = ctx
+        self.events = events
+        self.publisher = self.timer = self.model = self.window = None
+        self.main = None
+        self.closing = False
+        self.current = None
+        self.quiet_since = None
+        self.resetting = False
+        self.rows = []
+
+    def start(self, window):
+        from PyQt6.QtCore import QTimer
+
+        self.window = window
+        if os.name == 'nt':
+            try:
+                self.publisher = channel.Publisher()
+            except (OSError, ValueError, TypeError):
+                self.ctx.note('Launch Queue download notifications unavailable')
+        self.timer = QTimer()
+        self.timer.timeout.connect(self.refresh)
+        self.refresh()
+        self.timer.start(1000)
+
+    def _connect(self, model):
+        if self.model is model:
+            return
+        if self.model is not None:
+            self._disconnect()
+        self.model = model
+        model.modelAboutToBeReset.connect(self._reset)
+        model.modelReset.connect(self._rescan)
+        model.dataChanged.connect(self._changed)
+        model.destroyed.connect(self._gone)
+
+    def _disconnect(self):
+        previous, self.model = self.model, None
+        if previous is not None:
+            for name, fn in (('dataChanged', self._changed), ('modelAboutToBeReset', self._reset),
+                             ('modelReset', self._rescan), ('destroyed', self._gone)):
+                try:
+                    getattr(previous, name).disconnect(fn)
+                except (RuntimeError, TypeError):
+                    pass
+
+    def _gone(self, *_):
+        self.model = None
+        self._reset()
+
+    def _reset(self):
+        self.rows = []
+        self.resetting = True
+        if not self.ctx.stopping:
+            self._observe({'unknown': 1})
+
+    def _rescan(self):
+        self.resetting = False
+        self.refresh()
+
+    def _classify(self, i):
+        return self.states.get(self.model.index(i, 1).data(), 'unknown')
+
+    def _changed(self, first, last, *_):
+        # A progress update usually has no effect on the barrier.
+        if self.resetting or self.ctx.stopping:
+            return
+        try:
+            if not 0 <= first.row() <= last.row() < len(self.rows):
+                return self.refresh()
+            indexes = range(first.row(), last.row() + 1)
+            values = [self._classify(i) for i in indexes]
+            if self.rows[indexes.start:indexes.stop] != values:
+                self.rows[indexes.start:indexes.stop] = values
+                self._observe(Counter(self.rows))
+        except Exception:
+            self._observe({'unknown': 1})
+
+    def refresh(self):
+        if self.ctx.stopping:
+            return
+        try:
+            from PyQt6.QtCore import QCoreApplication
+            from PyQt6.QtWidgets import QApplication
+            window = self.window
+            if window is None:
+                if not isinstance(QCoreApplication.instance(), QApplication):
+                    raise ValueError('No main window')
+                window, = [w for w in QApplication.topLevelWidgets()
+                           if w.metaObject().className() == 'MainWindow']
+            _, model = nativeinstall.download_model(self.ctx.o, window)
+            self.main = window
+            if model is not self.model:
+                self._connect(model)
+                self.resetting = False
+            if self.resetting:
+                return self._observe({'unknown': 1})
+            self.states = labels(QCoreApplication.translate)
+            self.rows = [self._classify(i) for i in range(model.rowCount())]
+            counts = Counter(self.rows)
+        except Exception:
+            self.rows = []
+            self.main = None
+            counts = {'unknown': 1}
+        self._observe(counts)
+
+    def _observe(self, counts):
+        now = channel.ticks()
+        prev = self.current
+        if prev and not 0 <= now - prev['updatedTickMs'] <= STALE_MS:
+            self.quiet_since = None
+        values = {name: counts.get(name, 0)
+                  for name in ('active', 'pending', 'paused', 'failed', 'unknown')}
+        if values['active'] or values['pending']:
+            state = 'busy'
+        elif values['unknown']:
+            state = 'unknown'
+        elif values['failed']:
+            state = 'failed'
+        elif values['paused']:
+            state = 'paused'
+        else:
+            if self.quiet_since is None:
+                self.quiet_since = now
+            state = 'idle' if now - self.quiet_since >= QUIET_MS else 'settling'
+        if state not in ('idle', 'settling'):
+            self.quiet_since = None
+        values.update(state=state, closeBlocked=state != 'idle')
+        if state == 'unknown' and self.resetting and self.model is not None:
+            values['reason'] = 'model-reset'
+        changed = (not prev or prev.get('reason') != values.get('reason')
+                   or any(prev.get(key) != value for key, value in values.items()))
+        seq = (prev['seq'] if prev else 0) + int(changed)
+        self.current = dict(values, schema=channel.SCHEMA, pid=os.getpid(),
+                            birth=self.publisher.birth if self.publisher else None,
+                            serverBootId=self.ctx.boot_id, instanceId=self.ctx.instance_id,
+                            seq=seq, updatedTickMs=now)
+        if self.publisher:
+            try:
+                self.publisher.send(self.current, changed)
+            except (OSError, ValueError):
+                self.publisher.close()
+                self.publisher = None
+        if changed:
+            self.events.add('downloads.' + state, download=self.current)
+
+    def snapshot(self):
+        row = self.current
+        if row and not self.ctx.stopping and 0 <= channel.ticks() - row['updatedTickMs'] <= STALE_MS:
+            return dict(row)
+        return dict(schema=channel.SCHEMA, state='unknown', closeBlocked=True,
+                    reason='stale' if row else 'unavailable')
+
+    def request_close(self, service, body):
+        """One explicit, guarded main-window close. Notifications never call this."""
+        from PyQt6.QtCore import QTimer
+        from PyQt6.QtWidgets import QApplication
+        from .base import DANGER_KEY, DANGER_VALUE
+
+        if (body.get('action') != 'close' or body.get(DANGER_KEY) != DANGER_VALUE
+                or 'hwnd' in body or 'key' in body
+                or not all(body.get(k) for k in ('expectedServerBootId', 'expectedInstance', 'expectedProfile'))
+                or any(type(body.get(k)) is not int for k in
+                       ('expectedPid', 'expectedBirth', 'expectedDownloadSeq', 'expectedTickMs'))):
+            raise ValueError('Explicit MO2 close requires acknowledgement, session and download identity')
+
+        # Capture the tracked HTTP operation before crossing to the Qt thread.
+        # Only this exact record can attest that close() was never called.
+        record = operations.active()
+
+        def checked(original=None):
+            if self.ctx.stopping:
+                raise ValueError('Bridge stopping')
+            boundary = self.ctx.read_boundary(body)
+            if not service.guard.game_exe or service.guard.busy(refresh_game=False):
+                raise ValueError('MO2 busy or game unknown')
+            if service.research.running() or QApplication.activeModalWidget() is not None:
+                raise ValueError('Research or modal window active')
+            # The caller's idle observation is only a hint. Re-read even if Qt has
+            # not delivered dataChanged yet, including rows filtered from the UI.
+            self.refresh()
+            row = self.snapshot()
+            if (not self.main or not self.main.isEnabled() or not row.get('birth')
+                    or (original is not None and original != boundary)
+                    or (row['pid'], row['birth']) != (body['expectedPid'], body['expectedBirth'])
+                    or not 0 <= channel.ticks() - body['expectedTickMs'] <= STALE_MS):
+                raise ValueError('MO2 download state changed, busy or unavailable')
+            if (record is not None and record.caller_operation and record.route == '/window'
+                    and 0 < body['expectedDownloadSeq'] < row['seq']
+                    and (row['state'] in ('busy', 'settling', 'idle') or row.get('reason') == 'model-reset')):
+                record.stage('mo2CloseDeferredForDownloads')
+                return None
+            if row['closeBlocked'] or row['seq'] != body['expectedDownloadSeq']:
+                raise ValueError('MO2 download state changed, busy or unavailable')
+            return boundary
+
+        def schedule():
+            if self.closing:
+                raise ValueError('MO2 close already pending')
+            boundary = checked()
+            result = dict(target='mo2', requested=boundary is not None, shutdownObserved=False,
+                          pid=os.getpid(), downloadSeq=body['expectedDownloadSeq'])
+            if boundary is None:
+                return dict(result, applied=False, reason='downloadsChanged')
+
+            def finish():
+                try:
+                    if checked(boundary) is not None:
+                        self.main.close()
+                except Exception:
+                    self.ctx.note('MO2 close cancelled after final state check')
+                finally:
+                    self.closing = False
+
+            # Do not tear down HTTP while its Qt caller is waiting on this job.
+            QTimer.singleShot(150, finish)
+            self.closing = True
+            return result
+
+        return self.ctx.run_main(schedule, timeout=2)
+
+    def close(self):
+        if self.timer:
+            self.timer.stop()
+            self.timer = None
+        self._disconnect()
+        if self.publisher:
+            self.publisher.close()
+            self.publisher = None
+        self.current = self.window = self.main = self.quiet_since = None
+        self.rows = []

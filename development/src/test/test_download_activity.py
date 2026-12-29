@@ -1,0 +1,259 @@
+"""Transfer lifecycle driven by the same unfiltered Qt fixture used for installation."""
+from importlib import import_module
+import os
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, os.path.dirname(__file__))
+import test_native_adapter as adapter
+
+if not adapter.QApplication:
+    raise SystemExit(77)
+
+activity = import_module(adapter.common.NAME + '.downloadactivity')
+Services = import_module(adapter.common.NAME + '.services').Services
+
+
+class Transfers(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        adapter.NativeDownloadTests.setUpClass()
+
+    def setUp(self):
+        self.fx = adapter.NativeDownloadTests()
+        self.fx.setUp()
+        self.addCleanup(self.fx.tearDown)
+        self.model = self.fx.model
+        self.svc = Services(self.fx.organizer, lambda f, **_: f(), self.fx.temp.name)
+        self.monitor = self.svc.ctx.downloads
+        self.addCleanup(self.monitor.close)
+        self.clock = 10000
+        timer = patch.object(activity.channel, 'ticks', lambda: self.clock)
+        timer.start()
+        self.addCleanup(timer.stop)
+        self.monitor.start(self.fx.window)
+
+    def status(self, expected):
+        row = self.monitor.snapshot()
+        self.assertEqual(row['state'], expected, row)
+        self.assertEqual(row['closeBlocked'], expected != 'idle')
+        return row
+
+    def change(self, status, first=0, last=1):
+        self.model.status = status
+        self.model.dataChanged.emit(self.model.index(first, 0), self.model.index(last, 7))
+
+    def test_hidden_transfer_finalization_and_second_file(self):
+        self.assertEqual(self.fx.proxy.rowCount(), 0)
+        self.status('settling')
+        self.clock += 2000
+        self.monitor.refresh()
+        start = self.status('idle')
+        self.assertEqual(self.svc._events({})['downloadActivity'], start)
+        self.fx.window.setEnabled(False)
+        self.change('Pending')
+        self.assertEqual(self.status('busy')['pending'], 2)
+        self.change(None)
+        seq = self.status('busy')['seq']
+        self.change(None)
+        self.assertEqual(self.status('busy')['seq'], seq)
+        self.change('Downloaded', 0, 0)
+        self.assertEqual(self.status('busy')['active'], 1)
+        self.change('Fetching Info', 1, 1)
+        self.status('busy')
+        self.change('Downloaded')
+        self.status('settling')
+        self.clock += 1400
+        self.change('Started')
+        self.status('busy')
+        self.change('Installed')
+        self.clock += 2000
+        self.monitor.refresh()
+        last = self.status('idle')
+        result = self.svc.events({'after': '0'})
+        rows = [e for e in result['events'] if e['downloadActivity']['seq'] > start['seq']]
+        self.assertEqual(sum(e['type'] == 'downloads.idle' for e in rows), 1)
+        self.assertEqual(rows[-1]['downloadActivity'], last)
+        self.assertEqual(result['profileCursor'], 0)
+        self.svc.event_log.add('plugins.moved')
+        self.assertEqual(self.svc.events({})['profileCursor'], result['cursor'] + 1)
+        self.assertEqual(self.fx.refresh_count, 0)
+
+    def test_pause_failure_unknown_and_stale_are_not_success(self):
+        for label, state in ((None, 'busy'), ('Pausing', 'busy'), ('Paused', 'paused'),
+                             ('Canceling', 'busy'), ('Canceled', 'failed'), ('Error', 'failed'),
+                             ('Unsupported', 'unknown'), ('Uninstalled', 'settling')):
+            self.change(label)
+            self.status(state)
+        self.clock += 2000
+        self.monitor.refresh()
+        self.status('idle')
+        self.clock += 5100
+        self.assertEqual(self.status('unknown')['reason'], 'stale')
+        self.monitor.refresh()
+        self.status('settling')
+        self.clock += 2000
+        self.monitor.refresh()
+        self.status('idle')
+        self.svc.ctx.stopping = True
+        self.monitor.close()
+        self.change('Started')
+        self.status('unknown')
+
+    def test_reset_recheck_and_filtered_unsupported_model(self):
+        self.model.beginResetModel()
+        self.assertEqual(self.status('unknown').get('reason'), 'model-reset')
+        self.model.status = 'Started'
+        self.model.endResetModel()
+        self.assertNotIn('reason', self.status('busy'))
+        self.fx.view.setObjectName('wrong')
+        self.monitor.refresh()
+        self.status('unknown')
+        self.fx.view.setObjectName('downloadView')
+        self.model.status = None
+        self.monitor.refresh()
+        self.status('busy')
+
+    def test_translations_and_collisions(self):
+        tr = {'Pending': 'Ожидание', 'Installed': 'Установлен'}
+        self.assertEqual(activity.labels(lambda _, text: tr.get(text, text))['Ожидание'], 'pending')
+        self.assertEqual(activity.labels(lambda *_: 'ambiguous')['ambiguous'], 'unknown')
+
+    def close_request(self):
+        self.clock += 2000
+        self.monitor.refresh()
+        row = self.status('idle')
+        self.svc.guard.game_exe = 'skyrimvr.exe'
+        self.enterContext(patch.object(self.svc.guard, 'busy', return_value=None))
+        self.fx.organizer.profile = lambda: SimpleNamespace(name=lambda: 'test')
+        return dict(target='mo2', action='close', expectedProfile='test',
+                    expectedInstance=row['instanceId'], expectedServerBootId=row['serverBootId'],
+                    expectedPid=row['pid'], expectedBirth=row['birth'], expectedDownloadSeq=row['seq'],
+                    expectedTickMs=row['updatedTickMs'],
+                    iUnderstandTheRisk='yes-I-read-the-docs-and-accept-irreversible-changes')
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows close guard')
+    def test_automatic_close_requires_explicit_matching_live_request(self):
+        body = self.close_request()
+        for key in body.keys() - {'target'}:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.svc.window(dict(body, **{key: None}))
+        for key in ('expectedProfile', 'expectedInstance', 'expectedServerBootId'):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.svc.window(dict(body, **{key: 'foreign'}))
+        for key in ('expectedDownloadSeq', 'expectedPid', 'expectedBirth', 'expectedTickMs'):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.svc.window(dict(body, **{key: body[key] + 1}))
+        self.svc.guard.busy.return_value = {'busy': True}
+        with self.assertRaises(ValueError):
+            self.svc.window(body)
+        self.svc.guard.busy.return_value = None
+        self.fx.window.setEnabled(False)
+        with self.assertRaises(ValueError):
+            self.svc.window(body)
+        self.fx.window.setEnabled(True)
+        self.model.status = 'Pending'  # No signal before the synchronous Qt rescan.
+        with self.assertRaises(ValueError):
+            self.svc.window(body)
+        self.assertFalse(self.monitor.closing)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows close guard')
+    def test_queued_close_rechecks_live_rows_before_touching_main_window(self):
+        body = self.close_request()
+        with patch('PyQt6.QtCore.QTimer.singleShot') as delayed, patch.object(self.fx.window, 'close') as close:
+            self.assertTrue(self.svc.window(body)['requested'])
+            with self.assertRaises(ValueError):
+                self.svc.window(body)
+            finish = delayed.call_args.args[1]
+            self.model.status = None
+            finish()
+            close.assert_not_called()
+            self.assertFalse(self.monitor.closing)
+            self.change('Downloaded')
+            self.clock += 1600
+            self.monitor.refresh()
+            with self.assertRaises(ValueError):
+                self.svc.window(body)
+            row = self.status('idle')
+            body.update(expectedDownloadSeq=row['seq'], expectedTickMs=row['updatedTickMs'])
+            self.assertFalse(self.svc.window(body)['shutdownObserved'])
+            delayed.call_args.args[1]()
+            close.assert_called_once_with()
+
+    @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
+    def test_download_deferral_belongs_to_the_exact_window_operation(self):
+        body = dict(self.close_request(), operationId='one')
+        record = activity.operations.Record('tracked', '/window', body)
+        with patch('PyQt6.QtCore.QTimer.singleShot') as timer, patch.object(self.fx.window, 'close') as close, \
+                patch.object(activity.operations, 'active', return_value=record):
+            self.assertTrue(self.svc.window(body)['requested'])
+            finish = timer.call_args.args[1]
+            self.change('Started')
+            finish()
+            self.assertEqual([s['stage'] for s in record.snapshot()['stages']], ['mo2CloseDeferredForDownloads'])
+            self.assertFalse(self.monitor.closing)
+            deferred = activity.operations.Record('second', '/window', dict(body, operationId='two'))
+            with patch.object(activity.operations, 'active', return_value=deferred):
+                refused = self.svc.window(dict(body, operationId='two'))
+                self.assertFalse(refused['requested'])
+                self.assertFalse(refused['applied'])
+                self.assertEqual(refused['reason'], 'downloadsChanged')
+            self.assertEqual(timer.call_count, 1)
+            close.assert_not_called()
+
+    @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
+    def test_profile_change_never_attests_to_a_download_deferral(self):
+        body = dict(self.close_request(), operationId='one')
+        record = activity.operations.Record('tracked', '/window', body)
+        with patch('PyQt6.QtCore.QTimer.singleShot') as timer, patch.object(self.fx.window, 'close') as close, \
+                patch.object(activity.operations, 'active', return_value=record):
+            self.assertTrue(self.svc.window(body)['requested'])
+            self.change('Started')
+            self.fx.organizer.profile = lambda: SimpleNamespace(name=lambda: 'another')
+            timer.call_args.args[1]()
+            self.assertEqual(record.snapshot()['stages'], [])
+            close.assert_not_called()
+
+    @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
+    def test_transition_broadcasts_to_every_subscriber_but_heartbeat_does_not(self):
+        from ctypes import WinDLL, wintypes
+        kernel = WinDLL('kernel32', use_last_error=True)
+        kernel.OpenEventW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
+        kernel.OpenEventW.restype = wintypes.HANDLE
+        kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+
+        def subscribe():
+            status = self.monitor.snapshot()
+            name = (f"Local\\MO2Bridge.Downloads.1.{status['pid']}.{status['birth']}."
+                    f"{status['serverBootId']}.{status['seq']}.changed")
+            handle = kernel.OpenEventW(0x00100000, False, name)
+            self.assertTrue(handle)
+            self.addCleanup(kernel.CloseHandle, handle)
+            return handle
+
+        first, second = subscribe(), subscribe()
+        self.monitor.refresh()
+        self.assertEqual(kernel.WaitForSingleObject(first, 0), 258)
+        self.change('Started')
+        for handle in (first, second):
+            self.assertEqual(kernel.WaitForSingleObject(handle, 0), 0)
+        current = subscribe()
+        self.assertEqual(kernel.WaitForSingleObject(current, 0), 258)
+        self.monitor.close()
+        self.assertEqual(kernel.WaitForSingleObject(current, 0), 0)
+
+    @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
+    def test_pid_birth_and_snapshot_per_boot(self):
+        row = self.monitor.snapshot()
+        self.assertGreater(row['birth'], 0)
+        self.assertEqual(row['pid'], os.getpid())
+        self.assertEqual(row['serverBootId'], self.svc.ctx.boot_id)
+        self.assertEqual(row['instanceId'], self.svc.ctx.instance_id)
+        self.assertNotIn('path', str(row).lower())
+
+
+if __name__ == '__main__':
+    unittest.main()

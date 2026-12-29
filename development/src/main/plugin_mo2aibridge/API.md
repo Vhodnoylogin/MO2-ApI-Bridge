@@ -34,8 +34,8 @@ token from disk can still control the manager. Reports may contain private local
 |---|---|---|---|
 | GET /help | R | none | version and this complete document as markdown |
 | GET /session | R | none | instance, boot, PID, package digest, capabilities and mutation state |
-| GET /events | R | after?, serverBootId? | bounded native change notifications, cursor, loss indicator and hook availability |
-| GET /ping | R | none | readiness, busy state, profile, game, paths and MO2 version when available |
+| GET /events | R | after?, serverBootId? | bounded native change notifications, download transitions and current downloadActivity, cursor, loss indicator and hook availability |
+| GET /ping | R | none | readiness, process busy state, downloadActivity, profile, game, paths and MO2 version when available |
 | GET /api | R | none | live mobase interface members, not HTTP commands |
 | GET /operations | R | id or jobId | tracked operation or pending Qt job status and evidence |
 
@@ -44,6 +44,58 @@ Treat the manager as available only when `/ping` reports `ok: true`, `busyKnown:
 Use the `capabilities` object in `/session` to discover `profiles`, `vfsBatchPathLimit` and `modToggleBatchLimit` before planning requests.
 
 Poll `/events` without a cursor once before reading the initial state. Send the returned `cursor` as `after` and the same `serverBootId` on each poll. The response includes up to 256 notifications, oldest first. Save the new cursor. On `lost=true` reread affected state in full. A cursor from another boot, an expired cursor or a future cursor requires resynchronization. A false entry in `hooks` means the corresponding native subscription is unavailable. These notifications can miss external filesystem changes. Use `type` to choose which state to reread. Mod and plugin changes can include `names` for up to 32 items. Refresh events alone never confirm a write. Also compare `mutation.generation` and `mutation.active` across polls. If either changes, reread the relevant state once idle. Direct plugin setters can bypass native notifications. A generation counts an admitted attempt, even if it later fails.
+
+### Live download activity
+
+`/session` advertises `capabilities.downloadActivity = "mo2-download-state/1"`.
+`/ping` and `/events` include a separate `downloadActivity` object. The existing
+`busy` field describes running programs. For shutdown also check `closeBlocked`.
+With MO2 2.5.2 the unfiltered Downloads model supplies active transfers, starts,
+pausing, canceling, finalization and metadata requests (`active`), outstanding
+requests (`pending`), and counts for `paused`, `failed` and unrecognized rows
+(`unknown`). The optional Research downloads report reads saved archive metadata
+and cannot answer whether MO2 is transferring bytes.
+
+Use `cursor` for the full event stream. For profile and VFS read consistency,
+compare `profileCursor` plus the boot and mutation markers. A download notification
+or heartbeat alone does not change the profile.
+
+Transitions use `downloads.busy`, `downloads.settling`, `downloads.idle`,
+`downloads.paused`, `downloads.failed` or `downloads.unknown`. Read the new snapshot
+after a notification. An observation is tied to `pid`, `birth` (Windows FILETIME),
+`instanceId`, `serverBootId` and `seq`. A heartbeat updates `updatedTickMs`
+(Windows uptime) without adding a notification. Missing, stale or invalid data
+blocks automatic close. Only `idle` after a quiet interval clears the download
+barrier. It does not certify that a particular archive succeeded or authorize a
+launch or close. Keep ownership checks, bound the wait, and never force an exit.
+
+### Graceful close of an owned MO2
+
+Only a controller that started this MO2 or has explicit authorization to restart
+this exact instance may request it. Verify `capabilities.guardedMO2Close`, the
+process identity and the profile. Use a fresh idle snapshot and send
+`POST /window` with `action="close"`, `target="mo2"`, the irreversible
+acknowledgement, `expectedInstance`, `expectedServerBootId`, `expectedProfile`,
+`expectedPid`, `expectedBirth`, `expectedDownloadSeq` and `expectedTickMs`
+(the last four from `pid`, `birth`, `seq` and `updatedTickMs`). Omit `hwnd`
+and `key`. The full control token is required. A Research token cannot close MO2.
+
+`requested=true` only schedules a graceful main-window close. Bridge rechecks the
+live download model, identity, mutation generation, launched applications and UI on
+the Qt thread immediately before closing. A new transfer can veto a scheduled
+request. Verify actual exit independently. On timeout or uncertainty preserve the
+process and recovery state. Never dismiss a confirmation or issue a fallback kill.
+
+For a tracked request with a unique `operationId`, a newer transfer can cause a
+refusal before scheduling (`requested=false`, `applied=false`,
+`reason="downloadsChanged"`). If the transfer starts after scheduling, the Qt
+callback records `mo2CloseDeferredForDownloads` in the stages of that exact
+`GET /operations?id=…` record only when it skipped the window close. The stage
+can arrive after the HTTP result. Match the acknowledged request, IDs, boot,
+target, PID, sequence and outcome before relying on it. A confirmed deferral
+allows another wait within the original deadline. Recheck ownership, session,
+profile and a newer idle sequence before issuing a new operation ID.
+Never retry on a lost reply, missing evidence or a notification alone.
 
 ## Optional Research extension
 
@@ -282,7 +334,7 @@ of every BSA independently of MO2. The capability flag is `vfsArchiveOriginCover
 | GET /procs | R | none | session launches and observed process state |
 | GET /windows | R | pid or key | native windows and recognizable buttons |
 | GET /windows/modals | R | none | MO2 Qt modal text, visible buttons and availability |
-| POST /window | W | hwnd, action (click or close), button?, key? | manipulate a native window. Pass launch key to check identity |
+| POST /window | W | hwnd, action (click or close), button?, key? or guarded target=mo2 | manipulate a native window. Pass launch key to check identity. MO2 main-window close requires a [guarded request](#graceful-close-of-an-owned-mo2) |
 
 ## Choosing the smallest useful request
 

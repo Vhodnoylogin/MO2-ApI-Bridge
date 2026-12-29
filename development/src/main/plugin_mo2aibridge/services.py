@@ -5,7 +5,7 @@ import os
 from operator import attrgetter
 from pathlib import Path
 
-from . import (base, busy, config, fomod, inspection, install, installationaudit, launch, loadorder, mods,
+from . import (base, busy, config, downloadactivity, fomod, inspection, install, installationaudit, launch, loadorder, mods,
                modalui, profiles, reading, research_jobs, updates)
 from .base import DANGER_KEY, DANGER_VALUE, one as _one  # noqa: F401
 
@@ -52,6 +52,7 @@ class Services(object):
         self.reader = reading.Reader(ctx, self.guard)
         self.inspect = inspection.Inspection(self.reader)
         self.event_log = events or inspection.Events()
+        ctx.downloads = downloadactivity.DownloadActivity(ctx, self.event_log)
         self.installer = install.Installer(ctx, self.guard)
         self.fomod = fomod.Fomod(ctx, self.installer.archives)
         self.install_audit = installationaudit.InstallAudit(ctx, self.guard, self.installer,
@@ -94,6 +95,8 @@ class Services(object):
                     'drainingRestart': True, 'retiredOperationReadback': True,
                     'profiles': self.profileops.capabilities(),
                     'apiHelp': '/help', 'installBackends': ['native'],
+                    'downloadActivity': downloadactivity.channel.SCHEMA,
+                    'guardedMO2Close': True,
                     'selectedInstallPreview': True, 'currentInstallVerification': True,
                     'selectedSourcesUnderFomod': True,
                     'qtModalInspection': True,
@@ -114,7 +117,14 @@ class Services(object):
         return self.modops.preview(body, self.reader)
 
     def _events(self, q):
-        return self.event_log.read(q, self.ctx)
+        result = self.event_log.read(q, self.ctx)
+        result['downloadActivity'] = self.ctx.downloads.snapshot()
+        return result
+
+    def _window(self, body):
+        if body.get('target') == 'mo2':
+            return self.ctx.downloads.request_close(self, body)
+        return self.launcher.window(body)
 
     def _operation_status(self, q):
         identifier = _one(q, 'id', '')
@@ -224,7 +234,7 @@ class Services(object):
     procs_list = Endpoint('/procs', 'launcher.procs_list')
     windows = Endpoint('/windows', 'launcher.windows')
     windows_modals = Endpoint('/windows/modals', '_windows_modals')
-    window = Endpoint('/window', 'launcher.window', post=True)
+    window = Endpoint('/window', '_window', post=True)
 
 
 RESEARCH_ROUTES = frozenset(

@@ -309,6 +309,9 @@ class Reader(Domain):
             res['mainThread'] = str(exc)
         busy = res['busy']
         res['busyKnown'] = bool(self.guard.game_exe) and (busy is None or busy['processScanComplete'])
+        # Process/run occupancy and live download activity have separate lifetimes.
+        if hasattr(self.ctx, 'downloads'):
+            res['downloadActivity'] = self.ctx.downloads.snapshot()
         return res
 
     def api(self, _=None):

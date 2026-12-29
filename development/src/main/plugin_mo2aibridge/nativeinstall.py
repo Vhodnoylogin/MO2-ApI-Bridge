@@ -185,7 +185,7 @@ def check_available(organizer):
     return True
 
 
-def _download_ui(organizer):
+def download_model(organizer, window):
     """Resolve only the exact native MO2 2.5.2 download controls/model.
 
     Source: downloadstab.cpp 7-28, 78-80; downloadlist.h EColumn;
@@ -193,22 +193,15 @@ def _download_ui(organizer):
     metadata-derived, so they are NEVER used as archive identity.
     """
     from PyQt6.QtCore import QAbstractProxyModel
-    from PyQt6.QtWidgets import QCheckBox, QPushButton, QTreeView
+    from PyQt6.QtWidgets import QTreeView
 
-    check_available(organizer)
     version = organizer.appVersion().canonicalString()
     if version not in ('2.5.2', '2.5.2.0'):
         raise NativeInstallError('unsupported-download-ui-version')
-    window = _controller.plugin._parentWidget()
-    if (window is None or window.metaObject().className() != 'MainWindow'
-            or not window.isEnabled()):
+    if window is None or window.metaObject().className() != 'MainWindow':
         raise NativeInstallError('download-window-unavailable')
-    buttons = window.findChildren(QPushButton, 'btnRefreshDownloads')
     views = window.findChildren(QTreeView, 'downloadView')
-    boxes = window.findChildren(QCheckBox, 'showHiddenBox')
-    if (len(buttons) != 1 or len(views) != 1 or len(boxes) != 1
-            or not buttons[0].isEnabled()
-            or views[0].metaObject().className() != 'DownloadListView'):
+    if len(views) != 1 or views[0].metaObject().className() != 'DownloadListView':
         raise NativeInstallError('download-controls-unavailable')
     model = views[0].model()
     seen = set()
@@ -220,7 +213,22 @@ def _download_ui(organizer):
     if (model is None or model.metaObject().className() != 'DownloadList'
             or model.columnCount() != 8):
         raise NativeInstallError('download-model-unavailable')
-    return buttons[0], views[0], boxes[0], model
+    return views[0], model
+
+
+def _download_ui(organizer):
+    from PyQt6.QtWidgets import QCheckBox, QPushButton
+
+    check_available(organizer)
+    window = _controller.plugin._parentWidget()
+    view, model = download_model(organizer, window)
+    if not window.isEnabled():
+        raise NativeInstallError('download-window-unavailable')
+    buttons = window.findChildren(QPushButton, 'btnRefreshDownloads')
+    boxes = window.findChildren(QCheckBox, 'showHiddenBox')
+    if len(buttons) != 1 or len(boxes) != 1 or not buttons[0].isEnabled():
+        raise NativeInstallError('download-controls-unavailable')
+    return buttons[0], view, boxes[0], model
 
 
 def refresh_downloads(organizer, archive, require_installed=True):
