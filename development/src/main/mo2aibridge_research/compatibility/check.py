@@ -79,14 +79,8 @@ def advice(code):
 
 
 def projection(index, profile):
-    files, root = {}, {}
-    for row in index.project(profile):
-        name = row['path'].casefold()
-        if row['namespace'] == 'Root':
-            root[name] = row['providers']
-        elif name.endswith(('.nif', '.pex', '.hkx', '.bsa', '.esp', '.esm', '.esl', '.dll', '.ini', '.xml', '.json', '.dds', '.tri', '.swf', '.wav', '.xwm')):
-            files[name] = row['providers']
-    return files, root
+    return index.data_files(profile, ('.nif', '.pex', '.hkx', '.bsa', '.esp', '.esm', '.esl', '.dll',
+                                      '.ini', '.xml', '.json', '.dds', '.tri', '.swf', '.wav', '.xwm'))
 
 
 def plugins_for_profile(active, index, profile, files, read, emit):
@@ -159,12 +153,12 @@ def resources(profile, saved, active, files, read, emit, documents, assets):
 
 
 def review(profile, index, saved, cache, documents, listings):
-    files, root = projection(index, profile['profile'])
+    files, root_count = projection(index, profile['profile'])
     with Assets(files, cache) as assets:
-        return analyze(profile, index, saved, cache, documents, files, root, assets, listings)
+        return analyze(profile, index, saved, cache, documents, files, root_count, assets, listings)
 
 
-def analyze(profile, index, saved, cache, documents, files, root, assets, listings):
+def analyze(profile, index, saved, cache, documents, files, root_count, assets, listings):
     findings = []
 
     def emit(level, rule, subject, **details):
@@ -241,7 +235,7 @@ def analyze(profile, index, saved, cache, documents, files, root, assets, listin
                                     item['rule'], item['subject'].casefold()))
     return dict(profile=name, observed=dict(active=len(active), states=profile['pluginCounts'],
                 parsed=len(plugins), masters=edges, projected=selected, inactiveLayers=disabled,
-                shadowed=shadowed, rootCandidates=len(root), archiveIndexes=len(bsa),
+                shadowed=shadowed, rootCandidates=root_count, archiveIndexes=len(bsa),
                 archiveCandidates=dict(sorted(bsa.items())), inferredArchiveOrder=list(bsa), records=dict(kinds), resources=coverage, vmad=bindings, configurations=configs, meshes=mesh_stats,
                 scriptInterfaces=libraries, installers=installer_stats,
                 scriptBindings=len(scripts), loosePex=pegs, parsedPex=parsed,
