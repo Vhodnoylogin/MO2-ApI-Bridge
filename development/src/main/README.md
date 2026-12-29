@@ -23,7 +23,9 @@ For developers, see the [HTTP contract](plugin_mo2aibridge/API.md) and
 private worker (`worker.py`), saved file reader (`saved_profiles.py`),
 provider index (`profile_layers.py`), live comparison (`observe.py`) and generator readers
 (`generator_inputs.py`, `generator_builds.py`, `generator_behaviors.py`).
-The host controls jobs in `plugin_mo2aibridge/research_jobs.py`. The worker passes a
+The host controls jobs in `plugin_mo2aibridge/research_jobs.py`. The optional MO2 tool
+in `plugin_mo2aibridge/research_ui.py` uses the same jobs to check the active profile.
+The worker passes a
 verified saved profile set to its own [compatibility analyzer](mo2aibridge_research/compatibility/).
 Skyrim Autotest consumes reports over HTTP. The two products share three low-level readers
 for MO2 profiles, VFS evidence and PEX declarations.
@@ -34,6 +36,8 @@ for MO2 profiles, VFS evidence and PEX declarations.
 [Дополнение Research](../../docs/research/README.ru.md) устанавливается в подпапку
 `mo2aibridge/research`. Агент получает доступные режимы и справку через Bridge,
 запускает задание, читает результаты по частям и может отменить обработку.
+В меню MO2 команда **Research — анализ профиля** запускает ту же проверку
+совместимости для активного профиля и показывает результат в отдельном окне.
 
 `saved` читает сохранённые профили, `project` рассчитывает поставщиков файлов,
 `observe` сравнивает снимок с активным профилем. `generators` исследует данные
