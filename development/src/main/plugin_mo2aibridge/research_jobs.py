@@ -1,5 +1,6 @@
 """Manage the optional read-only Research worker without importing its Python runtime into MO2."""
 from collections import deque
+from functools import cached_property
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -9,12 +10,12 @@ import threading
 from urllib.parse import parse_qs
 import uuid
 
-from . import __version__, base, config, programs, vfsverify
+from . import __version__, base, config, i18n, programs, research_python, vfsverify
 
 ROOT = Path(__file__).resolve().with_name('research')
-PYTHON = 'python/python.exe'
+REQUIRES_PYTHON = 'CPython >=3.11 x64'
 WORKER = 'mo2aibridge_research/worker.py'
-ESSENTIAL = {PYTHON, WORKER, 'python/python314._pth', 'mo2aibridge_research/saved_profiles.py',
+ESSENTIAL = {WORKER, 'mo2aibridge_research/saved_profiles.py',
              'mo2_readers/__init__.py', 'mo2_readers/bridge_vfs.py', 'mo2_readers/mo2_profile.py',
              'mo2_readers/pex_format.py', 'mo2aibridge_research/compatibility/__init__.py',
              'mo2aibridge_research/compatibility/check.py', 'mo2aibridge_research/downloads.py'}
@@ -48,6 +49,8 @@ def _manifest():
         hashes = info['sha256']
         if not isinstance(hashes, dict) or not ESSENTIAL <= hashes.keys():
             return None, 'invalidManifest'
+        if info.get('requiresPython') != REQUIRES_PYTHON or 'python' in info:
+            return None, 'incompatible'
         if not all((ROOT / key).is_file() for key in ESSENTIAL):
             return None, 'incomplete'
         return dict(hashes=hashes, digest=sha256(data).hexdigest()), None
@@ -146,9 +149,21 @@ class Research:
         self.lock = threading.RLock()
         self.process = self.stop_reason = None
 
-    def capabilities(self):
+    @cached_property
+    def _python(self):
+        # Resolve once per Bridge session, only when a valid add-on is installed.
+        return research_python.find(self.service.cfg.get('researchPython'))
+
+    def _package(self):
         package, reason = _manifest()
+        if package and not self._python:
+            return package, 'pythonUnavailable'
+        return package, reason
+
+    def capabilities(self):
+        package, reason = self._package()
         return dict(installed=reason != 'notInstalled', available=reason is None, reason=reason,
+                    requiresPython=REQUIRES_PYTHON, pythonVersion=f'3.{self._python[0]}' if not reason else None,
                     version=__version__ if package else None, requiredVersion=__version__,
                     manifestSha256=package['digest'] if package else None, protocolVersion=PROTOCOL, modes=list(MODES),
                     maxPaths=config.VFS_VERIFY_MAX_PATHS, maxArchives=MAX_ARCHIVES, timeoutSec=TIMEOUT,
@@ -184,7 +199,9 @@ class Research:
 
     def start(self, body):
         mode = _validate(body)
-        package, reason = _manifest()
+        package, reason = self._package()
+        if reason == 'pythonUnavailable':
+            raise ValueError(reason + ' — ' + i18n.t('research.python'))
         if reason:
             raise ValueError('Research unavailable: ' + reason)
         boundary = self._boundary(body)
@@ -318,12 +335,15 @@ class Research:
         try:
             timer.start()
             _verify(hashes)
+            interpreter = str(self._python[1])
+            if research_python.find(interpreter) != self._python:
+                raise ValueError(i18n.t('research.python'))
             with self.lock:
                 if self.stop_reason:
                     return
                 process = self.process = subprocess.Popen(
-                    [str(ROOT / PYTHON), '-I', '-B', '-X', 'utf8', str(ROOT / WORKER)],
-                    cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    [interpreter, '-I', '-B', '-S', '-X', 'utf8', str(ROOT / WORKER)],
+                    cwd=self._python[1].parent, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                     creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             with process:
                 try:

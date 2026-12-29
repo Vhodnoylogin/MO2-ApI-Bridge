@@ -1,10 +1,10 @@
-"""Bounded static PE metadata. Never map a DLL for execution."""
+"""Bounded static PE metadata. Never load the inspected image."""
 import struct
 
 MAX_BYTES = 32 * 1024 * 1024
 
 
-def headers(data):
+def headers(data, *, dll=True):
     def read(fmt, offset):
         try:
             return struct.unpack_from('<' + fmt, data, offset)
@@ -18,8 +18,8 @@ def headers(data):
     optional = pe + 24
     magic, = read('H', optional)
     directory = {0x10b: 96, 0x20b: 112}.get(magic)
-    if not directory or size < directory or not 1 <= count <= 96 or not flags & 0x2000:
-        raise ValueError('Invalid DLL header')
+    if not directory or size < directory or not 1 <= count <= 96 or bool(flags & 0x2000) != dll:
+        raise ValueError('Invalid DLL header' if dll else 'Invalid executable header')
     if optional + size + count * 40 > len(data):
         raise ValueError('Truncated section table')
     sections = [read('III', optional + size + i * 40 + 12) for i in range(count)]

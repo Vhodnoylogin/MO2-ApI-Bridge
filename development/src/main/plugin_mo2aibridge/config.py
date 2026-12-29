@@ -45,6 +45,8 @@ DEFAULTS = {
     'portTries': 10,
     # Only the JSON boolean true enables a second, observation-only credential.
     'researchAccess': False,
+    # Empty selects an installed Windows CPython. An explicit path disables discovery.
+    'researchPython': '',
     # Bound incomplete client input and the number of concurrent HTTP handlers. Input
     # deadlines end before route execution, so long native operations keep their own waits.
     'http': {

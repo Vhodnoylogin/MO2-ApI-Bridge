@@ -141,6 +141,8 @@ def run(folder, plugin):
             self.assertEqual(caps['version'], manifest['version'])
             self.assertEqual(caps['requiredVersion'], manifest['version'])
             self.assertEqual(caps['protocolVersion'], manifest['protocolVersion'])
+            self.assertEqual(caps['requiresPython'], manifest['requiresPython'])
+            self.assertGreaterEqual(tuple(map(int, caps['pythonVersion'].split('.'))), (3, 11))
             self.assertEqual(caps['modes'], ['saved', 'project', 'observe', 'generators', 'compatibility', 'downloads'])
             doc = self.api('help')['markdown']
             for name in ('start', 'cancel', 'status'):
@@ -317,7 +319,7 @@ def run(folder, plugin):
 
         def test_changed_package_refuses_launch(self):
             jobs = sys.modules[self.plugin + '.research_jobs']
-            damaged = dict(hashes={jobs.PYTHON: '0' * 64}, digest='invalid')
+            damaged = dict(hashes={jobs.WORKER: '0' * 64}, digest='invalid')
             with patch.object(jobs, '_manifest', return_value=(damaged, None)), \
                     patch.object(jobs.subprocess, 'Popen') as create:
                 report = self.finish(self.api('research/start', dict(mode='saved')), 'failed')
@@ -333,12 +335,50 @@ def run(folder, plugin):
             self.assertFalse((folder / 'Research.cmd').exists())
             self.assertFalse((folder / 'mo2aibridge_research/__main__.py').exists())
             files = manifest['sha256']
+            self.assertEqual(manifest['requiresPython'], 'CPython >=3.11 x64')
+            self.assertNotIn('python', manifest)
+            self.assertFalse((folder / 'python').exists())
+            self.assertTrue(all(k == 'LICENSE' or Path(k).suffix in ('.py', '.md') for k in files))
             self.assertIn('mo2aibridge_research/compatibility/check.py', files)
             self.assertFalse(any(k.startswith(('skyrim_autotest/', 'compatibility/')) for k in files))
             self.assertEqual({k for k in files if k.startswith('mo2_readers/')},
                              {'mo2_readers/' + name + '.py' for name in
                               ('__init__', 'bridge_vfs', 'mo2_profile', 'pex_format')})
             self.assertEqual(len(manifest['sharedReaders']['revision']), 40)
+
+        def test_no_interpreter_does_not_disable_bridge(self):
+            jobs = sys.modules[self.plugin + '.research_jobs']
+            with patch.object(jobs.research_python, 'find', return_value=None), \
+                    patch.object(jobs.subprocess, 'Popen') as launch:
+                caps = self.api('session')['capabilities']['research']
+                self.assertTrue(caps['installed'])
+                self.assertFalse(caps['available'])
+                self.assertEqual(caps['reason'], 'pythonUnavailable')
+                self.assertIsNone(caps['pythonVersion'])
+                error = self.api('research/start', {'mode': 'saved'}, code=400)
+                self.assertIn('pythonUnavailable', str(error))
+                self.assertIn('python.org/downloads/windows/', str(error))
+                self.assertTrue(self.api('ping')['ok'])
+                self.assertEqual(self.api('research/status')['state'], 'idle')
+                launch.assert_not_called()
+
+        def test_interpreter_selected_locally_and_isolated(self):
+            jobs = sys.modules[self.plugin + '.research_jobs']
+            runtime = jobs.research_python
+            selected = runtime.find('')
+            self.assertIsNotNone(selected)
+            self.svc.cfg.values['researchPython'] = str(selected[1])
+            with patch.object(runtime, '_candidates', side_effect=AssertionError('Unexpected fallback')), \
+                    patch.object(jobs.subprocess, 'Popen', wraps=jobs.subprocess.Popen) as launch:
+                self.assertTrue(self.api('session')['capabilities']['research']['available'])
+                for field in ('researchPython', 'python', 'executable'):
+                    self.api('research/start', {'mode': 'saved', field: str(selected[1])}, code=400)
+                launch.assert_not_called()
+                self.finish(self.api('research/start', {'mode': 'saved'}))
+                launch.assert_called_once()
+                self.assertEqual(launch.call_args.args[0], [
+                    str(selected[1]), '-I', '-B', '-S', '-X', 'utf8', str(folder / jobs.WORKER)])
+                self.assertEqual(launch.call_args.kwargs['cwd'], selected[1].parent)
 
         def test_analyzer_matches_this_checkout(self):
             source = Path(__file__).resolve().parents[1] / 'main' / 'mo2aibridge_research'

@@ -1,5 +1,6 @@
 {
  "research.title": "Research — Analyze Profile",
+ "research.python": "Install CPython 3.11 or newer for Windows x64 from https://www.python.org/downloads/windows/ and restart Bridge. For a custom installation set researchPython to the full path to python.exe.",
  "research.description": "Check the active profile’s saved configuration for compatibility issues without launching the game.",
  "research.identity": "Saved profile  ·  %(profile)s     |     Research ID  %(job)s",
  "research.running": "Checking saved files and dependencies…  %(seconds)d s",

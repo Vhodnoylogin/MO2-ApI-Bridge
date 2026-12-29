@@ -1,5 +1,6 @@
 {
  "research.title": "Research — анализ профиля",
+ "research.python": "Установите CPython 3.11 или новее для Windows x64 с https://www.python.org/downloads/windows/ и перезапустите Bridge. Для нестандартной установки укажите полный путь к python.exe в параметре researchPython.",
  "research.description": "Проверить совместимость модов по сохранённым данным активного профиля без запуска игры.",
  "research.identity": "Сохранённый профиль  ·  %(profile)s     |     ID задания  %(job)s",
  "research.running": "Проверка сохранённых файлов и зависимостей…  %(seconds)d с",

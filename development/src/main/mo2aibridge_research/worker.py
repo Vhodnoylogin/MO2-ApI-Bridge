@@ -78,6 +78,8 @@ def analyze(*, instance, roots, request, previous=None, endpoint=None):
 
 if __name__ == '__main__':
     try:
+        if sys.implementation.name != 'cpython' or sys.version_info < (3, 11) or sys.maxsize <= 2**32:
+            raise RuntimeError('Research requires CPython 3.11 or newer for Windows x64')
         inputs = receive()
         report = analyze(**inputs)
         if inputs['request']['mode'] == 'compatibility':

@@ -923,17 +923,59 @@ class Inspection(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, 'ModuleConfig size'):
             self.get['/fomod/options'](args)
 
-    def test_dll_headers_and_digest_use_the_same_verified_read(self):
+    @staticmethod
+    def _pe_fixture(library, flags, machine=0x8664):
         # A data-only PE fixture with one ordinary import directory.
         data = bytearray(1024)
         data[:2] = b'MZ'
         struct.pack_into('<I', data, 60, 64)
-        struct.pack_into('<4sHH12xHH', data, 64, b'PE\x00\x00', 0x8664, 1, 240, 0x2000)
+        struct.pack_into('<4sHH12xHH', data, 64, b'PE\x00\x00', machine, 1, 240, flags)
         struct.pack_into('<H', data, 88, 0x20b)
         struct.pack_into('<I8xII', data, 88 + 108, 16, 0x1000, 40)
         struct.pack_into('<III', data, 88 + 240 + 12, 0x1000, 512, 512)
         struct.pack_into('<I', data, 512 + 12, 0x1040)
-        data[576:585] = b'Demo.dll\x00'
+        data[576:576+len(library)] = library.encode('ascii')
+        return data
+
+    def test_research_python_discovery_never_executes_candidates(self):
+        jobs = services.research_jobs
+        runtime = jobs.research_python
+
+        def candidate(name, library, *, machine=0x8664, flags=2):
+            root = Path(self.fx.root) / name
+            (root / 'Lib/encodings').mkdir(parents=True)
+            (root / 'Lib/encodings/__init__.py').touch()
+            (root / library).touch()
+            path = root / 'python.exe'
+            path.write_bytes(self._pe_fixture(library, flags, machine))
+            return path.resolve()
+
+        old = candidate('Old', 'python310.dll')
+        valid = candidate('Example 3.11', 'python311.dll')
+        newer = candidate('Пример 3.14', 'python314.dll')
+        wrong = candidate('Win32', 'python312.dll', machine=0x14c)
+        library = candidate('Library', 'python313.dll', flags=0x2000)
+        alias = candidate('WindowsApps', 'python315.dll')
+        partial = candidate('Incomplete', 'python316.dll')
+        (partial.parent / 'python316.dll').unlink()
+        untrusted = candidate('CWD', 'python319.dll')
+        values = [None, [], False, 'python.exe', '../python.exe', 'py.exe',
+                  str(untrusted.parent / 'run.cmd'), str(valid) + ' -c pass']
+        values.extend(map(str, (old, wrong, library, alias, partial)))
+        with patch.object(jobs.subprocess, 'Popen') as launch, \
+                patch.object(runtime, '_candidates', return_value=values + [str(valid), str(newer)]) as scan:
+            for value in values:
+                with self.subTest(value=value):
+                    self.assertIsNone(runtime.find(value))
+            self.assertEqual(runtime.find(str(valid)), (11, valid))
+            scan.assert_not_called()
+            self.assertEqual(runtime.find(''), (14, newer))
+            launch.assert_not_called()
+        with self.assertRaisesRegex(ValueError, 'DLL'):
+            runtime.peinfo.headers(valid.read_bytes())
+
+    def test_dll_headers_and_digest_use_the_same_verified_read(self):
+        data = self._pe_fixture('Demo.dll', 0x2000)
         relative = 'SKSE/Plugins/Fixture.dll'
         path = Path(self.fx.mod_path('Alpha Mod')) / relative
         path.parent.mkdir(parents=True)
