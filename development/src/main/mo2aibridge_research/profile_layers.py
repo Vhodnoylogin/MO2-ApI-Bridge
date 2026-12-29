@@ -1,4 +1,5 @@
 """Physical MO2 layer projections. Only explicit evidence requests read file contents."""
+from bisect import bisect_left
 from concurrent.futures import ThreadPoolExecutor
 from heapq import merge
 from hashlib import sha256
@@ -13,6 +14,14 @@ from mo2_readers.bridge_vfs import _data_path, _part
 from mo2_readers.mo2_profile import _installed_mod_dirs
 
 from . import saved_profiles
+
+
+PLUGINS = ('.esm', '.esl', '.esp')
+
+
+def is_plugin(identity):
+    namespace, key = identity
+    return namespace == 'Data' and '/' not in key and key.endswith(PLUGINS)
 
 
 def _extended(path):
@@ -152,6 +161,21 @@ def _ordered(layer, files):
         yield entry[0], layer, entry
 
 
+def _matching(files, selected):
+    """Use the existing sorted identities for sparse queries, scan once for large batches."""
+    if len(selected) * len(files).bit_length() < len(files):
+        for key in selected:
+            identity = ('Data', key)
+            pos = bisect_left(files, (identity,))
+            if pos < len(files) and files[pos][0] == identity:
+                yield key, files[pos]
+    else:
+        for entry in files:
+            namespace, key = entry[0]
+            if namespace == 'Data' and key in selected:
+                yield key, entry
+
+
 def _native_origins(providers, registered):
     """Predict MO2 2.5.2 getFileOrigins for a freshly sorted loose-file tree."""
     # DLC and Creation Club have logical names even when their files live in Data.
@@ -217,9 +241,7 @@ class Index(PinnedInputs):
         self._sources.extend(('mod', name, os.path.join(paths['mods'], name)) for name in self._mods.values())
         self._sources.append(('data', 'Data', os.path.join(paths['game'], 'Data')))
         self._files = {root: _scan(kind, root, self._scan_issues, view) for kind, _, root in self._sources}
-        self._plugins = {root: [entry for entry in files
-                                if entry[0][0] == 'Data' and '/' not in entry[1]
-                                and entry[0][1].endswith(('.esm', '.esp', '.esl'))]
+        self._plugins = {root: [entry for entry in files if is_plugin(entry[0])]
                          for root, files in self._files.items()}
         self._layers, self._states, self._registered = {}, {}, {}
         self._inputs = {}
@@ -281,11 +303,9 @@ class Index(PinnedInputs):
         """Return immutable ordering, with priority 0 first."""
         return tuple(layer.copy() for layer in self._layers[profile])
 
-    def _groups(self, profile):
-        """Group equal paths before materializing optional provider details."""
-        streams = [_ordered(layer, self._files[layer['path']]) for layer in self._layers[profile]]
-        identity = itemgetter(0)
-        return groupby(merge(*streams, key=identity), key=identity)
+    def _active_files(self, profile):
+        for layer in self._layers[profile]:
+            yield layer, self._files[layer['path']]
 
     def _file(self, profile, identity, items):
         namespace, key = identity
@@ -301,8 +321,52 @@ class Index(PinnedInputs):
 
     def project(self, profile):
         """Merge sorted layers in priority order, retaining every physical provider."""
-        for identity, items in self._groups(profile):
+        streams = [_ordered(layer, files) for layer, files in self._active_files(profile)]
+        key = itemgetter(0)
+        for identity, items in groupby(merge(*streams, key=key), key=key):
             yield self._file(profile, identity, items)
+
+    def data_files(self, profile, extensions):
+        """Materialize only the requested Data formats, keeping deterministic provider order."""
+        files, roots = {}, set()
+        for layer, entries in self._active_files(profile):
+            for entry in entries:
+                namespace, key = entry[0]
+                if namespace == 'Root':
+                    roots.add(key)
+                elif key.endswith(extensions):
+                    files.setdefault(key, []).append(_provider(layer, entry))
+        return {k: files[k] for k in sorted(files)}, len(roots)
+
+    def summary(self, profile, paths, wanted):
+        """Count in priority order. Only requested paths need a chain of providers."""
+        row = dict(profile=profile, layers=len(self._layers[profile]), data=0, modRoot=0,
+                   overwriteRoot=0, contested=0, selected=dict.fromkeys(paths), **self.coverage(profile))
+        seen, matches = {}, {}
+        for layer, entries in self._active_files(profile):
+            for entry in entries:
+                identity = entry[0]
+                if identity in wanted:
+                    matches.setdefault(identity, []).append((identity, layer, entry))
+                if identity not in seen:
+                    seen[identity] = False
+                    if identity[0] == 'Data':
+                        row['data'] += 1
+                    elif layer['kind'] == 'overwrite':
+                        row['overwriteRoot'] += 1
+                    else:
+                        row['modRoot'] += 1
+                elif not seen[identity]:
+                    seen[identity] = True
+                    row['contested'] += 1
+        for identity, items in matches.items():
+            detail = self._file(profile, identity, items)
+            for alias in wanted[identity]:
+                row['selected'][alias] = detail
+        row['paths'] = len(seen)
+        if self.view == 'vfs':
+            del row['modRoot'], row['overwriteRoot']
+        return row
 
     def sources(self, profile):
         """All installed layers. A disabled or unlisted mod has no priority."""
@@ -325,15 +389,17 @@ class Index(PinnedInputs):
         selected = {_data_path(path).casefold(): [] for path in paths}
         if selected:
             for layer in self.ordered_sources(profile):
-                for entry in self._files[layer['path']]:
-                    namespace, key = entry[0]
-                    if namespace == 'Data' and key in selected:
-                        selected[key].append(_provider(layer, entry))
+                for key, entry in _matching(self._files[layer['path']], selected):
+                    selected[key].append(_provider(layer, entry))
         return selected
 
     def ordered_sources(self, profile):
         return sorted(self.sources(profile), key=lambda p: (
             p['priority'] is None, p['priority'] or 0, p['name'].casefold()))
+
+    def file_counts(self, layer):
+        root = layer['path']
+        return len(self._files[root]), len(self._plugins[root])
 
     def entries(self, layer):
         """Stream physical keys for one source without resolving order a second time."""
@@ -359,7 +425,7 @@ def build(saved, *, view='physical'):
 
 
 def summary(saved, paths, *, view='physical'):
-    """Stream a summary and only the explicitly requested provider chains."""
+    """Count projected paths and return only the explicitly requested provider chains."""
     wanted = {}
     for path in paths:
         parts = path.replace('\\', '/').split('/')
@@ -370,29 +436,7 @@ def summary(saved, paths, *, view='physical'):
         identity = (parts[0], '/'.join(parts[1:]).casefold())
         wanted.setdefault(identity, []).append(path)
     index = build(saved, view=view)
-    profiles = []
-    for record in saved['profiles']:
-        profile = record['profile']
-        row = dict(profile=profile, layers=len(index.layers(profile)), data=0, modRoot=0,
-                   overwriteRoot=0, contested=0, selected=dict.fromkeys(paths), **index.coverage(profile))
-        for identity, items in index._groups(profile):
-            sources = list(items)
-            _, winner, _ = sources[0]
-            if identity[0] == 'Data':
-                row['data'] += 1
-            elif winner['kind'] == 'overwrite':
-                row['overwriteRoot'] += 1
-            else:
-                row['modRoot'] += 1
-            row['contested'] += len(sources) > 1
-            if identity in wanted:
-                item = index._file(profile, identity, sources)
-                for name in wanted[identity]:
-                    row['selected'][name] = item
-        row['paths'] = row['data'] + row['modRoot'] + row['overwriteRoot']
-        if view == 'vfs':
-            del row['modRoot'], row['overwriteRoot']
-        profiles.append(row)
+    profiles = [index.summary(record['profile'], paths, wanted) for record in saved['profiles']]
     index.recheck()
     return dict(schema='mo2-bridge/project/1', source='inferred', view=view, atomic=False,
                 archiveMembers='not-inspected', **index.coverage(),

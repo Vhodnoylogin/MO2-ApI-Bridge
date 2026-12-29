@@ -24,12 +24,33 @@ class Assets(ExitStack):
         self.limits = defaultdict(set)
         self.multiple = Counter()
         self.queries = {}
+        self.dlls, self.distributions, self.configs = {}, {}, {}
+        self.scripts, self.meshes, self.animations = [], [], []
+        for path, providers in files.items():
+            self._index(path)
+            if path.endswith('.dll') and path.startswith('skse/plugins/') and path.count('/') == 2:
+                self.dlls[path] = providers[0]
+            elif path.endswith('_distr.ini'):
+                self.distributions[path] = providers[0]
+            if path.endswith(('.ini', '.json', '.xml')):
+                self.configs[path] = providers
+
+    def _index(self, path):
+        if path.endswith('.pex') and path.startswith('scripts/') and path.count('/') == 1:
+            self.scripts.append(path)
+        elif path.endswith('.nif') and path.startswith('meshes/'):
+            self.meshes.append(path)
+        elif path.endswith('.hkx'):
+            self.animations.append(path)
 
     def __contains__(self, key):
         return key in self.files or key in self.locations
 
     def add(self, archive, table):
         for key, descriptor in table.items():
+            # Include each virtual name once, but retain every ordered archive candidate.
+            if key not in self:
+                self._index(key)
             self.locations[key].append((archive, descriptor))
 
     def _member(self, archive, descriptor):
@@ -37,6 +58,26 @@ class Assets(ExitStack):
             entry = self.files[archive][0]
             self.opened[archive] = self.enter_context(records.mapped(entry))
         return archives.member(self.opened[archive], descriptor)
+
+    def decode(self, kind, row, parse, *, name=None, archive=None, descriptor=None, limit=None):
+        """Cache both successes and failures across profiles for this exact input and budget."""
+        key = kind, row['path'], row['size'], row['modifiedNs'], name, limit
+        if key not in self.cache:
+            try:
+                if archive is None:
+                    if limit is not None and row['size'] > limit:
+                        raise ValueError('oversized loose file')
+                    with records.mapped(row) as view:
+                        value = parse(view if limit is None else view[:])
+                else:
+                    payload = self._member(archive, descriptor)
+                    if len(payload) > limit:
+                        raise ValueError('oversized archive payload')
+                    value = parse(payload)
+                self.cache[key] = value
+            except (OSError, ValueError, IndexError, OverflowError) as exc:
+                self.cache[key] = exc.with_traceback(None)
+        return self.cache[key]
 
     def extract(self, name, kind, decode, *, only_archive=False, limit=16 << 20, member=None):
         name = normalized(name)
@@ -54,23 +95,7 @@ class Assets(ExitStack):
                 return None
             archive, desc = matches[-1]
             row = self.files[archive][0]
-        key = kind, row['path'], row['size'], row['modifiedNs'], name, limit
-        if key not in self.cache:
-            try:
-                if archive is None:
-                    if row['size'] > limit:
-                        raise ValueError('oversized loose file')
-                    with records.mapped(row) as view:
-                        val = decode(view[:])
-                else:
-                    payload = self._member(archive, desc)
-                    if len(payload) > limit:
-                        raise ValueError('oversized archive payload')
-                    val = decode(payload)
-                self.cache[key] = val
-            except (OSError, ValueError, IndexError, OverflowError) as exc:
-                self.cache[key] = exc.with_traceback(None)
-        val = self.cache[key]
+        val = self.decode(kind, row, decode, name=name, archive=archive, descriptor=desc, limit=limit)
         if isinstance(val, Exception):
             self.limits[(kind, str(val))].add(name)
             return None

@@ -369,6 +369,25 @@ class Saved(unittest.TestCase):
                 expected = next(row for row in rows if row['path'].casefold() == 'mesh.nif')
                 self.assertEqual(selected, {names[0]: expected, names[1]: expected, names[2]: None})
 
+    def test_filtered_inventory_and_sparse_lookups_match_stream(self):
+        saved = self.make_layers()
+        for i in range(80):
+            write(self.mods / 'Upper' / f'Sparse/{i:02}.NIF', 'nif')
+        index = profile_layers.build(saved)
+        for profile in (self.a.name, self.b.name):
+            rows = list(index.project(profile))
+            files, roots = index.data_files(profile, ('.nif',))
+            expected = {r['path'].casefold(): r['providers'] for r in rows
+                        if r['namespace'] == 'Data' and r['path'].casefold().endswith('.nif')}
+            self.assertEqual(list(files.items()), list(expected.items()))
+            self.assertEqual(roots, sum(r['namespace'] == 'Root' for r in rows))
+            keys = ['sparse/00.nif', 'sparse/35.nif', 'sparse/79.nif', 'absent', 'zzz']
+            subset = index.file_sources(profile, keys)
+            dense = index.file_sources(profile, keys + [f'sparse/{i:02}.nif' for i in range(80)])
+            self.assertEqual(subset, {k: dense[k] for k in keys})
+            self.assertEqual([row['name'] for row in subset['sparse/35.nif']], ['Upper'])
+        index.recheck()
+
     def test_project_paths_and_missing_mod(self):
         self.make_layers()
         write(self.b / 'modlist.txt', '+Missing\n')

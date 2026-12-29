@@ -79,14 +79,8 @@ def advice(code):
 
 
 def projection(index, profile):
-    files, root = {}, {}
-    for row in index.project(profile):
-        name = row['path'].casefold()
-        if row['namespace'] == 'Root':
-            root[name] = row['providers']
-        elif name.endswith(('.nif', '.pex', '.hkx', '.bsa', '.esp', '.esm', '.esl', '.dll', '.ini', '.xml', '.json', '.dds', '.tri', '.swf', '.wav', '.xwm')):
-            files[name] = row['providers']
-    return files, root
+    return index.data_files(profile, ('.nif', '.pex', '.hkx', '.bsa', '.esp', '.esm', '.esl', '.dll',
+                                      '.ini', '.xml', '.json', '.dds', '.tri', '.swf', '.wav', '.xwm'))
 
 
 def plugins_for_profile(active, index, profile, files, read, emit):
@@ -159,26 +153,19 @@ def resources(profile, saved, active, files, read, emit, documents, assets):
 
 
 def review(profile, index, saved, cache, documents, listings):
-    files, root = projection(index, profile['profile'])
+    files, root_count = projection(index, profile['profile'])
     with Assets(files, cache) as assets:
-        return analyze(profile, index, saved, cache, documents, files, root, assets, listings)
+        return analyze(profile, index, saved, documents, root_count, assets, listings)
 
 
-def analyze(profile, index, saved, cache, documents, files, root, assets, listings):
-    findings = []
+def analyze(profile, index, saved, documents, root_count, assets, listings):
+    files, findings = assets.files, []
 
     def emit(level, rule, subject, **details):
         findings.append(dict(level=level, rule=rule, subject=subject, **details))
 
     def read(kind, entry, decode):
-        key = kind, entry['path'], entry['size'], entry['modifiedNs']
-        if key not in cache:
-            try:
-                with records.mapped(entry) as view:
-                    cache[key] = decode(view)
-            except (ValueError, OSError, IndexError, OverflowError) as exc:
-                cache[key] = exc.with_traceback(None)
-        value = cache[key]
+        value = assets.decode(kind, entry, decode)
         if isinstance(value, Exception):
             emit('review' if kind == 'inventory' else 'gap', 'unreadable_' + kind,
                  Path(entry['path']).name, provider=entry['name'], reason=str(value))
@@ -198,11 +185,11 @@ def analyze(profile, index, saved, cache, documents, files, root, assets, listin
     scripts, kinds = rules.content(plugins, assets, emit, vr=vr, model_refs=model_refs)
     forms = links.Forms(plugins)
     bindings, classes = links.audit(plugins, forms, assets, emit, vr=vr)
-    pegs = sum(f'scripts/{s}.pex' in files for s in scripts)
-    parsed = unusual = 0
+    pegs = parsed = unusual = 0
     for script in sorted(scripts):
         path = f'scripts/{script}.pex'
         if path in files:
+            pegs += 1
             entry = files[path][0]
             if entry['size'] > 16 * 1024 * 1024:
                 emit('gap', 'oversized_script', path)
@@ -214,20 +201,17 @@ def analyze(profile, index, saved, cache, documents, files, root, assets, listin
                         unusual += 1
                         emit('review', 'nonstandard_pex_size', path, layout=layout, provider=entry['name'])
 
-    dlls, distributions = 0, []
-    for path, providers in files.items():
-        entry = providers[0]
-        if path.startswith('skse/plugins/') and path.endswith('.dll') and path.count('/') == 2:
-            dlls += 1
-            for plugin in read('diagnostics', entry, rules.diagnostics) or ():
-                if plugin not in active:
-                    emit('risk', 'disabled_dll_companion', path, plugin=plugin, provider=entry['name'])
-        elif path.endswith('_distr.ini'):
-            if entry['size'] > 8 * 1024 * 1024:
-                emit('gap', 'oversized_distribution', path)
-                continue
-            assignments = read('distribution', entry, lambda b: list(rules.distributions(b))) or ()
-            distributions.append((path, assignments))
+    for path, entry in assets.dlls.items():
+        for plugin in read('diagnostics', entry, rules.diagnostics) or ():
+            if plugin not in active:
+                emit('risk', 'disabled_dll_companion', path, plugin=plugin, provider=entry['name'])
+    distributions = []
+    for path, entry in assets.distributions.items():
+        if entry['size'] > 8 * 1024 * 1024:
+            emit('gap', 'oversized_distribution', path)
+            continue
+        assignments = read('distribution', entry, lambda b: list(rules.distributions(b))) or ()
+        distributions.append((path, assignments))
     rules.distribution_issues(distributions, active, plugins, emit, forms)
     providers, installer_stats = packages.inspect(index, name, assets, emit, listings)
     libraries = interfaces.inspect(assets, bsa, classes, providers, read, emit, vr=vr)
@@ -241,11 +225,11 @@ def analyze(profile, index, saved, cache, documents, files, root, assets, listin
                                     item['rule'], item['subject'].casefold()))
     return dict(profile=name, observed=dict(active=len(active), states=profile['pluginCounts'],
                 parsed=len(plugins), masters=edges, projected=selected, inactiveLayers=disabled,
-                shadowed=shadowed, rootCandidates=len(root), archiveIndexes=len(bsa),
+                shadowed=shadowed, rootCandidates=root_count, archiveIndexes=len(bsa),
                 archiveCandidates=dict(sorted(bsa.items())), inferredArchiveOrder=list(bsa), records=dict(kinds), resources=coverage, vmad=bindings, configurations=configs, meshes=mesh_stats,
                 scriptInterfaces=libraries, installers=installer_stats,
                 scriptBindings=len(scripts), loosePex=pegs, parsedPex=parsed,
-                nonstandardPex=unusual, dlls=dlls, spid=len(distributions)),
+                nonstandardPex=unusual, dlls=len(assets.dlls), spid=len(distributions)),
                 counts=dict(counts), findings=findings, generators=generated)
 
 
