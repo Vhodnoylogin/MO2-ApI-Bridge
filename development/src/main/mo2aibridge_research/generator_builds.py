@@ -4,7 +4,7 @@ from hashlib import sha256
 import re
 import xml.etree.ElementTree as ET
 
-from skyrim_autotest.bridge_vfs import _data_path
+from mo2_readers.bridge_vfs import _data_path
 from .generator_inputs import BS, PG
 
 

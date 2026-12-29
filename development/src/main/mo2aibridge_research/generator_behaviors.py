@@ -3,7 +3,7 @@ from collections import Counter, defaultdict
 import json
 import re
 
-from skyrim_autotest.bridge_vfs import _data_path
+from mo2_readers.bridge_vfs import _data_path
 from .generator_inputs import MODULES, SCENES, _relevant
 
 ACTORS = 'meshes/actors/character/'

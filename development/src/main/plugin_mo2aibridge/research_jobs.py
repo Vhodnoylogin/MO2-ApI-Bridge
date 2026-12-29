@@ -15,8 +15,9 @@ ROOT = Path(__file__).resolve().with_name('research')
 PYTHON = 'python/python.exe'
 WORKER = 'mo2aibridge_research/worker.py'
 ESSENTIAL = {PYTHON, WORKER, 'python/python314._pth', 'mo2aibridge_research/saved_profiles.py',
-             'skyrim_autotest/__init__.py', 'skyrim_autotest/pex.py',
-             'compatibility/__init__.py', 'compatibility/check.py'}
+             'mo2_readers/__init__.py', 'mo2_readers/bridge_vfs.py', 'mo2_readers/mo2_profile.py',
+             'mo2_readers/pex_format.py', 'mo2aibridge_research/compatibility/__init__.py',
+             'mo2aibridge_research/compatibility/check.py'}
 PROTOCOL = 2
 MAX_FRAME = 16 * 1024 * 1024
 MAX_COMPATIBILITY = 64 * 1024 * 1024
@@ -196,7 +197,7 @@ class Research:
                 previous = saved['result']
             inputs = dict(instance=roots['instance'], roots=roots, request=request, previous=previous)
             if mode == 'observe':
-                # Autotest binds every VFS batch to an endpoint and credential.
+                # The shared verifier binds every VFS batch to an endpoint and credential.
                 # This capability is private to one pipe and never accepted by HTTP.
                 if not self.port:
                     raise ValueError('Research endpoint is not ready')

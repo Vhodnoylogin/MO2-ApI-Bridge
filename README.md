@@ -27,7 +27,8 @@ The original `Skyrim-Mods/mo2aibridge` history remains preserved.
 
 [Compare the two components](development/src/main/README.md) or read the
 [Research guide](development/docs/research/README.md). The optional extension
-ships with its own Python x64 runtime and the Skyrim Autotest compatibility engine.
+ships with its own Python x64 runtime and compatibility analyzer. Skyrim Autotest
+can request the same report through Bridge.
 
 ## Installation
 

@@ -14,8 +14,9 @@ running — a skip does not count as a failure.
 Use `python development/src/test/run.py --offline` to skip live suites without even probing a running manager.
 
 The runner creates disposable storage under `development/src/test` and removes it on exit.
-To include [profile research](../research.md) tests, put the parent of the
-`skyrim_autotest` package on `PYTHONPATH`. The offline `test_research.py` uses synthetic
+To include [profile research](../research.md) and the two compatibility suites,
+put the extracted `research` folder containing `mo2_readers` on `PYTHONPATH`.
+The tests import the analyzer from this checkout. The offline `test_research.py` uses synthetic
 profiles and an ephemeral loopback server. The optional `examples/BridgeProbe.cs` source
 provides a disposable test window for `test_busy_live.py`.
 `test_generators.py` checks physical layers, output targets, alternative OSP
@@ -25,10 +26,11 @@ fixtures without invoking generators.
 ### Package check
 
 Run from the Bridge repository using Python 3.11+ and 7-Zip. Point `$auto` at a
-Skyrim Autotest Git checkout that contains commit `7cccc54983cf582606ad8cac39aa199636ea8969`.
+Skyrim Autotest Git checkout that contains the shared reader commit pinned in
+[`pack_research.py`](../../tools/pack_research.py) as `READERS_REVISION`.
 Set `$embed` to the original `python-3.14.11-embed-amd64.zip` from python.org.
 The script checks the ZIP against its pinned SHA-256, reads only the required
-Autotest modules from Git and checks their MIT notice. It does not fetch dependencies.
+readers from Git and checks their MIT notice. It does not fetch dependencies.
 Set `$out` to an empty build directory and `$seven` to the path of `7z.exe`.
 Use a Python environment with PyQt6 for the last command.
 
@@ -39,9 +41,11 @@ python -B development/tools/pack_research.py --output $out --seven-zip $seven --
 & $seven x "$out\mo2aibridge-research-2.6.5-windows-x64.7z" "-o$out\plugins"
 $plugin = Join-Path $out 'plugins\mo2aibridge'
 python -B development/src/test/check_research_bundle.py "$plugin\research" $plugin
+$env:PYTHONPATH = "$plugin\research"
+python -B development/src/test/run.py --offline
 ```
 
-This uses the extracted host, worker and packaged Skyrim Autotest analyzer with a synthetic organizer.
+The bundle check uses the extracted host, worker and Research analyzer with a synthetic organizer.
 The tests start an authenticated local HTTP server, run native reads through the
 Qt dispatcher and cover all five modes, nested findings, partial inputs, saved scope, cancellation and timeouts.
 Keep these files separate from real installations. A passing package test does
@@ -50,10 +54,10 @@ not establish that an installed copy is loaded by MO2.
 ### Compare the projected loose files with MO2
 
 Use an already running isolated profile with archive parsing disabled, a research
-token, the directory containing `skyrim_autotest`, and the exact active profile name.
+token, the extracted Research folder, and the exact active profile name.
 
 ```powershell
-& $python -B -I -X utf8 development/src/test/compare_project.py --autotest $sa --instance $instance --profile $name --port $port --token-file $researchToken --absent textures/absent.dds
+& $python -B -I -X utf8 development/src/test/compare_project.py --research "$plugin\research" --instance $instance --profile $name --port $port --token-file $researchToken --absent textures/absent.dds
 ```
 
 This read-only test prints JSON. It checks the physical winner and full origin

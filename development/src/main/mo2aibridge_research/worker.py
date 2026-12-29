@@ -56,7 +56,7 @@ def analyze(*, instance, roots, request, previous=None, endpoint=None):
         from mo2aibridge_research.generator_inputs import report
         return report(saved, profile)
     if mode == 'compatibility':
-        from compatibility.check import inspect_saved
+        from mo2aibridge_research.compatibility.check import inspect_saved
         names = [row['profile'] for row in saved['profiles']]
         result = inspect_saved(saved)
         if (result['schema'] != 'skyrim-autotest/compatibility/1' or result['source'] != 'saved'

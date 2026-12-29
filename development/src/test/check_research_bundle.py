@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from http.client import HTTPConnection
 import importlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -65,6 +66,14 @@ class BridgeHost(unittest.TestCase):
         self.args = SimpleNamespace(port=server.server_address[1], profile='Claude',
                                     token_file=base/'research.txt')
         write(self.args.token_file, token)
+
+
+def use_research_sources():
+    """Test the checkout against the three readers from an extracted Research package."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'main'))
+    if importlib.util.find_spec('mo2_readers') is None:
+        print('SKIPPED: put the extracted Research folder containing mo2_readers on PYTHONPATH')
+        raise SystemExit(77)
 
 
 def check_files(folder):
@@ -316,9 +325,21 @@ def run(folder, plugin):
             self.assertNotIn('launcher', manifest)
             self.assertFalse((folder / 'Research.cmd').exists())
             self.assertFalse((folder / 'mo2aibridge_research/__main__.py').exists())
-            self.assertIn('compatibility/check.py', manifest['sha256'])
-            self.assertIn('skyrim_autotest/pex.py', manifest['sha256'])
-            self.assertEqual(len(manifest['autotest']['revision']), 40)
+            files = manifest['sha256']
+            self.assertIn('mo2aibridge_research/compatibility/check.py', files)
+            self.assertFalse(any(k.startswith(('skyrim_autotest/', 'compatibility/')) for k in files))
+            self.assertEqual({k for k in files if k.startswith('mo2_readers/')},
+                             {'mo2_readers/' + name + '.py' for name in
+                              ('__init__', 'bridge_vfs', 'mo2_profile', 'pex_format')})
+            self.assertEqual(len(manifest['sharedReaders']['revision']), 40)
+
+        def test_analyzer_matches_this_checkout(self):
+            source = Path(__file__).resolve().parents[1] / 'main' / 'mo2aibridge_research'
+            expected = {p.relative_to(source.parent).as_posix(): sha256(
+                p.read_bytes().replace(b'\r\n', b'\n')).hexdigest() for p in source.rglob('*.py')}
+            shipped = {p: digest for p, digest in manifest['sha256'].items()
+                       if p.startswith('mo2aibridge_research/') and p.endswith('.py')}
+            self.assertEqual(expected, shipped)
 
         def test_compatibility_all_profiles_and_pages(self):
             caps = self.api('session')['capabilities']['research']
@@ -410,7 +431,7 @@ def run(folder, plugin):
     Portable.plugin = plugin.name
     result = unittest.TextTestRunner().run(unittest.defaultTestLoader.loadTestsFromTestCase(Portable))
     check_files(folder)
-    imports = {'mo2aibridge_research', 'skyrim_autotest', 'compatibility', 'sqlite3'} & (set(sys.modules) - before)
+    imports = {'mo2aibridge_research', 'mo2_readers', 'skyrim_autotest', 'compatibility', 'sqlite3'} & (set(sys.modules) - before)
     if imports:
         raise AssertionError('Unexpected imports in Bridge host: ' + repr(imports))
     return result.wasSuccessful() and not result.skipped
