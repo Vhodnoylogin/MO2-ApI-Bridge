@@ -69,6 +69,7 @@
 | Состояние и файлы | `reading.py`, `inspection.py`, `vfsverify.py`, `peinfo.py` |
 | Установка | `archives.py`, `fomod.py`, `install.py`, `installationaudit.py`, `nativeinstall.py`, `provenance.py` |
 | Модели MO2 | `mods.py`, `profiles.py`, `loadorder.py`, `plugingraph.py` |
+| Удаление мода, проверка сохранённых настроек и восстановление из архива | `modremoval.py` |
 | Интерфейс и процессы | `nativeui.py`, `modalui.py`, `launch.py`, `programs.py`, `research_jobs.py`, `research_python.py`, `research_ui.py` |
 | Фильтрация результатов Research | `findingsearch.py` |
 | Nexus | `updates.py`, `updatepolicy.py` |

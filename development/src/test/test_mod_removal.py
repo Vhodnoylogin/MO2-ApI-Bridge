@@ -18,7 +18,7 @@ import common
 services = importlib.import_module(common.NAME + '.services')
 base = importlib.import_module(common.NAME + '.base')
 reading = importlib.import_module(common.NAME + '.reading')
-mods = importlib.import_module(common.NAME + '.mods')
+removal = importlib.import_module(common.NAME + '.modremoval')
 archives = importlib.import_module(common.NAME + '.archives')
 try:
     from PyQt6.QtCore import QByteArray
@@ -244,11 +244,11 @@ class Removal(unittest.TestCase):
         raw, native_setting, metadata = self.receipt_patches(record)
         with native_setting, metadata:
             card = self.svc.mods_remove({'mod': 'Alpha Mod'})['card']
-        self.assertIsNotNone(mods.removal_reversal(card)['nativeReinstall'])
-        self.assertIsNone(mods.removal_reversal(card, archive_kept=False)['nativeReinstall'])
+        self.assertIsNotNone(removal.removal_reversal(card)['nativeReinstall'])
+        self.assertIsNone(removal.removal_reversal(card, archive_kept=False)['nativeReinstall'])
         missing = copy.deepcopy(card)
         missing['archivePath'] = ''
-        self.assertIsNone(mods.removal_reversal(missing)['nativeReinstall'])
+        self.assertIsNone(removal.removal_reversal(missing)['nativeReinstall'])
 
     def test_complete_removal_preserves_other_mods_archive_and_original_retry(self):
         before = self.svc.modops._setup()[1]
@@ -335,7 +335,7 @@ class Removal(unittest.TestCase):
         remove.assert_not_called()
 
     def test_known_modlist_lock_refuses_before_native_refresh(self):
-        with patch(common.NAME + '.mods.winapi.check_file_replaceable', side_effect=PermissionError('held')), \
+        with patch(common.NAME + '.modremoval.winapi.check_file_replaceable', side_effect=PermissionError('held')), \
                 patch.object(self.o, 'refresh') as refresh:
             code, result = self.call()
         self.assertEqual(code, 500)
@@ -387,7 +387,7 @@ class Removal(unittest.TestCase):
         other = self.fx.path('profiles', 'Claude', 'plugins.txt')
         with patch.object(fake_mo2.FakeMod, 'installationFile', return_value=other), \
                 patch.object(self.svc.modops, 'remove_native') as remove, \
-                patch.object(mods.winapi, 'recycle') as recycle:
+                patch.object(removal.winapi, 'recycle') as recycle:
             code, result = self.call(withArchive=True)
         self.assertEqual((code, result['code']), (400, 'badRequest'))
         remove.assert_not_called()
@@ -404,7 +404,7 @@ class Removal(unittest.TestCase):
                 data.write(b'new')
             return receipt
         with patch.object(self.svc.modops, 'remove_native', side_effect=replaced), \
-                patch.object(mods.winapi, 'recycle') as recycle:
+                patch.object(removal.winapi, 'recycle') as recycle:
             code, result = self.call(withArchive=True)
         recycle.assert_not_called()
         self.assertEqual(code, 500)
@@ -412,8 +412,36 @@ class Removal(unittest.TestCase):
         self.assertEqual(result['phase'], 'archive')
         self.assertEqual(self.fx.read_bytes('downloads', os.path.basename(archive)), b'new')
 
+    def test_confirmed_archive_is_recycled_once_only_after_complete_readback(self):
+        record = self.selected_record()
+        _, native_setting, metadata = self.receipt_patches(record)
+        with native_setting, metadata, patch.object(removal.winapi, 'recycle', return_value=True) as recycle:
+            code, result = self.call(withArchive=True)
+            self.assertEqual(code, 200, result)
+            self.assertTrue(result['removalComplete'] and result['profilePersisted'] and result['pluginsPersisted'])
+            self.assertTrue(result['archiveRecycled'])
+            self.assertFalse(result['archiveKept'])
+            self.assertIn('archive-unavailable', result['reversal']['reasons'])
+            self.assertIsNone(result['undo'])
+            self.assertEqual(self.call(withArchive=True)[0], 200)
+            recycle.assert_called_once_with(record['archive'])
+
+    def test_foreign_marker_with_removed_name_still_blocks_archive_recycling(self):
+        def stale_row(*args, **kwargs):
+            receipt = fake_mo2.remove_via_model(*args, **kwargs)
+            with open(os.path.join(self.o.profilePath(), 'modlist.txt'), 'ab') as stream:
+                stream.write(b'*Alpha Mod\r\n')
+            return receipt
+
+        with patch.object(self.svc.modops, 'remove_native', side_effect=stale_row), \
+                patch.object(removal.winapi, 'recycle') as recycle:
+            code, result = self.call(withArchive=True)
+        self.assertEqual(code, 500)
+        self.assertFalse(result['profilePersisted'])
+        recycle.assert_not_called()
+
     def test_refused_recycle_never_reports_full_success(self):
-        with patch.object(mods.winapi, 'recycle', return_value=False):
+        with patch.object(removal.winapi, 'recycle', return_value=False):
             code, result = self.call(withArchive=True)
         self.assertEqual(code, 500)
         self.assertFalse(result['applied'] or result['archiveRecycled'])
@@ -422,7 +450,7 @@ class Removal(unittest.TestCase):
     def test_native_true_without_deletion_never_recycles_archive_or_succeeds(self):
         receipt = {'invoked': True, 'nativeReturned': True, 'removed': False}
         with patch.object(self.svc.modops, 'remove_native', return_value=receipt), \
-                patch(common.NAME + '.mods.winapi.recycle') as recycle:
+                patch(common.NAME + '.modremoval.winapi.recycle') as recycle:
             code, result = self.call(withArchive=True)
         self.assertEqual(code, 500)
         self.assertTrue(result['partial'])
@@ -441,7 +469,7 @@ class Removal(unittest.TestCase):
             return receipt
 
         with patch.object(self.svc.modops, 'remove_native', side_effect=lost_row), \
-                patch.object(mods.winapi, 'recycle') as recycle:
+                patch.object(removal.winapi, 'recycle') as recycle:
             code, result = self.call(withArchive=True)
         self.assertEqual(code, 500)
         self.assertTrue(result['otherModsPreserved'] and result['partial'] and result['archiveKept'])
@@ -458,7 +486,7 @@ class Removal(unittest.TestCase):
             return snapshot
 
         with patch.object(self.svc.modops, 'plugin_snapshot', side_effect=pending_edits), \
-                patch.object(mods.winapi, 'recycle') as recycle:
+                patch.object(removal.winapi, 'recycle') as recycle:
             code, result = self.call(withArchive=True)
         self.assertEqual(code, 500)
         self.assertTrue(result['otherPluginsPreserved'] and result['partial'] and result['archiveKept'])
@@ -473,7 +501,7 @@ class Removal(unittest.TestCase):
             if self.o.refreshed == 2:
                 self.o.modList().setActive('Beta Mod', False)
         with patch.object(self.o, 'refresh', side_effect=changed_after_delete), \
-                patch(common.NAME + '.mods.winapi.recycle') as recycle:
+                patch(common.NAME + '.modremoval.winapi.recycle') as recycle:
             code, result = self.call(withArchive=True)
         self.assertEqual(code, 500)
         self.assertTrue(result['partial'])
