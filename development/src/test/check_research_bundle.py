@@ -134,6 +134,12 @@ def run(folder, plugin):
 
         def test_agent_session_and_chained_reports(self):
             session = self.api('session')
+            self.assertNotIn('ping', session)
+            combined = self.api('session?include=ping')
+            self.assertTrue(combined['capabilities']['sessionPing'])
+            self.assertEqual(combined['serverBootId'], session['serverBootId'])
+            self.assertEqual(combined['instanceId'], session['instanceId'])
+            self.assertEqual(combined['ping']['profile'], self.args.profile)
             caps = session['capabilities']['research']
             self.assertTrue(caps['available'])
             digest = sha256((folder / 'manifest.json').read_bytes()).hexdigest()

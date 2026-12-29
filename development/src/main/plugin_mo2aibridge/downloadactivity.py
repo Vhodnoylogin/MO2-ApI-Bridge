@@ -267,9 +267,11 @@ class DownloadActivity:
                     or not 0 <= channel.ticks() - body['expectedTickMs'] <= STALE_MS):
                 raise ValueError('MO2 download state changed, busy or unavailable')
             if (record is not None and record.caller_operation and record.route == '/window'
+                    and record.caller_operation == body.get('operationId')
                     and 0 < body['expectedDownloadSeq'] < row['seq']
                     and (row['state'] in ('busy', 'settling', 'idle') or row.get('reason') == 'model-reset')):
-                record.stage('mo2CloseDeferredForDownloads')
+                record.defer_mo2_close(body['expectedDownloadSeq'], row,
+                                       'beforeSchedule' if original is None else 'beforeQtClose')
                 return None
             if row['closeBlocked'] or row['seq'] != body['expectedDownloadSeq']:
                 raise ValueError('MO2 download state changed, busy or unavailable')

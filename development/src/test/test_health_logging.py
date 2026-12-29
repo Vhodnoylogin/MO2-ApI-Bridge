@@ -58,6 +58,32 @@ class HealthLoggingTests(unittest.TestCase):
         self.assertFalse(outcomes[0]['ok'])
         return outcomes[0]
 
+    def test_session_ping_is_opt_in_and_reuses_one_native_job_and_one_os_scan(self):
+        self.svc.game_exe = 'skyrimvr.exe'
+        with patch.object(self.svc.reader, 'run_main', wraps=self.svc.reader.run_main) as qt, \
+                patch.object(winapi, 'pids_by_exe', return_value=winapi.ProcessScan({}, True)) as scan:
+            session = self.svc.session()
+            self.assertNotIn('ping', session)
+            self.assertTrue(session['capabilities']['sessionPing'])
+            self.assertEqual(session['capabilities']['mo2CloseDeferral'], 'mo2-close-deferral/1')
+            with self.assertRaises(ValueError):
+                self.svc.session({'include': ['everything']})
+            qt.assert_not_called()
+            scan.assert_not_called()
+            combined = self.svc.session({'include': ['ping']})
+            qt.assert_called_once()
+            scan.assert_called_once()
+            self.assertEqual(combined.pop('ping'), self.svc.ping())
+            self.assertEqual(combined, session)
+
+    def test_session_ping_timeout_keeps_identity_and_unknown_busy(self):
+        with patch.object(self.svc.reader, 'run_main', side_effect=TimeoutError('expired')):
+            response = self.svc.session({'include': ['ping']})
+        self.assertEqual(response['serverBootId'], self.svc.ctx.boot_id)
+        self.assertFalse(response['ping']['ok'])
+        self.assertFalse(response['ping']['busyKnown'])
+        self.assertEqual(response['ping']['mainThread'], 'expired')
+
     def test_cold_ping_has_only_one_queued_native_job(self):
         with patch.object(self.o.managedGame(), 'binaryName') as binary:
             result = self.cold_timeout()

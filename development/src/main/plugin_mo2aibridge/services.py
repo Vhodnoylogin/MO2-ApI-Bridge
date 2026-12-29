@@ -6,7 +6,7 @@ from operator import attrgetter
 from pathlib import Path
 
 from . import (base, busy, config, downloadactivity, fomod, inspection, install, installationaudit, launch, loadorder, mods,
-               modalui, profiles, reading, research_jobs, updates)
+               modalui, operations, profiles, reading, research_jobs, updates)
 from .base import DANGER_KEY, DANGER_VALUE, one as _one  # noqa: F401
 
 API_DOCUMENT = Path(__file__).with_name('API.md')
@@ -85,18 +85,25 @@ class Services(object):
     def _session(self, q=None):
         from . import BUILD_SHA256, __version__
         vfs_limit = self.cfg.vfs_path_limit()
+        include = _one(q, 'include', '')
+        if include not in ('', 'ping'):
+            raise ValueError('Supported session include: ping')
+        # Default discovery must not queue Qt work on an unresponsive manager.
+        ping = self.reader.ping() if include else None
         return {'serverBootId': self.ctx.boot_id, 'instanceId': self.ctx.instance_id,
                 'mo2Pid': os.getpid(), 'bridgeVersion': __version__,
                 'bridgeBuildSha256': BUILD_SHA256,
                 'profilesPath': self.ctx.profiles_root,
                 'protocolVersion': 1,
+                **({'ping': ping} if include else {}),
                 'capabilities': {
                     'pendingRetryImmediate': True, 'mutationExclusion': 'bridge-host-lifetime',
                     'drainingRestart': True, 'retiredOperationReadback': True,
                     'profiles': self.profileops.capabilities(),
                     'apiHelp': '/help', 'installBackends': ['native'],
                     'downloadActivity': downloadactivity.channel.SCHEMA,
-                    'guardedMO2Close': True,
+                    'guardedMO2Close': True, 'mo2CloseDeferral': operations.MO2_CLOSE_DEFERRAL,
+                    'sessionPing': True,
                     'selectedInstallPreview': True, 'currentInstallVerification': True,
                     'selectedSourcesUnderFomod': True,
                     'qtModalInspection': True,
