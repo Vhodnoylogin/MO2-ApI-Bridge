@@ -10,7 +10,7 @@ import threading
 from urllib.parse import parse_qs
 import uuid
 
-from . import __version__, base, config, i18n, programs, research_python, vfsverify
+from . import __version__, base, config, findingsearch, i18n, programs, research_python, vfsverify
 
 ROOT = Path(__file__).resolve().with_name('research')
 REQUIRES_PYTHON = 'CPython >=3.11 x64'
@@ -112,6 +112,12 @@ def _select(job, args):
     """Read a JSON value from an immutable report. Selectors never reach the filesystem."""
     pointer = args.get('select', '')
     value = job.pop('result')
+    filtering = args.keys() & {'level', 'q'}
+    if filtering:
+        parts = pointer.split('/')
+        if (job['mode'] != 'compatibility' or len(parts) != 4 or parts[:2] != ['', 'profiles']
+                or not parts[2].isascii() or not parts[2].isdecimal() or parts[3] != 'findings'):
+            raise ValueError('Finding filters require select=/profiles/<index>/findings in compatibility')
     if pointer == 'summary' and not args.keys() & {'offset', 'limit'}:
         job['summary'] = dict(schema=value['schema'], fields=list(value),
                               counts={k: len(v) for k, v in value.items() if isinstance(v, list)})
@@ -132,12 +138,18 @@ def _select(job, args):
             value = value[int(key)]
         else:
             raise ValueError('Unknown Research result field')
-    if args.keys() & {'offset', 'limit'}:
+    if filtering or args.keys() & {'offset', 'limit'}:
         offset, limit = int(args.get('offset', 0)), int(args.get('limit', 100))
         if offset < 0 or limit < 1 or not isinstance(value, list):
             raise ValueError('Paging requires an array, offset >= 0 and limit >= 1')
-        job.update(total=len(value), offset=offset)
-        value = value[offset:offset + limit]
+        if filtering:
+            matches = findingsearch.matching(value, args.get('level'), args.get('q', ''))
+            indexes = matches[offset:offset + limit]
+            job.update(total=len(matches), offset=offset, unfilteredTotal=len(value), sourceIndices=indexes)
+            value = [value[i] for i in indexes]
+        else:
+            job.update(total=len(value), offset=offset)
+            value = value[offset:offset + limit]
     job.update(select=pointer, result=value)
 
 
@@ -166,6 +178,7 @@ class Research:
                     requiresPython=REQUIRES_PYTHON, pythonVersion=f'3.{self._python[0]}' if not reason else None,
                     version=__version__ if package else None, requiredVersion=__version__,
                     manifestSha256=package['digest'] if package else None, protocolVersion=PROTOCOL, modes=list(MODES),
+                    findingFilters=['level', 'q'],
                     maxPaths=config.VFS_VERIFY_MAX_PATHS, maxArchives=MAX_ARCHIVES, timeoutSec=TIMEOUT,
                     compatibilityTimeoutSec=COMPATIBILITY_TIMEOUT, maxCompatibilityBytes=MAX_COMPATIBILITY,
                     history=self.jobs.maxlen, maxMessageBytes=MAX_FRAME)
@@ -249,7 +262,7 @@ class Research:
             return dict(job)
 
     def status(self, q):
-        if q.keys() - {'id', 'select', 'offset', 'limit'} or any(
+        if q.keys() - {'id', 'select', 'offset', 'limit', 'level', 'q'} or any(
                 isinstance(v, list) and len(v) != 1 for v in q.values()):
             raise ValueError('Unexpected or repeated Research parameter')
         args = base.parameters(q)

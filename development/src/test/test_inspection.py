@@ -101,6 +101,32 @@ class Inspection(unittest.TestCase):
             self.assertEqual(self.turns, 0)
             spawn.assert_not_called()
 
+    def test_compatibility_finding_filters_page_before_returning_original_indices(self):
+        research = services.research_jobs.Research(self.svc)
+        rows = [dict(level=level, subject='A.esp', rule='record', examples=[dict(path=r'Meshes\Тест.NIF')])
+                for level in ('review', 'risk', 'gap', 'risk', 'error')]
+        result = dict(profiles=[dict(findings=rows)])
+        job = dict(state='done', terminal=True, mode='compatibility', result=result)
+        research.jobs.append(job)
+        path = '/profiles/0/findings'
+        page = research.status(dict(select=[path], level=['risk'], q=['  meshes/ТЕСТ.nif '],
+                                    offset=['1'], limit=['1']))
+        self.assertEqual((page['offset'], page['total'], page['unfilteredTotal']), (1, 2, 5))
+        self.assertEqual((page['sourceIndices'], page['result']), ([3], rows[3:4]))
+        self.assertEqual(research.status(dict(select=path + '/3'))['result'], rows[3])
+        self.assertEqual(research.status(dict(select=path, level='gap'))['sourceIndices'], [2])
+        self.assertEqual(research.status(dict(select=path, q='none'))['result'], [])
+        self.assertNotIn('sourceIndices', research.status(dict(select=path, limit='1')))
+        self.assertEqual(research.status({})['result'], result)
+        for query in (dict(level='warning'), dict(q=['a', 'b']), dict(q='a', limit='0'),
+                      dict(select='summary', level='risk'), dict(select='/profiles', q='a'),
+                      dict(select=path + '/1', q='a'), dict(select='/profiles/00/findings', q='a')):
+            with self.assertRaises(ValueError):
+                research.status(dict({'select': path}, **query))
+        research.jobs.appendleft(dict(job, mode='saved'))
+        with self.assertRaises(ValueError):
+            research.status(dict(select=path, q='record'))
+
     def test_compatibility_frames_require_complete_ordered_delivery(self):
         jobs = services.research_jobs
         profiles = [dict(profile=name, counts={}) for name in ['A', 'B']]

@@ -109,6 +109,19 @@ class CompatibilityTests(unittest.TestCase):
             self.assertEqual(issue.get('unstarredPrimaries', []),
                              [dict(plugin='SkyrimVR.esm', pluginsLine=4, loadOrderLine=7)] if vr else [])
 
+    def test_active_light_overflow_reports_searchable_ids_with_a_bounded_sample(self):
+        index = Mock()
+        entry = dict(plugin='VR.esp', name='Provider', enabled=True, path='VR.esp', priority=1)
+        index.plugin_sources.return_value = [entry]
+        for size in (14, 260):
+            ids = list(range(0x05005901, 0x05005901 + size))
+            plugin = SimpleNamespace(name=entry['plugin'], bad_ids=ids, gaps={})
+            check.plugins_for_profile({'vr.esp': entry}, index, 'test', {'vr.esp': [entry]},
+                                      lambda *args: plugin, self.emit)
+            self.assertEqual(self.findings[-1], dict(
+                level='error', rule='light_formid_overflow', subject='VR.esp', provider='Provider',
+                count=size, examples=[f'{value:08X}' for value in ids[:256]]))
+
     def test_starred_plugins_require_winners_in_the_selected_profile(self):
         active = {name.casefold(): dict(plugin=name, state='starred')
                   for name in ('Base.esp', 'Fixture.esp')}

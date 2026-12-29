@@ -7,7 +7,18 @@ from PyQt6.QtWidgets import (QApplication, QComboBox, QDialog, QHBoxLayout, QHea
                              QLabel, QLineEdit, QPlainTextEdit, QProgressBar, QPushButton,
                              QSplitter, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
+from . import findingsearch
 from .i18n import t
+
+
+def _label(row):
+    """Distinguish repeated subjects without changing the underlying report."""
+    examples = row.get('examples')
+    sample = examples[0] if isinstance(examples, list) and examples else None
+    if isinstance(sample, dict):
+        sample = sample.get('form') or sample.get('path') or sample.get('name')
+    detail = row.get('scriptClass') or row.get('provider') or row.get('path')
+    return ' · '.join(x for x in (sample, detail) if isinstance(x, str) and x)
 
 
 class ProfileAnalysis(QDialog):
@@ -18,6 +29,7 @@ class ProfileAnalysis(QDialog):
         self.resize(860, 550)
         self.service = service
         self.job = self.report = None
+        self.search_cache = {}
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
         self.finished.connect(self.cancel)
@@ -40,6 +52,8 @@ class ProfileAnalysis(QDialog):
         self.search.setClearButtonEnabled(True)
         filters.addWidget(self.level)
         filters.addWidget(self.search, 1)
+        self.count = QLabel()
+        filters.addWidget(self.count)
         layout.addLayout(filters)
         self.levels = {'error': t('research.error'), 'gap': t('research.gap'),
                        'risk': t('research.risk'), 'review': t('research.review')}
@@ -52,11 +66,13 @@ class ProfileAnalysis(QDialog):
         self.table.setRootIsDecorated(False)
         self.table.setUniformRowHeights(True)
         self.table.setAlternatingRowColors(True)
-        self.table.setHeaderLabels([t('research.level'), t('research.subject'), t('research.rule')])
+        self.table.setHeaderLabels([t('research.level'), t('research.subject'), t('research.rule'),
+                                    t('research.evidence')])
         self.table.header().setStretchLastSection(False)
         self.table.header().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.table.setColumnWidth(0, 135)
-        self.table.setColumnWidth(2, 250)
+        self.table.setColumnWidth(0, 110)
+        self.table.setColumnWidth(2, 205)
+        self.table.setColumnWidth(3, 240)
         self.details = QPlainTextEdit()
         self.details.setReadOnly(True)
         split.addWidget(self.table)
@@ -91,6 +107,8 @@ class ProfileAnalysis(QDialog):
         # Clearing the filters emits signals synchronously, before a new job exists.
         self.report = None
         self.table.clear()
+        self.count.clear()
+        self.search_cache.clear()
         self.details.clear()
         self.identity.clear()
         self.search.clear()
@@ -163,22 +181,23 @@ class ProfileAnalysis(QDialog):
                       risks=counts.get('risk', 0), reviews=counts.get('review', 0)))
         self.report = report
         self.copy.setEnabled(True)
+        self.shown = set(range(len(row['findings'])))
         self.table.addTopLevelItems([QTreeWidgetItem([self.levels[item['level']], item['subject'],
-                                                     item['rule']]) for item in row['findings']])
+                                                     item['rule'], _label(item)]) for item in row['findings']])
         self.filter()
 
     def filter(self):
         if not self.report:
             return
-        level, query = self.level.currentData(), self.search.text().casefold().strip()
-        first = None
-        for n, finding in enumerate(self.report['profiles'][0]['findings']):
-            item = self.table.topLevelItem(n)
-            visible = (not level or finding['level'] == level) and (
-                query in finding['subject'].casefold() or query in finding['rule'].casefold())
-            item.setHidden(not visible)
-            if visible and first is None:
-                first = item
+        rows = self.report['profiles'][0]['findings']
+        matches = findingsearch.matching(rows, self.level.currentData(), self.search.text(),
+                                         cache=self.search_cache)
+        visible = set(matches)
+        for index in visible ^ self.shown:
+            self.table.topLevelItem(index).setHidden(index not in visible)
+        self.shown = visible
+        self.count.setText(f'{len(matches)} / {len(rows)}')
+        first = self.table.topLevelItem(matches[0]) if matches else None
         self.table.setCurrentItem(first)
         if first is not None:
             self.table.scrollToItem(first)

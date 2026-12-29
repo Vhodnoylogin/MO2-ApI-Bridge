@@ -69,6 +69,7 @@
 | Установка | `archives.py`, `fomod.py`, `install.py`, `installationaudit.py`, `nativeinstall.py`, `provenance.py` |
 | Модели MO2 | `mods.py`, `profiles.py`, `loadorder.py` |
 | Интерфейс и процессы | `nativeui.py`, `modalui.py`, `launch.py`, `programs.py`, `research_jobs.py`, `research_python.py`, `research_ui.py` |
+| Фильтрация результатов Research | `findingsearch.py` |
 | Nexus | `updates.py`, `updatepolicy.py` |
 | Настройки, языки и журнал | `config.py`, `i18n.py`, `journal.py` |
 

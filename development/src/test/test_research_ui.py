@@ -113,6 +113,36 @@ class Menu(unittest.TestCase):
         self.assertTrue(dialog.action.isEnabled())
         self.assertIsNone(dialog.job)
 
+    def test_full_evidence_search_distinguishes_matching_rows_and_resets_the_index(self):
+        self.tool.display()
+        dialog = self.tool._dialog
+        rows = [dict(subject='Skyrim.esm', level='review', rule='fragment_entry_missing',
+                     scriptClass=script, examples=[dict(form='ImprovedCompanionsBoogaloo.esp:' + form,
+                                                        path=r'Meshes\Пример.NIF')])
+                for script, form in [('other', '000100'), ('_icb_tif__0502e1c3', '02E1C3')]]
+        report = dict(profiles=[dict(findings=rows, counts=dict(review=2), observed=dict(active=2))],
+                      recommendations=dict(fragment_entry_missing='Check the expected entry'),
+                      projectionIssues=[], readComplete=True)
+        self.svc.research_status.return_value = dict(state='done', terminal=True, result=report)
+        dialog.poll()
+        self.assertEqual(dialog.count.text(), '2 / 2')
+        for query in ('improvedcompanionsboogaloo.esp:02e1c3', '_ICB_TIF__0502E1C3'):
+            dialog.search.setText(query)
+            self.assertEqual(dialog.count.text(), '1 / 2')
+            self.assertIn('02E1C3', dialog.table.currentItem().text(3))
+            self.assertTrue(dialog.table.topLevelItem(0).isHidden())
+        dialog.search.setText('meshes/пример.nif')
+        self.assertEqual(dialog.count.text(), '2 / 2')
+        dialog.level.setCurrentIndex(dialog.level.findData('error'))
+        self.assertEqual(dialog.count.text(), '0 / 2')
+        self.assertIsNone(dialog.table.currentItem())
+        dialog.action.click()
+        rows[1]['scriptClass'] = 'newclass'
+        dialog.poll()
+        dialog.search.setText('newclass')
+        self.assertEqual(dialog.count.text(), '1 / 2')
+        self.assertIn('newclass', dialog.details.toPlainText())
+
     def test_filters_evidence_clipboard_and_new_profile(self):
         pkg.i18n.set_language('ru')
         self.tool.display()

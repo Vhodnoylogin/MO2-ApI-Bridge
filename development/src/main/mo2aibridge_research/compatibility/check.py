@@ -112,7 +112,7 @@ def plugins_for_profile(active, index, profile, files, read, emit):
         plugins[key] = plugin
         if plugin.bad_ids:
             emit('error', 'light_formid_overflow', plugin.name, count=len(plugin.bad_ids),
-                 examples=[f'{code:08X}' for code in plugin.bad_ids[:4]], provider=entry['name'])
+                 examples=[f'{code:08X}' for code in plugin.bad_ids[:256]], provider=entry['name'])
         for reason, ids in plugin.gaps.items():
             emit('gap', 'record_unknown', plugin.name, reason=reason, count=len(ids),
                  examples=[f'{code:08X}' for code in ids[:3]])
