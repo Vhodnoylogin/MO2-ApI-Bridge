@@ -15,7 +15,7 @@ from pack import ROOT, SOURCE_ROOT, find_package, plugin_id_and_version, source_
 
 CLIENT = Path(SOURCE_ROOT, 'mo2aibridge_research')
 FOLDER = 'mo2aibridge/research'
-SOURCES = ('__init__', 'worker', 'saved_profiles', 'profile_layers', 'observe',
+SOURCES = ('__init__', 'worker', 'saved_profiles', 'profile_layers', 'observe', 'downloads',
            'generator_inputs', 'generator_behaviors', 'generator_builds')
 PYTHON = 'python-3.14.11-embed-amd64.zip'
 PYTHON_SHA256 = '52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964'

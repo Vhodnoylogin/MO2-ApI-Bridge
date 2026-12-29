@@ -2,7 +2,7 @@
 
 [Русский](README.ru.md) · [API reference](../../src/main/plugin_mo2aibridge/API.md#optional-research-extension)
 
-Research adds five read-only modes to MO2 ApI Bridge on Windows x64. An agent can
+Research adds six read-only modes to MO2 ApI Bridge on Windows x64. An agent can
 investigate every saved profile of a Skyrim SE or VR instance without switching
 profiles or starting the game. The running Bridge provides the only user interface.
 
@@ -64,11 +64,12 @@ Use the same start, status and cancel requests for all modes.
 | `{"mode":"saved"}` | Order files, hashes and plugin states for all profiles. Optional `profile` selects one. |
 | `{"mode":"project","view":"vfs","paths":["Data/Skyrim.esm"]}` | Predicted loose file providers. The default `physical` view also accepts `Root/...`. |
 | `{"mode":"generators"}` | One profile's BodySlide, Pandora and ParallaxGen evidence. Defaults to the active profile. |
+| `{"mode":"downloads"}` | Compare the shared Downloads state with installed mod folders and saved profile activation. Add `"archives":["Example.7z"]` to hash specific files. |
 | `{"mode":"observe","paths":["Skyrim.esm"]}` | Active profile snapshot, activation differences and live VFS observations. Use `pins` instead of `paths` for verification. |
 
 Only a completed `saved` job can supply `savedId` to another mode. The saved profile set
 and input files are checked again. Bridge keeps the last three jobs in memory per server
-session. One job runs at a time. The other four modes time out after 120 seconds.
+session. One job runs at a time. Every mode except `compatibility` times out after 120 seconds.
 For large builds, choose one profile and read results in pages. Do not share reports
 without reviewing local paths, file data and comments.
 

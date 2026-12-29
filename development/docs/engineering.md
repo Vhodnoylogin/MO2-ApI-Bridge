@@ -55,7 +55,12 @@ then starts the fixed embedded Python executable with an argument list in isolat
 The process reads its input on stdin. It has no general file or command arguments.
 The local manifest detects unintended changes. Only install trusted releases.
 
-All five modes use the host API. Only `observe` requests live data over the private pipe.
+All six modes use the host API. Only `observe` requests live data over the private pipe.
+`downloads` joins each instance's local mod metadata and profile markers with the shared
+Downloads catalog. It uses the same pinned reads as the full projection and skips the
+recursive Data scan. Only explicitly selected archives are opened to hash their bytes.
+The [API reference](../src/main/plugin_mo2aibridge/API.md#shared-downloads-and-local-installations)
+defines the association strengths and their limits.
 The parent binds each pipe to this server's port and a per-job key. Only session,
 events, ping, snapshot and the two VFS batch reads are accepted on the pipe.
 All organizer calls still use the host's existing Qt dispatcher. File scans, profile

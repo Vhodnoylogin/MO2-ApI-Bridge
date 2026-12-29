@@ -84,14 +84,38 @@ read-only credential. Both that credential and the normal token can use these th
 | `observe` | `{"mode":"observe","savedId":"<id>","paths":["Skyrim.esm"]}` | `mo2-bridge/observed/1`. Active profile only. Compares saved activation with a live snapshot. Paths are relative to Data. Omit for snapshot only |
 | `generators` | `{"mode":"generators","profile":"Default"}` | `mo2-bridge/generators/1`. Inspect one profile for generator targets, file layers, plugin bindings, BodySlide, Pandora and ParallaxGen evidence. No generator execution or BSA resolution |
 | `compatibility` | `{"mode":"compatibility"}` | `skyrim-autotest/compatibility/1`. Full static analysis of all saved SE or VR profiles in this instance. Optional `profile` and `savedId` |
+| `downloads` | `{"mode":"downloads","archives":["Example.7z","1_Example.7z"]}` | `mo2-bridge/downloads/1`. Compare shared download flags with installed sources and saved profile markers. Omit `archives` for the catalog |
 
-`profile` takes one exact name. For `project` and `compatibility` it defaults to all profiles in the source.
+`profile` takes one exact name. For `project`, `downloads` and `compatibility` it defaults to all profiles in the source.
 For `observe` and `generators` it defaults to the active profile. No operation switches profiles.
 For `observe` use `pins` instead of `paths` to verify files, for example
 `[{"path":"old.esp","absent":true}]` or entries with `path`, expected absolute `real`
 and lowercase `sha256`. Native batches respect `vfsBatchPathLimit` and the byte budget.
 A pin mismatch fails the job. `readComplete` in a generator report concerns input reads.
 A complete report can contain findings and unknown states. These checks cannot certify gameplay.
+
+### Shared downloads and local installations
+
+Start with `{"mode":"downloads"}` and page `select=/archives&offset=0&limit=50`.
+The catalog lists direct ZIP, 7z and RAR files in the connected manager's Downloads directory.
+For SHA-256, supply 1 to `maxArchives` (256) distinct basenames in `archives`. Results follow request
+order. `identicalArchives` groups selected names with equal bytes. Missing or unsafe entries are
+reported in `issues` with `complete:false`. No files are extracted. A changed input fails the job.
+Use `savedId` to reuse profile orders. Download and installation metadata are read afresh.
+
+- `downloadState` follows the shared `.meta` flags in order of precedence, `paused`, `uninstalled`,
+  `installed`, then `downloaded`. `hidden` is independent. A missing sidecar gives the default
+  `downloaded` state and null `sidecarSha256`. An unreadable state is `unknown`.
+- `matches` describes this instance's installed folders, including disabled ones. `nameAndIds`
+  matches both the recorded installation filename and a positive installed mod/file ID pair.
+  `nameOnly` has the filename alone. `idsOnly` may be another copy or a merged source.
+  `sameMod` may be another release or component. `conflict` marks contradictory identities.
+  `enabled` maps each selected profile to true, false or null for no known marker.
+- `nameLinked` counts only uncontradicted filename links. `statusMismatch` compares that link
+  with the shared Installed flag. Null means uncertain. Read `issues` and `incompleteIdentities`
+  before interpreting a missing link. `complete` covers input reading, not proof of installation.
+  A repository game label can be shared by different runtimes. Check each instance separately.
+  Use `/install/verify` with the actual mappings to verify current payload bytes.
 
 ### Compatibility analysis
 

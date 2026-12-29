@@ -161,7 +161,36 @@ def _native_origins(providers, registered):
     return names[:1] + names[:0:-1]
 
 
-class Index:
+class PinnedInputs:
+    """Capture and recheck selected local evidence independently of a full Data scan."""
+    def __init__(self):
+        self._pins = {}
+
+    def _pin(self, path, digest, limit):
+        if self._pins.setdefault(path, (digest, limit))[0] != digest:
+            raise ValueError('Input changed between profiles: ' + str(path))
+
+    def read_input(self, path, *, limit=16 * 1024**2, crc_only=False):
+        """Pin a single input. The streaming form omits only the returned byte buffer."""
+        digest, checksum, raw = _capture(path, limit, not crc_only)
+        self._pin(path, digest, limit)
+        return digest, checksum, raw
+
+    def checksums(self, paths, *, limit):
+        """Stream SHA-256 and CRC32 for known physical files, without retaining their bytes."""
+        for path, digest, crc, error in _fingerprints(dict.fromkeys(paths, limit)):
+            if error is None:
+                self._pin(path, digest, limit)
+            yield path, digest, crc, error
+
+    def recheck(self):
+        limits = {path: pin[1] for path, pin in self._pins.items()}
+        for path, digest, _, error in _fingerprints(limits):
+            if error is not None or digest != self._pins[path][0]:
+                raise ValueError('Evidence changed: ' + str(path))
+
+
+class Index(PinnedInputs):
     """One physical inventory shared by every selected profile."""
     def __init__(self, saved, *, view='physical'):
         if saved.get('schema') != saved_profiles.SCHEMA or saved.get('source') != 'saved':
@@ -170,7 +199,7 @@ class Index:
             raise ValueError('Expected physical or vfs view')
         self.view = view
         self.saved = saved
-        self._pins = {}
+        super().__init__()
         paths = saved['paths']
         if 'game' not in paths:
             raise ValueError('A physical gamePath is required for projection')
@@ -311,23 +340,6 @@ class Index:
         for entry in self._files[layer['path']]:
             yield entry[0], entry[1]
 
-    def _pin(self, path, digest, limit):
-        if self._pins.setdefault(path, (digest, limit))[0] != digest:
-            raise ValueError('Input changed between profiles: ' + str(path))
-
-    def read_input(self, path, *, limit=16 * 1024**2, crc_only=False):
-        """Pin a single input. The streaming form omits only the returned byte buffer."""
-        digest, checksum, raw = _capture(path, limit, not crc_only)
-        self._pin(path, digest, limit)
-        return digest, checksum, raw
-
-    def checksums(self, paths, *, limit):
-        """Stream SHA-256 and CRC32 for known physical files, without retaining their bytes."""
-        for path, digest, crc, error in _fingerprints(dict.fromkeys(paths, limit)):
-            if error is None:
-                self._pin(path, digest, limit)
-            yield path, digest, crc, error
-
     def recheck(self):
         """Reject a changed projection. Matching metadata does not prove byte equality."""
         issues = []
@@ -338,10 +350,7 @@ class Index:
                 raise ValueError('Physical layer changed: ' + root)
         if issues != self._scan_issues:
             raise ValueError('Physical scan errors changed')
-        limits = {path: pin[1] for path, pin in self._pins.items()}
-        for path, digest, _, error in _fingerprints(limits):
-            if error is not None or digest != self._pins[path][0]:
-                raise ValueError('Evidence changed: ' + str(path))
+        super().recheck()
         saved_profiles.recheck(self.saved)
 
 

@@ -8,6 +8,7 @@ from zipfile import BadZipFile, ZipFile
 from zlib import crc32
 
 from .assets import normalized
+from ..downloads import metadata
 
 ZIP_LIMIT = 16 << 20
 EXTENSIONS = ('.dll', '.pex', '.esm', '.esp', '.esl', '.bsa', '.swf', '.nif', '.dds', '.hkx')
@@ -67,14 +68,7 @@ def _metadata(index, layer, cache):
     key = ('package_meta', path)
     if key not in cache:
         _, _, raw = index.read_input(path, limit=2 << 20)
-        data = {}
-        for line in (raw or b'').decode('utf-8-sig', 'replace').splitlines():
-            if line.startswith('[') and line.casefold() != '[general]':
-                break
-            name, sep, text = line.partition('=')
-            if sep and name in ('version', 'installationFile', 'modid'):
-                data[name] = text.strip().strip('"')
-        cache[key] = data
+        cache[key], _ = metadata(raw, ('version', 'installationFile', 'modid'))
     return cache[key]
 
 
