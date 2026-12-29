@@ -13,6 +13,41 @@ Start with `/session` and `/ping`. Confirm the game, instance, active profile, b
 | P | Previews by default. Only `apply: true` requests a write. |
 | ! | Requires explicit [acknowledgement](#irreversible-operations). |
 
+## Another MO2 instance blocks launch
+
+If queue `acquire` reports a blocking MO2 process, keep the original ticket.
+Do not start a second manager. Set a deadline for the wait.
+
+1. Identify the blocking PID, executable path, creation time and session owner.
+   Use the blocking instance's own port and token. Respect manual sessions and
+   other controllers' reservations. You may close the exact window if you started
+   that session or the owner authorized it. Otherwise, if the checks below show
+   it is idle, ask for permission to close that specific instance and PID.
+   The user can leave the window open for the agent to handle.
+2. Read `GET /session` and `GET /ping`. Match `mo2Pid`, `profilesPath`, game,
+   `profile`, `instanceId` and `serverBootId` to the intended session. Require
+   `capabilities.guardedMO2Close=true`, `mutation=null`, `ok=true`,
+   `busyKnown=true` and `busy=null`. Check `GET /windows/modals` for
+   `status="ok"` and `dialogs=[]` and `GET /research/status?select=summary`
+   for `terminal=true`. Leave dialogs and jobs alone.
+3. In `ping.downloadActivity` match `pid`, `birth` (process creation FILETIME),
+   `instanceId` and `serverBootId`. Require `state="idle"` and
+   `closeBlocked=false`. If transfers are active, wait for a change and check
+   again. A download event alone cannot authorize shutdown. If ownership or
+   observations are uncertain, leave the process running.
+4. With permission and a full token, repeat the checks immediately before
+   [guarded close](#graceful-close-of-an-owned-mo2). Send `POST /window` once
+   with a fresh `operationId`, the [acknowledgement](#irreversible-operations) and all
+   seven expected fields listed below. Use the observed `updatedTickMs`, never wall time.
+5. `requested=true` means scheduled. If needed, look up
+   `GET /operations?id=<operation.id>` using the server's ID from the reply.
+   Only a [confirmed download deferral](#graceful-close-of-an-owned-mo2) permits
+   a fresh attempt within the same deadline. Never retry an uncertain close.
+6. Verify the original process actually exited. Retry `acquire` on the same
+   ticket and launch only after a fresh successful acquisition with
+   `canLaunch=true`. On timeout report the blocker, preserve recovery state
+   and follow the queue's rules for the outstanding ticket. Never force exit.
+
 ## Research access
 
 With `"researchAccess": true` in the Bridge JSON config, each server start issues a second,
@@ -79,7 +114,7 @@ launch or close. Keep ownership checks, bound the wait, and never force an exit.
 
 ### Graceful close of an owned MO2
 
-Only a controller that started this MO2 or has explicit authorization to restart
+Only a controller that started this MO2 or has explicit authorization to close
 this exact instance may request it. Verify `capabilities.guardedMO2Close`, the
 process identity and the profile. Use a fresh idle snapshot and send
 `POST /window` with `action="close"`, `target="mo2"`, the irreversible
@@ -437,7 +472,7 @@ By default the server allows 16 simultaneous handlers, 15 seconds for headers, 3
 
 Send `expectedInstance`, `expectedProfile` and `expectedServerBootId` for setup changes and launches. These target checks are also available on the three batch file reads, FOMOD reads, snapshots, dependency and diagnostic reports, individual plugin and profile queries, mod file pages, mod conflict reports and DLL inspection. Window actions and VFS exports have separate scope.
 
-Use a unique `idempotencyKey` with `expectedServerBootId` for tracked POSTs. `operationId` is an alternative retry key. Retry only the identical request. Fresh POST reads bypass the operation registry: `/mods/preview`, `/run/preview`, `/analyze/paths`, `/vfs/lookup`, `/vfs/verify`, `/snapshot/diff`, `/fomod/validate` and `/fomod/plan`. Installation audits remain tracked. Use a new key for a fresh audit.
+Apply the stricter [shutdown rules](#graceful-close-of-an-owned-mo2) to MO2 close requests. Use a unique `idempotencyKey` with `expectedServerBootId` for tracked POSTs. `operationId` is an alternative retry key. Retry only the identical request. Fresh POST reads bypass the operation registry: `/mods/preview`, `/run/preview`, `/analyze/paths`, `/vfs/lookup`, `/vfs/verify`, `/snapshot/diff`, `/fomod/validate` and `/fomod/plan`. Installation audits remain tracked. Use a new key for a fresh audit.
 
 | HTTP | What to do |
 |---|---|

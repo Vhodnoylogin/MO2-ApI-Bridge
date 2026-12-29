@@ -66,6 +66,8 @@ class Inspection(unittest.TestCase):
 
     def test_help_covers_each_binding_and_fresh_post_reads(self):
         doc = self.get['/help']({})['markdown']
+        self.assertNotRegex(doc, r'[\u0400-\u04ff]')
+        self.assertEqual(doc.split('\n## ', 1)[1].splitlines()[0], 'Another MO2 instance blocks launch')
         rows = re.findall(r'^\| (GET|POST) (/[^ ]+) \| (\S+) ', doc, re.M)
         expected = [('GET', route) for route in self.get] + [('POST', route) for route in self.post]
         self.assertCountEqual([(method, path) for method, path, _ in rows], expected)
