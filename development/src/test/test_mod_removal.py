@@ -430,6 +430,42 @@ class Removal(unittest.TestCase):
         self.assertTrue(result['archiveKept'])
         recycle.assert_not_called()
 
+    def test_readback_requires_persisted_other_mods_even_when_the_model_matches(self):
+        def lost_row(*args, **kwargs):
+            receipt = fake_mo2.remove_via_model(*args, **kwargs)
+            path = os.path.join(self.o.profilePath(), 'modlist.txt')
+            with open(path, 'rb') as stream:
+                saved = stream.readlines()
+            with open(path, 'wb') as stream:
+                stream.writelines(line for line in saved if b'Beta Mod' not in line)
+            return receipt
+
+        with patch.object(self.svc.modops, 'remove_native', side_effect=lost_row), \
+                patch.object(mods.winapi, 'recycle') as recycle:
+            code, result = self.call(withArchive=True)
+        self.assertEqual(code, 500)
+        self.assertTrue(result['otherModsPreserved'] and result['partial'] and result['archiveKept'])
+        self.assertFalse(result['profilePersisted'] or result['removalComplete'])
+        self.assertEqual(result['phase'], 'readback')
+        recycle.assert_not_called()
+
+    def test_readback_requires_plugin_persistence_before_recycling(self):
+        original = self.svc.modops.plugin_snapshot
+        def pending_edits():
+            snapshot = original()
+            if self.o.refreshed >= 2:
+                snapshot['persisted'] = False
+            return snapshot
+
+        with patch.object(self.svc.modops, 'plugin_snapshot', side_effect=pending_edits), \
+                patch.object(mods.winapi, 'recycle') as recycle:
+            code, result = self.call(withArchive=True)
+        self.assertEqual(code, 500)
+        self.assertTrue(result['otherPluginsPreserved'] and result['partial'] and result['archiveKept'])
+        self.assertFalse(result['pluginsPersisted'] or result['removalComplete'])
+        self.assertEqual(result['phase'], 'readback')
+        recycle.assert_not_called()
+
     def test_readback_failure_keeps_archive_and_reports_actual_partial_effect(self):
         original = self.o.refresh
         def changed_after_delete(save=True):

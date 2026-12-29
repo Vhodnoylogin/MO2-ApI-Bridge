@@ -21,12 +21,13 @@ from .reading import mod_card_fields, mod_receipt, mod_target, read_provenance, 
 from .vfsverify import file_stamp, redirected
 
 
-def _modlist_states(root):
-    """Read MO2's explicit active/inactive rows in file order."""
+def _modlist_states(root, *, foreign=False):
+    """Read explicit state in file order. A foreign marker can still name a removed mod."""
+    markers = ('+', '-', '*') if foreign else ('+', '-')
     with io.open(os.path.join(root, 'modlist.txt'), encoding='utf-8-sig') as stream:
         for line in stream:
-            if line[:1] in ('+', '-'):
-                yield line.rstrip('\r\n')[1:], line[0] == '+'
+            if line[:1] in markers:
+                yield line.rstrip('\r\n')[1:], None if line[0] == '*' else line[0] == '+'
 
 
 def _saved_states(root, names):
@@ -129,13 +130,19 @@ class ModOps(Domain):
                 [(name, bool(ml.state(name) & mobase.ModState.ACTIVE))
                  for name in ml.allModsByProfilePriority()])
 
-    def _modlist_persisted(self, setup):
+    def _modlist_persisted(self, setup, *, absent=None):
         ml = self.o.modList()
         expected = [(name, active) for name, active in setup[1]
                     if not ml.getMod(name).isForeign()]
         names = {name for name, _active in expected}
-        saved = [(name, active) for name, active in _modlist_states(setup[0]) if name in names]
-        return list(reversed(saved)) == expected
+        saved = []
+        for name, active in _modlist_states(setup[0], foreign=absent is not None):
+            if name == absent:
+                return False
+            if name in names:
+                saved.append((name, active))
+        saved.reverse()
+        return saved == expected
 
     def _profile_identity(self):
         profile = self.o.profile()
@@ -545,16 +552,16 @@ class ModOps(Domain):
                         and all(plugins['states'].get(name) == state['plugins']['states'][name]
                                 for name in others)
                         and set(plugins['order']) <= set(state['plugins']['order']))
-                    with io.open(os.path.join(profile, 'modlist.txt'), encoding='utf-8-sig') as stream:
-                        saved = [line.rstrip('\r\n')[1:] for line in stream if line[:1] in ('+', '-', '*')]
+                    others_unchanged = profile == state['setup'][0] and mods == expected
                     out.update(modelRemoved=self.o.modList().getMod(mod) is None,
                                filesystemRemoved=not os.path.lexists(card['path']),
-                               profilePersisted=mod not in saved,
-                               otherModsPreserved=profile == state['setup'][0] and mods == expected,
+                               profilePersisted=others_unchanged and self._modlist_persisted((profile, mods), absent=mod),
+                               pluginsPersisted=plugins['persisted'],
+                               otherModsPreserved=others_unchanged,
                                otherPluginsPreserved=plugins_preserved)
                     return (out['nativeRemoval'].get('removed') is True and
                             all(out[key] for key in ('modelRemoved', 'filesystemRemoved',
-                                                   'profilePersisted', 'otherModsPreserved',
+                                                   'profilePersisted', 'pluginsPersisted', 'otherModsPreserved',
                                                    'otherPluginsPreserved')))
                 if not self.run_main(verify):
                     raise RuntimeError(i18n.t('err.removeFailed', mod=mod))
