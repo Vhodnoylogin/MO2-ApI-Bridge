@@ -512,7 +512,7 @@ class Inspection(unittest.TestCase):
         binary = (root / 'Tool.exe').as_posix()
         ini.write_text('[customExecutables]\nsize=1\n1\\title=Tool\n1\\hide=true\n'
                        '1\\arguments=-auto\n1\\binary=' + binary + '\n', encoding='utf8')
-        with patch.object(programs, '_saved', return_value=programs._saved(str(ini))):
+        with patch.object(programs, 'data_path', return_value=str(root)):
             row, = self.get['/programs']({})['programs']
             self.assertTrue(row['hidden'])
             preview = self.post['/run/preview']
@@ -520,6 +520,43 @@ class Inspection(unittest.TestCase):
             self.assertIsNone(preview(dict(binary='tool'))['program'])
             self.assertEqual(preview(dict(binary='Tool', argv=['a b']))['effectiveArguments'], '"a b"')
             self.assertEqual(preview(dict(binary=binary))['effectiveArguments'], '')
+
+    @unittest.skipUnless(QSettings, 'Qt required')
+    def test_program_menu_selection_is_read_only_and_unambiguous(self):
+        from PyQt6.QtWidgets import QApplication, QComboBox, QMainWindow
+        from plugin_mo2aibridge import programs
+        app = QApplication.instance() or QApplication([])
+        window = QMainWindow()
+        combo = QComboBox(window)
+        combo.setObjectName('executablesListBox')
+        combo.addItems(['Edit...', 'One', 'Two'])
+        get = self.get['/programs']
+        root = Path(self.o.profilePath())
+        (root / 'ModOrganizer.ini').write_text(
+            '[customExecutables]\nsize=3\n1\\title=One\n2\\title=Two\n3\\title=Hidden\n3\\hide=true\n',
+            encoding='utf8')
+        with patch.object(programs, 'data_path', return_value=str(root)):
+            for index, expected in ((1, 'One'), (2, 'Two'), (0, None), (-1, None)):
+                combo.setCurrentIndex(index)
+                data = get({})
+                self.assertTrue(data['menuMatches'])
+                self.assertEqual(data['selectedProgram'], expected)
+                self.assertEqual(combo.currentIndex(), index)
+            combo.addItems(['One', 'Hidden', 'Other'])
+            for index in (1, 3, 4, 5):
+                combo.setCurrentIndex(index)
+                self.assertIsNone(get({})['selectedProgram'])
+            combo.setCurrentIndex(2)
+            data = get({})
+            self.assertFalse(data['menuMatches'])
+            self.assertEqual(data['selectedProgram'], 'Two')
+            combo.clear()
+            combo.addItems(['Edit...', '(No executables)'])
+            combo.setCurrentIndex(1)
+            self.assertIsNone(get({})['selectedProgram'])
+            combo.setObjectName('somethingElse')
+            self.assertIsNone(get({})['selectedProgram'])
+        self.assertIn(window, app.topLevelWidgets())
 
     def test_program_edits_require_ack_and_validate_fields(self):
         from plugin_mo2aibridge.programs import parse_edit
