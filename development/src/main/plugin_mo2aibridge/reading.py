@@ -248,20 +248,14 @@ class Reader(Domain):
                     'modsPath': self.o.modsPath(),
                     'overwrite': self.o.overwritePath(),
                     'downloads': self.o.downloadsPath()}
-        # Busy is determined first and without the main thread: this is the very call needed
-        # when MO2 is not responding, and it has to answer quickly.
-        res = {'busy': self.guard.busy(refresh_game=False)}
         try:
-            res.update(self.run_main(f, timeout=self.timeout('ping')))
-            # The first successful native read may have discovered the game name.
-            res['busy'] = self.guard.busy(refresh_game=False)
+            res = self.run_main(f, timeout=self.timeout('ping'))
             res['mainThread'] = 'ok'
         except Exception as exc:
-            # An unresponsive main thread is an answer, not an error: it means MO2 is busy
-            # with something.
-            res['ok'] = False
-            res['mainThread'] = str(exc)
-        busy = res['busy']
+            res = {'ok': False, 'mainThread': str(exc)}
+        # One OS scan after the Qt observation, including on timeout. It can use
+        # the warmed game name but never queues a second native call.
+        busy = res['busy'] = self.guard.busy(refresh_game=False)
         res['busyKnown'] = bool(self.guard.game_exe) and (busy is None or busy['processScanComplete'])
         # Process/run occupancy and live download activity have separate lifetimes.
         if hasattr(self.ctx, 'downloads'):

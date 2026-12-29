@@ -33,11 +33,20 @@ token from disk can still control the manager. Reports may contain private local
 | Method | Effect | Inputs | Result |
 |---|---|---|---|
 | GET /help | R | none | version and this complete document as markdown |
-| GET /session | R | none | instance, boot, PID, package digest, capabilities and mutation state |
+| GET /session | R | include=ping? | instance, boot, PID, package digest, capabilities, mutation state and optional health |
 | GET /events | R | after?, serverBootId? | bounded native change notifications, download transitions and current downloadActivity, cursor, loss indicator and hook availability |
 | GET /ping | R | none | readiness, process busy state, downloadActivity, profile, game, paths and MO2 version when available |
 | GET /api | R | none | live mobase interface members, not HTTP commands |
 | GET /operations | R | id or jobId | tracked operation or pending Qt job status and evidence |
+
+For one round trip, request `GET /session?include=ping`. With
+`capabilities.sessionPing=true` the response contains the entire `/ping` payload in
+`ping`. Older builds may ignore `include`. If the capability is absent, use the
+separate `/ping` request. A plain `/session` remains independent of the Qt event
+loop. If the Qt check times out, the combined response retains the instance
+identity and sets `ping.ok=false`. Both credentials keep their existing scopes.
+The readings share one server boot. They are sequential observations and can
+change before an action.
 
 Treat the manager as available only when `/ping` reports `ok: true`, `busyKnown: true` and `busy: null`. An incomplete process scan or an unknown game executable can leave the busy state uncertain. A queued setup change checks again when the main thread executes it. An earlier successful ping never reserves the manager.
 
@@ -104,6 +113,21 @@ target, PID, sequence and outcome before relying on it. A confirmed deferral
 allows another wait within the original deadline. Recheck ownership, session,
 profile and a newer idle sequence before issuing a new operation ID.
 Never retry on a lost reply, missing evidence or a notification alone.
+
+With `capabilities.mo2CloseDeferral="mo2-close-deferral/1"`, that same
+operation also exposes `mo2Close` on confirmed deferral. Read it on the operation
+itself (`operation.mo2Close` in a POST reply, `mo2Close` in `GET /operations`).
+For example
+
+```json
+{"schema":"mo2-close-deferral/1","operationId":"client-123","state":"deferred","reason":"downloadsChanged","phase":"beforeQtClose","closeAttempted":false,"pid":5520,"expectedDownloadSeq":5,"observedDownloadSeq":7,"downloadState":"busy"}
+```
+
+`beforeSchedule` means that the request was refused immediately.
+`beforeQtClose` means the final callback skipped the close. An earlier
+`requested=true` records scheduling only. This evidence never authorizes closing a
+different process. Other failures, including a changed profile, do not produce
+this field. Its absence does not confirm a close or permit a retry.
 
 ## Optional Research extension
 

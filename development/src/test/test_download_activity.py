@@ -274,7 +274,14 @@ class Transfers(unittest.TestCase):
             finish = timer.call_args.args[1]
             self.change('Started')
             finish()
-            self.assertEqual([s['stage'] for s in record.snapshot()['stages']], ['mo2CloseDeferredForDownloads'])
+            snapshot = record.snapshot()
+            self.assertEqual([s['stage'] for s in snapshot['stages']], ['mo2CloseDeferredForDownloads'])
+            self.assertEqual(snapshot['mo2Close'], dict(schema='mo2-close-deferral/1', state='deferred',
+                reason='downloadsChanged', closeAttempted=False, phase='beforeQtClose',
+                operationId='one', pid=body['expectedPid'], expectedDownloadSeq=body['expectedDownloadSeq'],
+                observedDownloadSeq=self.monitor.snapshot()['seq'], downloadState='busy'))
+            snapshot['mo2Close']['phase'] = 'changed externally'
+            self.assertEqual(record.snapshot()['mo2Close']['phase'], 'beforeQtClose')
             self.assertFalse(self.monitor.closing)
             deferred = activity.operations.Record('second', '/window', dict(body, operationId='two'))
             with patch.object(activity.operations, 'active', return_value=deferred):
@@ -282,6 +289,35 @@ class Transfers(unittest.TestCase):
                 self.assertFalse(refused['requested'])
                 self.assertFalse(refused['applied'])
                 self.assertEqual(refused['reason'], 'downloadsChanged')
+                self.assertEqual(deferred.snapshot()['mo2Close']['phase'], 'beforeSchedule')
+                self.assertEqual(deferred.snapshot()['mo2Close']['operationId'], 'two')
+                with self.assertRaises(ValueError):
+                    self.svc.window(dict(body, operationId='different'))
+                self.assertEqual(len(deferred.snapshot()['stages']), 1)
+            self.assertEqual(timer.call_count, 1)
+            close.assert_not_called()
+
+    @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
+    def test_deferred_receipt_is_bound_to_original_acknowledgement(self):
+        body = dict(self.close_request(), operationId='operation-31')
+        store = self.svc.ctx.operations
+        with patch('PyQt6.QtCore.QTimer.singleShot') as timer, patch.object(self.fx.window, 'close') as close, \
+                patch.object(self.monitor, 'refresh'):
+            code, response = store.invoke('/window', body, self.svc.window)
+            self.assertEqual(code, 200, response)
+            original = response['operation']
+            self.assertTrue(original['result']['requested'])
+            self.assertNotIn('mo2Close', original)
+            self.change('Started')
+            timer.call_args.args[1]()
+            status = self.svc.operation_status({'id': [original['id']]})
+            self.assertEqual(status['mo2Close']['phase'], 'beforeQtClose')
+            self.assertEqual(status['mo2Close']['operationId'], body['operationId'])
+            self.assertEqual(status['result'], original['result'])
+            self.assertNotIn('mo2Close', original)
+            self.assertEqual(status['state'], 'succeeded')
+            again = store.invoke('/window', body, self.svc.window)[1]['operation']
+            self.assertEqual(again['mo2Close'], status['mo2Close'])
             self.assertEqual(timer.call_count, 1)
             close.assert_not_called()
 
@@ -296,6 +332,7 @@ class Transfers(unittest.TestCase):
             self.fx.organizer.profile = lambda: SimpleNamespace(name=lambda: 'another')
             timer.call_args.args[1]()
             self.assertEqual(record.snapshot()['stages'], [])
+            self.assertNotIn('mo2Close', record.snapshot())
             close.assert_not_called()
 
     @unittest.skipUnless(os.name == 'nt', 'Local Windows session')

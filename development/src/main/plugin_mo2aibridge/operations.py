@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from .jsonio import fingerprint
 from . import i18n
 
+MO2_CLOSE_DEFERRAL = 'mo2-close-deferral/1'
 _local = threading.local()
 
 
@@ -129,7 +130,18 @@ class Record:
         self.lock = threading.RLock()
         self.state, self.code, self.result, self.job = 'accepted', 202, None, None
         self.stages = deque(maxlen=max(1, int(stage_limit)))
+        self.mo2_close = None
         self.note = note
+
+    def defer_mo2_close(self, expected, observed, phase):
+        """Publish both representations together without modifying an acknowledged result."""
+        with self.lock:
+            self.mo2_close = dict(schema=MO2_CLOSE_DEFERRAL, state='deferred',
+                                  reason='downloadsChanged', phase=phase, closeAttempted=False,
+                                  operationId=self.caller_operation, pid=observed['pid'],
+                                  expectedDownloadSeq=expected, observedDownloadSeq=observed['seq'],
+                                  downloadState=observed['state'])
+            self.stage('mo2CloseDeferredForDownloads')
 
     def stage(self, state, job=None):
         with self.lock:
@@ -151,6 +163,8 @@ class Record:
             out = {'id': self.identifier, 'route': self.route, 'state': self.state,
                    'callerRunId': self.caller_run, 'operationId': self.caller_operation,
                    'terminal': self.done.is_set(), 'stages': list(self.stages)}
+            if self.mo2_close is not None:
+                out['mo2Close'] = self.mo2_close.copy()
             job = self.job
             if self.done.is_set():
                 out.update(httpStatus=self.code, result=self.result)
