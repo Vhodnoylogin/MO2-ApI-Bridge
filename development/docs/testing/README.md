@@ -93,8 +93,8 @@ Use a Python environment with PyQt6 for the last command.
 ```powershell
 python -B development/tools/pack.py $out --seven-zip $seven
 python -B development/tools/pack_research.py --output $out --seven-zip $seven --autotest-repo $auto
-& $seven x "$out\mo2aibridge-2.6.5.7z" "-o$out\plugins"
-& $seven x "$out\mo2aibridge-research-2.6.5-windows-x64.7z" "-o$out\plugins"
+& $seven x "$out\mo2aibridge-2.7.0.7z" "-o$out\plugins"
+& $seven x "$out\mo2aibridge-research-2.7.0-windows-x64.7z" "-o$out\plugins"
 $plugin = Join-Path $out 'plugins\mo2aibridge'
 python -B development/src/test/check_research_bundle.py "$plugin\research" $plugin
 $env:PYTHONPATH = "$plugin\research"

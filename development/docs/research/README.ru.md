@@ -1,4 +1,4 @@
-# MO2 Bridge Research 2.6.5 · Ревизия 2
+# MO2 Bridge Research 2.7.0
 
 [English](README.md) · [Справочник API](../../src/main/plugin_mo2aibridge/API.md#optional-research-extension)
 
@@ -13,8 +13,8 @@ MO2 без переключения профилей и запуска игры.
 Достаточно стандартной установки с библиотекой Python. Пакеты из pip не нужны.
 Основной плагин Bridge использует поддержку Python в MO2.
 
-1. Закройте MO2 и используйте оба архива второй ревизии. Распакуйте `mo2aibridge-2.6.5.7z`, затем
-   `mo2aibridge-research-2.6.5-windows-x64.7z` в один каталог `plugins` менеджера.
+1. Закройте MO2. Распакуйте `mo2aibridge-2.7.0.7z`, затем
+   `mo2aibridge-research-2.7.0-windows-x64.7z` в один каталог `plugins` менеджера.
    Проверьте наличие `mo2aibridge/research/manifest.json`. При обновлении замените
    подпапку `research` целиком, чтобы убрать старый интерпретатор. Сохраните настройки основного плагина.
 2. Запустите MO2 и включите Bridge. Для удаления дополнения

@@ -2,7 +2,7 @@
 
 [Русский](README.ru.md) · [HTTP API reference](development/src/main/plugin_mo2aibridge/API.md) · [Testing](development/docs/testing/README.md)
 
-A Windows plugin that connects scripts and AI agents to Mod Organizer 2. [Download the latest published release](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest) · [2.6.5 changes](development/docs/releases/2.6.5.md)
+A Windows plugin that connects scripts and AI agents to Mod Organizer 2. [Download the latest published release](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest) · [2.7.0 changes](development/docs/releases/2.7.0.md)
 
 MO2 ApI Bridge is **free and open source** under the [MIT License](LICENSE). You can use, modify and redistribute it, including in modlists. Keep the copyright and license notices with copies.
 
@@ -20,8 +20,14 @@ target/                                   ignored generated output
 ```
 
 Start `develop` from `main` and each independent `dev/<feature_name>` from `develop`.
-Merge completed features into `release_<version>`, merge that release into `main`,
-then synchronize `develop` with `main`. Release archives contain only the runtime package, required user instructions and
+Merge completed features into a temporary `release_<version>` branch created from
+`develop`. Verify the merge and remove the merged feature branch locally and remotely.
+Test the combined candidate there. Fixes start from the release tip on a separate
+`dev/<change_name>` branch and follow the same verification and cleanup process.
+After explicit approval merge the release into `main` and synchronize `develop`.
+Check both branches before deleting the release branch. Keep the release tag.
+
+Release archives contain only the runtime package, required user instructions and
 licence. Build instructions, test fixtures and developer tools stay in this repository.
 The original `Skyrim-Mods/mo2aibridge` history remains preserved.
 
@@ -40,7 +46,7 @@ installed directory, so it must be `mo2aibridge`. Copying the repository wholesa
 not install the plugin. For development, copy `development/src/main/plugin_mo2aibridge/` or create a
 junction to it at that installed path. Restart MO2 to load changed code.
 
-To add Research, close MO2 and extract `mo2aibridge-research-2.6.5-windows-x64.7z`
+To add Research, close MO2 and extract `mo2aibridge-research-2.7.0-windows-x64.7z`
 to the same `plugins` directory. Verify `mo2aibridge/research/manifest.json`.
 Use matching versions of both archives. For updates replace the `research` folder
 as a unit. The base plugin works on its own.
