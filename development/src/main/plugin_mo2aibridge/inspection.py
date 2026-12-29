@@ -137,11 +137,13 @@ class Events:
         bind(organizer, 'onProfileRenamed',
              lambda profile, old, new: self.add('profiles.renamed', [old, new]))
 
-    def add(self, kind, names=()):
+    def add(self, kind, names=(), *, download=None):
         # Large state maps already exist in Python. Avoid copying them on the UI thread.
         with self.lock:
             self.sequence += 1
             record = dict(sequence=self.sequence, type=kind)
+            if download is not None:
+                record['downloadActivity'] = dict(download)
             if names:
                 record['count'] = len(names)
                 if len(names) <= 32:

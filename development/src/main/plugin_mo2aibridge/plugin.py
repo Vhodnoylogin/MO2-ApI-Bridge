@@ -361,6 +361,7 @@ class MO2ApIBridge(BridgeTool):
                                              research_token=research, research_routes=RESEARCH_ROUTES),
                 tries=int(cfg.get('portTries')), settings=cfg)
             svc.research.port = self._port
+            svc.ctx.downloads.start(self._parent)
             self._token_file = publish_token(token_file(self._port, wanted), token)
             if research:
                 directory, filename = os.path.split(self._token_file)
@@ -419,6 +420,7 @@ class MO2ApIBridge(BridgeTool):
         """
         if self._svc is not None:
             self._svc.ctx.stopping = True
+            self._svc.ctx.downloads.close()
             self._svc.research.close()
             self._svc.ctx.operations.close()
             self._retired.retire(self._svc.ctx.operations)

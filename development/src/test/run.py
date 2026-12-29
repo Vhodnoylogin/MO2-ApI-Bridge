@@ -29,7 +29,7 @@ SUITES = ['test_sources.py', 'test_packaged_build.py', 'test_busy_logic.py', 'te
           'test_order_persistence.py', 'test_archive_listing.py', 'test_provenance.py',
           'test_installation_audit.py', 'test_master_examples.py', 'test_profile_preservation.py',
           'test_rar_archives.py', 'test_archive_resources.py', 'test_plugin_state_bytes.py',
-          'test_launch_validation.py', 'test_update_targets.py', 'test_busy_state.py',
+          'test_launch_validation.py', 'test_update_targets.py', 'test_busy_state.py', 'test_download_activity.py',
           'test_mod_removal.py', 'test_modui.py',
           'test_profileui.py', 'test_modalui.py', 'test_launch_observation.py',
           'test_vfs_verify.py', 'test_research.py', 'test_research_ui.py', 'test_generators.py',

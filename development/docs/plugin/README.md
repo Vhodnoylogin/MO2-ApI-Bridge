@@ -59,6 +59,7 @@ Copy `locale/en` to a directory named after the new language code. Translate the
 |---|---|
 | Integration | `__init__.py`, `plugin.py`, `services.py`, `base.py`, `busy.py` |
 | Transport | `runtime.py`, `operations.py`, `winapi.py` |
+| Live downloads and Launch Queue notifications | `downloadactivity.py`, `downloadchannel.py` |
 | State and files | `reading.py`, `inspection.py`, `vfsverify.py`, `peinfo.py` |
 | Installation | `archives.py`, `fomod.py`, `install.py`, `installationaudit.py`, `nativeinstall.py`, `provenance.py` |
 | MO2 models | `mods.py`, `profiles.py`, `loadorder.py` |
