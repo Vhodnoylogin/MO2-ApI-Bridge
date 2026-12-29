@@ -160,7 +160,10 @@ class DownloadActivity:
         if state not in ('idle', 'settling'):
             self.quiet_since = None
         values.update(state=state, closeBlocked=state != 'idle')
-        changed = not prev or any(prev[key] != value for key, value in values.items())
+        if state == 'unknown' and self.resetting and self.model is not None:
+            values['reason'] = 'model-reset'
+        changed = (not prev or prev.get('reason') != values.get('reason')
+                   or any(prev.get(key) != value for key, value in values.items()))
         seq = (prev['seq'] if prev else 0) + int(changed)
         self.current = dict(values, schema=channel.SCHEMA, pid=os.getpid(),
                             birth=self.publisher.birth if self.publisher else None,

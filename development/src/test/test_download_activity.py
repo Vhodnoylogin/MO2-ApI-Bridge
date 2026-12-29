@@ -104,10 +104,10 @@ class Transfers(unittest.TestCase):
 
     def test_reset_recheck_and_filtered_unsupported_model(self):
         self.model.beginResetModel()
-        self.status('unknown')
+        self.assertEqual(self.status('unknown').get('reason'), 'model-reset')
         self.model.status = 'Started'
         self.model.endResetModel()
-        self.status('busy')
+        self.assertNotIn('reason', self.status('busy'))
         self.fx.view.setObjectName('wrong')
         self.monitor.refresh()
         self.status('unknown')
@@ -181,6 +181,35 @@ class Transfers(unittest.TestCase):
             self.assertFalse(self.svc.window(body)['shutdownObserved'])
             delayed.call_args.args[1]()
             close.assert_called_once_with()
+
+    @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
+    def test_transition_broadcasts_to_every_subscriber_but_heartbeat_does_not(self):
+        from ctypes import WinDLL, wintypes
+        kernel = WinDLL('kernel32', use_last_error=True)
+        kernel.OpenEventW.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR]
+        kernel.OpenEventW.restype = wintypes.HANDLE
+        kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+
+        def subscribe():
+            status = self.monitor.snapshot()
+            name = (f"Local\\MO2Bridge.Downloads.1.{status['pid']}.{status['birth']}."
+                    f"{status['serverBootId']}.{status['seq']}.changed")
+            handle = kernel.OpenEventW(0x00100000, False, name)
+            self.assertTrue(handle)
+            self.addCleanup(kernel.CloseHandle, handle)
+            return handle
+
+        first, second = subscribe(), subscribe()
+        self.monitor.refresh()
+        self.assertEqual(kernel.WaitForSingleObject(first, 0), 258)
+        self.change('Started')
+        for handle in (first, second):
+            self.assertEqual(kernel.WaitForSingleObject(handle, 0), 0)
+        current = subscribe()
+        self.assertEqual(kernel.WaitForSingleObject(current, 0), 258)
+        self.monitor.close()
+        self.assertEqual(kernel.WaitForSingleObject(current, 0), 0)
 
     @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
     def test_pid_birth_and_snapshot_per_boot(self):
