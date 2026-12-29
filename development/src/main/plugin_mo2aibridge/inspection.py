@@ -162,7 +162,7 @@ class Inspection:
         reader = self.reader
 
         def sample():
-            return reader.mod_rows(versions=True), reader.plugin_rows()
+            return reader.mod_rows(fields=reader.MOD_FIELDS), reader.plugin_rows()
 
         profile, (mods, plugins) = reader.ctx.observe(parameters(q), sample)
         return dict(schema=1, instanceId=reader.ctx.instance_id, profile=profile, atomic=False,

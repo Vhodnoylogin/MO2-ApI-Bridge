@@ -100,6 +100,7 @@ class Services(object):
                     'pendingRetryImmediate': True, 'mutationExclusion': 'bridge-host-lifetime',
                     'drainingRestart': True, 'retiredOperationReadback': True,
                     'profiles': self.profileops.capabilities(),
+                    'modListFields': sorted(self.reader.MOD_FIELDS),
                     'apiHelp': '/help', 'installBackends': ['native'],
                     'downloadActivity': downloadactivity.channel.SCHEMA,
                     'guardedMO2Close': True, 'mo2CloseDeferral': operations.MO2_CLOSE_DEFERRAL,
