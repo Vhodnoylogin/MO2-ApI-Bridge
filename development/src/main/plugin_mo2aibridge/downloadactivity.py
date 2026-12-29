@@ -1,6 +1,7 @@
 """Live MO2 download barrier. Never infer a transfer from files in shared Downloads."""
 from collections import Counter
 import os
+import stat
 
 from . import downloadchannel as channel, nativeinstall, operations
 
@@ -16,6 +17,36 @@ _STATES = {
 }
 QUIET_MS = 1500
 STALE_MS = 5000
+
+
+def _empty_pause(organizer, model, index, birth):
+    """Match a paused MO2 row to one empty file that predates this process."""
+    # MO2 strips .unfinished from downloadPath(), even when the final archive
+    # also exists. COL_FILETIME belongs to the actual output, not the label.
+    try:
+        path = organizer.downloadManager().downloadPath(index)
+        partial = path + '.unfinished'
+        if (len(os.path.splitdrive(partial)[0]) != 2
+                or not nativeinstall.in_downloads(partial, organizer.downloadsPath())):
+            return None
+        info = os.stat(partial, follow_symlinks=False)
+        created = getattr(info, 'st_birthtime_ns', info.st_ctime_ns)
+        stamp = model.index(index, 3).data()
+        if (not stat.S_ISREG(info.st_mode) or info.st_size or not info.st_ino or info.st_nlink != 1
+                or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                or max(created, info.st_mtime_ns) >= (birth - 116444736000000000) * 100
+                or not stamp.isValid() or stamp.toMSecsSinceEpoch() != created // 1000000):
+            return None
+        try:
+            final = os.stat(path, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            if getattr(final, 'st_birthtime_ns', final.st_ctime_ns) // 1000000 == created // 1000000:
+                return None
+        return os.path.normcase(partial), info.st_dev, info.st_ino, created, info.st_mtime_ns
+    except (OSError, RuntimeError, ValueError, TypeError, AttributeError, IndexError):
+        return None
 
 
 def labels(translate):
@@ -42,6 +73,7 @@ class DownloadActivity:
         self.quiet_since = None
         self.resetting = False
         self.rows = []
+        self.initial_pauses = None
 
     def start(self, window):
         from PyQt6.QtCore import QTimer
@@ -95,6 +127,21 @@ class DownloadActivity:
     def _classify(self, i):
         return self.states.get(self.model.index(i, 1).data(), 'unknown')
 
+    def _counts(self):
+        counts = Counter(self.rows)
+        # Only the initial scan can admit entries. Intersect by identity on
+        # every transition so a resumed transfer cannot regain the exception.
+        previous = self.initial_pauses
+        self.initial_pauses = set()
+        if self.publisher and counts['paused'] and (previous is None or previous):
+            seen = Counter(_empty_pause(self.ctx.o, self.model, i, self.publisher.birth)
+                           for i, state in enumerate(self.rows) if state == 'paused')
+            self.initial_pauses = {key for key, n in seen.items() if key and n == 1
+                                   and (previous is None or key in previous)}
+            counts['preexistingPaused'] = len(self.initial_pauses)
+            counts['paused'] -= len(self.initial_pauses)
+        return counts
+
     def _changed(self, first, last, *_):
         # A progress update usually has no effect on the barrier.
         if self.resetting or self.ctx.stopping:
@@ -106,7 +153,7 @@ class DownloadActivity:
             values = [self._classify(i) for i in indexes]
             if self.rows[indexes.start:indexes.stop] != values:
                 self.rows[indexes.start:indexes.stop] = values
-                self._observe(Counter(self.rows))
+                self._observe(self._counts())
         except Exception:
             self._observe({'unknown': 1})
 
@@ -131,7 +178,7 @@ class DownloadActivity:
                 return self._observe({'unknown': 1})
             self.states = labels(QCoreApplication.translate)
             self.rows = [self._classify(i) for i in range(model.rowCount())]
-            counts = Counter(self.rows)
+            counts = self._counts()
         except Exception:
             self.rows = []
             self.main = None
@@ -144,7 +191,7 @@ class DownloadActivity:
         if prev and not 0 <= now - prev['updatedTickMs'] <= STALE_MS:
             self.quiet_since = None
         values = {name: counts.get(name, 0)
-                  for name in ('active', 'pending', 'paused', 'failed', 'unknown')}
+                  for name in ('active', 'pending', 'paused', 'preexistingPaused', 'failed', 'unknown')}
         if values['active'] or values['pending']:
             state = 'busy'
         elif values['unknown']:
