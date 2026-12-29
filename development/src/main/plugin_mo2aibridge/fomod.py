@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 from .archives import (CONFIG_LIMIT, archive_member, checked_archive, file_sha256, is_config,
                        selection_mappings)
 from .base import parameters, safe
-from .loadorder import plugin_activation
+from .plugingraph import plugin_activation
 from .vfsverify import file_stamp
 
 

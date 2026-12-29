@@ -19,7 +19,7 @@ import mobase
 from . import i18n, operations, peinfo, vfsverify
 from .archives import archive_member, relative_files
 from .base import Domain, one, parameters, safe
-from .loadorder import plugin_activation
+from .plugingraph import plugin_activation
 from .provenance import decode_provenance, provenance_status
 
 

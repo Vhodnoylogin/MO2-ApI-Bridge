@@ -29,10 +29,13 @@ class StateBytes(unittest.TestCase):
         plugins._masters = {}
         plugins.setState('Beta.esp', fake_mo2.PluginState.INACTIVE)
         path.write_bytes(b'Beta.esp\r\n')
-        with patch.object(loadorder, 'plugin_state_bytes', wraps=loadorder.plugin_state_bytes) as edits:
+        with patch.object(loadorder, 'plugin_state_bytes', wraps=loadorder.plugin_state_bytes) as edits, \
+                patch.object(svc.loadorder, '_order_text', wraps=svc.loadorder._order_text) as decode:
             result = svc.plugins_state({'apply': True, 'set': {'Beta.esp': True}})
         self.assertTrue(result['applied'], result)
-        self.assertEqual(edits.call_count, 2)  # forward plus inverse, no repeated forward parse
+        self.assertEqual(edits.call_count, 2)
+        self.assertEqual([call.args[0] for call in decode.call_args_list],
+                         [b'Beta.esp\r\n', b'*Beta.esp\r\n'])
         self.assertEqual(path.read_bytes(), b'*Beta.esp\r\n')
         original = path.read_bytes()
         wanted = {'beta.esp': False}

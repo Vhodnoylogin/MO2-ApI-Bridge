@@ -5,7 +5,7 @@ import stat
 from threading import Lock
 
 from .base import one, parameters, safe
-from .loadorder import cascade_dependents, dependent_index, plugin_names
+from .plugingraph import cascade_dependents, dependent_index, master_issues, master_links, plugin_names
 from .reading import require_mod
 from .vfsverify import disk_path, origin_row, redirected
 
@@ -34,23 +34,6 @@ def differences(before, after):
                            for k in sorted(a.keys() | b.keys()) if a.get(k) != b.get(k)]
     return dict(result, beforeProfile=before['profile'], afterProfile=after['profile'],
                 sameInstance=before['instanceId'] == after['instanceId'])
-
-
-def master_links(rows, *, active_only=False):
-    for row in rows.values():
-        if active_only and not row['active']:
-            continue
-        for name in row['masters']:
-            yield row, name, rows.get(name.casefold())
-
-
-def master_issues(rows):
-    for row, name, parent in master_links(rows, active_only=True):
-        reason = ('missingMaster' if not parent else
-                  'inactiveMaster' if not parent['active'] else
-                  'lateMaster' if parent['loadOrder'] > row['loadOrder'] >= 0 else None)
-        if reason:
-            yield dict(type=reason, plugin=row['plugin'], master=name, mod=row['origin'])
 
 
 def plugin_sample(reader, mods, files=None, *, ordered=False):
