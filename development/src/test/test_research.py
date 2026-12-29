@@ -101,6 +101,32 @@ class Saved(unittest.TestCase):
         self.assertFalse(invalid['complete'])
         self.assertEqual(invalid['archives'][0]['downloadState'], 'unknown')
 
+    def test_local_install_does_not_turn_a_guessed_month_into_a_nexus_identity(self):
+        # MO2 2.5.2 can interpret "-11-" in a timestamp as a mod ID when the
+        # original download lacks a sidecar. Installing only adds accounting flags.
+        name = 'Local 12345 0.8.3 2026-11-22T23-04Z example.zip'
+        archive = self.home / 'archives' / name
+        write(archive, 'payload')
+        (self.home / 'installed').mkdir()
+        before, = self.analyze('downloads', archives=[name])['archives']
+        self.assertEqual(before['downloadState'], 'downloaded')
+        self.assertIsNone(before['sidecarSha256'])
+        write(archive.with_name(name + '.meta'), '[General]\ninstalled=true\nuninstalled=false\n')
+        write(self.home / 'installed/Upper/meta.ini',
+              f'[General]\ninstallationFile={name}\nmodid=11\nversion=d2026.12.26.0\n'
+              '[installedFiles]\nsize=1\n1\\modid=0\n1\\fileid=0\n')
+        report = self.analyze('downloads', archives=[name])
+        self.assertTrue(report['complete'])
+        self.assertEqual(report['incompleteIdentities'], ['Upper'])
+        after, = report['archives']
+        self.assertEqual(after['sha256'], before['sha256'])
+        self.assertEqual(after['downloadState'], 'installed')
+        self.assertEqual((after['modId'], after['fileId']), (None, None))
+        local, = after['matches']
+        self.assertEqual(local['modId'], 11)
+        self.assertEqual(local['evidence'], 'nameOnly')
+        self.assertEqual(local['installedFiles'], [])
+
     def test_download_rechecks_selected_bytes_and_missing_sidecars(self):
         archive = self.home / 'archives/local.zip'
         sidecar = self.home / 'archives/local.zip.meta'
