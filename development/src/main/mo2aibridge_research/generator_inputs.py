@@ -9,13 +9,12 @@ import re
 from urllib.parse import unquote
 
 from mo2_readers.bridge_vfs import _part
-from .profile_layers import _extended, build
+from .profile_layers import PLUGINS, _extended, build, is_plugin
 from . import saved_profiles
 
 SCHEMA = 'mo2-bridge/generators/1'
 BS = 'calientetools/bodyslide/'
 PG = 'parallaxgen_diff.json'
-PLUGINS = ('.esm', '.esl', '.esp')
 SCENES = 'skse/plugins/ostim/scenes/'
 MODULES = ('nemesis_engine/mod/', 'pandora_engine/mod/')
 
@@ -107,24 +106,23 @@ class _Evidence:
         winners = {}
         for source in self.index.ordered_sources(self.name):
             active = source['priority'] is not None
-            layer = dict(source, files=0, wins=0, resources=0, plugins=0, winningResources=0)
+            count, plugins = self.index.file_counts(source)
+            layer = dict(source, files=count, wins=0, resources=count-plugins,
+                         plugins=plugins, winningResources=0)
             (self.layers if active else self.disabled).append(layer)
             overridden = Counter()
             for identity, relative in self.index.entries(source):
                 namespace, key = identity
-                plugin = namespace == 'Data' and '/' not in key and key.endswith(PLUGINS)
-                layer['files'] += 1
-                layer['plugins' if plugin else 'resources'] += 1
                 if active:
                     winner = winners.setdefault(identity, source)
                     if winner is source:
                         layer['wins'] += 1
-                        layer['winningResources'] += not plugin
+                        layer['winningResources'] += not is_plugin(identity)
                     else:
                         overridden[winner['name']] += 1
-                if namespace != 'Data' or not _relevant(key):
+                elif not (key.endswith('.osp') or key.startswith(BS)):
                     continue
-                if not active and not (key.endswith('.osp') or key.startswith(BS)):
+                if namespace != 'Data' or not _relevant(key):
                     continue
                 path = _extended(os.path.join(source['path'], relative.replace('/', os.sep)))
                 (self.files if active else self.inactive)[key].append(dict(source, path=path))

@@ -16,6 +16,14 @@ from mo2_readers.mo2_profile import _installed_mod_dirs
 from . import saved_profiles
 
 
+PLUGINS = ('.esm', '.esl', '.esp')
+
+
+def is_plugin(identity):
+    namespace, key = identity
+    return namespace == 'Data' and '/' not in key and key.endswith(PLUGINS)
+
+
 def _extended(path):
     # scandir appends a wildcard, so a directory can fail before reaching MAX_PATH.
     if os.name == 'nt' and len(path) >= 124 and (len(path) >= 248 or len(path.encode('utf-16-le')) >= 496):
@@ -233,9 +241,7 @@ class Index(PinnedInputs):
         self._sources.extend(('mod', name, os.path.join(paths['mods'], name)) for name in self._mods.values())
         self._sources.append(('data', 'Data', os.path.join(paths['game'], 'Data')))
         self._files = {root: _scan(kind, root, self._scan_issues, view) for kind, _, root in self._sources}
-        self._plugins = {root: [entry for entry in files
-                                if entry[0][0] == 'Data' and '/' not in entry[1]
-                                and entry[0][1].endswith(('.esm', '.esp', '.esl'))]
+        self._plugins = {root: [entry for entry in files if is_plugin(entry[0])]
                          for root, files in self._files.items()}
         self._layers, self._states, self._registered = {}, {}, {}
         self._inputs = {}
@@ -390,6 +396,10 @@ class Index(PinnedInputs):
     def ordered_sources(self, profile):
         return sorted(self.sources(profile), key=lambda p: (
             p['priority'] is None, p['priority'] or 0, p['name'].casefold()))
+
+    def file_counts(self, layer):
+        root = layer['path']
+        return len(self._files[root]), len(self._plugins[root])
 
     def entries(self, layer):
         """Stream physical keys for one source without resolving order a second time."""
