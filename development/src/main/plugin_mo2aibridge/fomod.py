@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 
 from .archives import (CONFIG_LIMIT, archive_member, checked_archive, file_sha256, is_config,
                        selection_mappings)
-from .base import parameters, safe
+from .base import parameters, safe, setting_bool, valid_component
 from .plugingraph import plugin_activation
 from .vfsverify import file_stamp
 
@@ -242,7 +242,7 @@ def references(root):
 
 
 def observed_plugins(organizer, wanted):
-    """Resolve only referenced plugin states. Unlisted or ambiguous files stay unknown."""
+    """Use MO2's Fomod Installer policy for unlisted, top-level plugin names."""
     if not wanted:
         return {}
     plugins = organizer.pluginList()
@@ -252,6 +252,19 @@ def observed_plugins(organizer, wanted):
         if key in wanted:
             active = safe(lambda: plugin_activation(plugins, name)) if key not in states else None
             states[key] = None if active is None else 'Active' if active else 'Inactive'
+    # STATE_MISSING may mean Inactive to the native installer if it scans
+    # disabled mods. Never guess the setting or walk mod folders on the UI thread.
+    installer = 'Fomod Installer'
+    if (len(states) < len(wanted) and safe(lambda: organizer.isPluginEnabled(installer)) is True
+            and setting_bool(safe(lambda: organizer.pluginSetting(installer, 'see_disabled_mods'))) is False):
+        import mobase
+        for key, name in wanted.items():
+            if (key in states or not key.endswith(('.esp', '.esm', '.esl'))
+                    or not valid_component(name) or not name[:-4].strip()):
+                continue
+            state = safe(lambda: plugins.state(name))
+            if type(state) is not bool and state == mobase.PluginState.MISSING:
+                states[key] = 'Missing'
     return states
 
 
@@ -293,7 +306,7 @@ class Fomod:
                 raise ValueError('Selection requires exactly one FOMOD')
             catalog = key, members, self._configs(archive, paths)
         _, members, configs = catalog
-        wanted = {key for _, _, refs in configs for key in refs.values()}
+        wanted = {key: name for _, _, refs in configs for name, key in refs.items()}
 
         def sample():
             return self.ctx.read_boundary(body), observed_plugins(self.ctx.o, wanted)
