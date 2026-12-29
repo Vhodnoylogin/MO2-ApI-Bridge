@@ -386,7 +386,16 @@ When an older Bridge advertises verification without a numeric limit, start with
 ## FOMOD decisions and installation
 
 1. Call `GET /fomod/options?archive=D%3A%2FMO2%2Fdownloads%2Fmod.zip`. Review descriptions, author rules, group constraints, visibility and observed plugins. IDs use zero-based step.group.option positions in XML order for this digest. When there is no FOMOD the response lists archive members.
-2. To check choices, send the following body to `POST /fomod/validate`. Include required choices. Review `valid`, `problems`, `config.groups`, effective types, selected IDs, `countValid` and visibility. An unobserved plugin is unknown. A valid choice can still point to a missing file.
+2. To check choices, send the following body to `POST /fomod/validate`. Include required choices. Review `valid`, `problems`, `config.groups`, effective types, selected IDs, `countValid` and visibility. A valid choice can still point to a missing file.
+
+   For a top-level ESP, ESM or ESL, `observedPlugins` reports `Missing` only when
+   the name is absent from the plugin list, the direct state lookup returns
+   `MISSING`, and MO2's enabled Fomod Installer has `see_disabled_mods=false`.
+   Otherwise an unlisted name remains `null` (unknown). With disabled-mod
+   scanning enabled a file in a disabled mod could count as `Inactive`.
+   Duplicate names, contradictory states and arbitrary file paths cannot prove
+   absence. Bridge samples dependencies again before returning each result.
+
 3. For the layout send the validation response directly to `POST /fomod/plan`. For a compact request keep only `archive`, `archiveSha256`, `profile` and `selection`. The bridge checks the configuration path and profile, reevaluates choices against current plugin states, expands selected folders and resolves higher priorities. You can also skip validation and send the original options request. Require `resolved: true`. Review `files` and `selection`.
 
 ```json

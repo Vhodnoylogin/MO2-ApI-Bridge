@@ -877,6 +877,47 @@ class Inspection(unittest.TestCase):
         self.assertIn('Missing source: Missing.bin', plan['problems'])
 
     @unittest.skipUnless(fake_mo2.seven_zip(), '7-Zip required')
+    def test_fomod_missing_matches_native_policy_and_rechecks_it(self):
+        args = self.fomod_archive("""<config>
+          <moduleDependencies><fileDependency file="Other.esp" state="Missing"/></moduleDependencies>
+          <requiredInstallFiles><file source="Core/Base.txt"/></requiredInstallFiles>
+        </config>""")
+        body = dict(args, options=[])
+        with patch.object(self.o, 'isPluginEnabled', create=True, return_value=True) as enabled, \
+                patch.object(self.o, 'pluginSetting', create=True, return_value=False) as setting:
+            opt, = self.get['/fomod/options'](args)['configs']
+            self.assertEqual(opt['observedPlugins'], {'Other.esp': 'Missing'})
+            enabled.assert_called_with('Fomod Installer')
+            setting.assert_called_with('Fomod Installer', 'see_disabled_mods')
+            checked = self.post['/fomod/validate'](body)
+            self.assertTrue(checked['valid'])
+            self.assertTrue(self.post['/fomod/plan'](checked)['resolved'])
+            for value in (True, None, 'unavailable'):
+                setting.return_value = value
+                self.assertFalse(self.post['/fomod/plan'](checked)['resolved'])
+            setting.side_effect = [False, True]
+            with self.assertRaisesRegex(ValueError, 'state changed'):
+                self.post['/fomod/validate'](body)
+            enabled.return_value = False
+            self.assertFalse(self.post['/fomod/validate'](body)['valid'])
+
+    def test_fomod_missing_requires_unambiguous_plugin_state(self):
+        from plugin_mo2aibridge.fomod import observed_plugins
+        refs = {name.casefold(): name for name in ('Alpha.esp', 'X.ESL', 'Y.esm', 'Z.esp',
+                                                   'dir/X.esp', '../X.esm', 'X.dll', 'CON.esp')}
+        with patch.object(self.o, 'isPluginEnabled', create=True, return_value=True), \
+                patch.object(self.o, 'pluginSetting', create=True, return_value=False), \
+                patch.object(self.pl, 'pluginNames', return_value=['Alpha.esp', 'ALPHA.esp']), \
+                patch.object(self.pl, 'state', wraps=self.pl.state) as state:
+            result = observed_plugins(self.o, refs)
+            self.assertEqual(result, {'alpha.esp': None, 'x.esl': 'Missing',
+                                      'y.esm': 'Missing', 'z.esp': 'Missing'})
+            self.assertEqual([c.args[0] for c in state.call_args_list], ['Alpha.esp', 'X.ESL', 'Y.esm', 'Z.esp'])
+            state.side_effect = [fake_mo2.PluginState.ACTIVE, fake_mo2.PluginState.INACTIVE,
+                                 RuntimeError(), False]
+            self.assertEqual(observed_plugins(self.o, refs), {'alpha.esp': None})
+
+    @unittest.skipUnless(fake_mo2.seven_zip(), '7-Zip required')
     def test_fomod_activity_is_rechecked_without_inventing_missing_file_evidence(self):
         args = self.fomod_archive('<config><moduleDependencies>'
                                   '<fileDependency file="Alpha.esp" state="Active"/>'
