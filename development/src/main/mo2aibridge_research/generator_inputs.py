@@ -158,7 +158,8 @@ class _Evidence:
                 self.issue(settings, 'Invalid output name: ' + tool)
             elif layer:
                 status = {True: 'active', False: 'disabled', None: 'unlisted'}[layer['enabled']]
-            elif any(i.get('mod', '').casefold() == target.casefold() for i in self.alternatives):
+            elif any(i['reason'] == 'redirected' and i.get('mod', '').casefold() == target.casefold()
+                     for i in self.alternatives):
                 # A disabled mod root can itself be a skipped junction.
                 status = 'disabled'
             else:
