@@ -501,7 +501,33 @@ class Saved(unittest.TestCase):
         remove()
         with self.assertRaisesRegex(ValueError, 'scan errors changed'):
             index.recheck()
-        self.assertEqual(profile_layers.build(saved).issues[0]['reason'], 'missing-mod')
+        missing = profile_layers.build(saved)
+        self.assertTrue(missing.complete)
+        self.assertFalse(missing.coverage()['alternativesComplete'])
+        self.assertEqual(missing.coverage()['alternativeIssues'],
+                         [dict(profile=self.b.name, mod='models', reason='missing-mod')])
+        self.assertEqual(generator_inputs.inspect(missing, self.b.name)['settings']['targets'][0]['status'],
+                         'missing')
+
+    def test_same_missing_mod_is_scoped_by_saved_activation_and_rechecked(self):
+        self.make_layers()
+        write(self.a / 'modlist.txt', '+Absent\n')
+        write(self.b / 'modlist.txt', '-Absent\n')
+        saved = saved_profiles.export(self.instance)
+        index = profile_layers.build(saved)
+        both = index.coverage()
+        self.assertFalse(both['complete'])
+        self.assertFalse(both['alternativesComplete'])
+        self.assertEqual(both['issues'], [dict(profile=self.a.name, mod='Absent', reason='missing-mod')])
+        self.assertEqual(both['alternativeIssues'], [dict(profile=self.b.name, mod='Absent', reason='missing-mod')])
+        for name, active in ((self.a.name, True), (self.b.name, False)):
+            info = generator_inputs.inspect(index, name)
+            self.assertEqual(info['readComplete'], not active)
+            self.assertEqual(info['alternativesComplete'], active)
+        index.recheck()
+        (self.mods / 'Absent').mkdir()
+        with self.assertRaisesRegex(ValueError, 'Installed directories changed'):
+            index.recheck()
 
     def test_unlisted_mod_data_and_overwrite_links_cannot_be_downgraded(self):
         self.make_layers()

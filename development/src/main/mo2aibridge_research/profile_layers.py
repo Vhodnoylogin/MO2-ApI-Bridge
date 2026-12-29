@@ -247,7 +247,7 @@ class Index(PinnedInputs):
         self._inputs = {}
         for record in saved['profiles']:
             profile = record['profile']
-            issues = []
+            issues, alternatives = [], []
             for name, doc in record['documents'].items():
                 if doc['status'] != 'present':
                     issues.append(dict(profile=profile, document=name, reason=doc['status']))
@@ -266,14 +266,16 @@ class Index(PinnedInputs):
                 states[key] = row['marker'] == '+'
                 if key not in self._mods:
                     if key not in redirected_roots:
-                        issues.append(dict(profile=profile, mod=row['name'], reason='missing-mod'))
+                        target = issues if states[key] else alternatives
+                        target.append(dict(profile=profile, mod=row['name'], reason='missing-mod'))
                 elif states[key]:
                     name = self._mods[key]
                     active.append(('mod', name, os.path.join(paths['mods'], name)))
             active.append(self._sources[-1])
             self._layers[profile] = tuple(dict(kind=k, name=n, path=p, priority=i)
                                           for i, (k, n, p) in enumerate(active))
-            self._inputs[profile] = dict(complete=record['complete'], issues=issues)
+            self._inputs[profile] = dict(complete=record['complete'], issues=issues,
+                                         alternativeIssues=alternatives)
         overall = self.coverage()
         self.complete, self.issues = overall['complete'], overall['issues']
         self.source_count = len(self._sources)
@@ -284,7 +286,7 @@ class Index(PinnedInputs):
         profiles = self._states if profile is None else (profile,)
         complete = self.saved['complete'] if profile is None else self._inputs[profile]['complete']
         issues = [i.copy() for p in profiles for i in self._inputs[p]['issues']]
-        alternatives = []
+        alternatives = [i.copy() for p in profiles for i in self._inputs[p]['alternativeIssues']]
         for issue in self._scan_issues:
             # Only a '-' proves a skipped link belongs to an inactive mod.
             # A mixed selection can have the same path in both lists.

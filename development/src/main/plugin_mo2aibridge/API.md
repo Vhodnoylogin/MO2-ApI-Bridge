@@ -188,6 +188,13 @@ and lowercase `sha256`. Native batches respect `vfsBatchPathLimit` and the byte 
 A pin mismatch fails the job. `readComplete` in a generator report concerns input reads.
 A complete report can contain findings and unknown states. These checks cannot certify gameplay.
 
+In `project` and `generators`, a missing mod directory (`missing-mod`) or a skipped
+link (`redirected`) belongs to `alternativeIssues` when the profile explicitly
+disables that mod with `-`. Check `alternativesComplete` before considering such a
+provider. A missing active mod still makes the profile incomplete. In a mixed
+selection, inspect both lists per profile. A missing configured generator output
+is still reported even when its name occurs in a disabled row.
+
 ### Shared downloads and local installations
 
 Start with `{"mode":"downloads"}` and page `select=/archives&offset=0&limit=50`.
