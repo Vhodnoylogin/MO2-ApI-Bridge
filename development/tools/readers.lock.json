@@ -1,0 +1,11 @@
+{
+  "source": "https://github.com/Vhodnoylogin/skyrim-autotest",
+  "tag": "v0.6.4",
+  "revision": "89cb7f04b64e154d04db3fc82c1ab5cacea35a3f",
+  "directory": "development/common/src/main/skyrim_autotest",
+  "sha256": {
+    "bridge_vfs.py": "8241ffd17e7ef71933ded9f115a1eed5852b39c17ee96451ea0e124d4143ca5a",
+    "mo2_profile.py": "37da6ef72783a54138321caae684141c648900e5884d19be48d5a63c0b440393",
+    "pex_format.py": "85b3ed5e473f7a518ccd6c78dc514930782f6892ca4c87595c6c0377919d9c08"
+  }
+}

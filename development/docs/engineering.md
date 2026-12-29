@@ -51,7 +51,7 @@ The optional extension lives in `plugins/mo2aibridge/research` on disk. The host
 imports only its controller, `research_jobs.py`. To start a job it captures the current
 instance paths, profile, event cursor and mutation generation on the Qt thread.
 An HTTP handler returns the job id. A background thread checks the manifest hashes,
-then starts the fixed embedded Python executable with an argument list in isolated mode.
+then starts the selected local CPython executable in isolated mode. The interpreter and its dependencies stay outside the distribution.
 The process reads its input on stdin. It has no general file or command arguments.
 The local manifest detects unintended changes. Only install trusted releases.
 
@@ -82,8 +82,7 @@ Skyrim Autotest is an HTTP client for this mode. The report retains the schema
 `skyrim-autotest/compatibility/1` for existing consumers. The engine and its tests
 moved from Skyrim Autotest tree `d15f10b52a3f7f9229256407453b012728a6f584`
 (`development/tools/compatibility` at `7cccc54983cf582606ad8cac39aa199636ea8969`).
-The release build still consumes three independent Python readers from a pinned Git
-revision. `mo2_profile` handles physical paths and order documents, `bridge_vfs`
+The release build consumes three Python readers from a [pinned Git revision](../tools/readers.lock.json). `mo2_profile` handles physical paths and order documents, `bridge_vfs`
 validates observations and `pex_format` reads script declarations. Their only
 dependencies are in the Python standard library. The packer places them in
 `mo2_readers` and records their provenance in `manifest.json` under `sharedReaders`.

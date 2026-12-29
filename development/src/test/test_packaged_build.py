@@ -20,6 +20,7 @@ import fake_mo2
 fake_mo2.install()
 sys.path.insert(0, common.TOOLS)
 import pack
+import pack_research
 
 
 class PackagedBuildTests(unittest.TestCase):
@@ -65,6 +66,34 @@ class PackagedBuildTests(unittest.TestCase):
         source = self.root / 'source'
         shutil.copytree(common.PKG, source, ignore=shutil.ignore_patterns('__pycache__'))
         return source
+
+    def test_research_reader_pin_requires_all_three_exact_blobs(self):
+        pin = pack_research.PIN
+        readers = {name: name.encode() for name in pin['sha256']}
+        hashes = {name: sha256(data).hexdigest() for name, data in readers.items()}
+        prefix = pin['directory'] + '/'
+        upstream = {prefix + k: v for k, v in readers.items()}
+        upstream['LICENSE'] = pack.text(Path(pack.ROOT, 'LICENSE'))
+        version = ('__version__ = "' + pin['tag'][1:] + '"\n').encode()
+        upstream[prefix + '__init__.py'] = version + b'raise RuntimeError("not for distribution")\n'
+
+        def read(args, *, env):
+            self.assertIn('--no-replace-objects', args)
+            self.assertEqual(env.get('GIT_NO_LAZY_FETCH'), '1')
+            revision, path = args[-1].split(':', 1)
+            self.assertEqual(revision, pin['revision'])
+            return upstream[path]
+
+        with patch.dict(pin, sha256=hashes), patch.object(pack_research.subprocess, 'check_output', read):
+            files = pack_research.shared_readers('unused')
+            self.assertEqual(files.pop('mo2_readers/__init__.py'), version)
+            self.assertEqual(files, {'mo2_readers/' + k: v for k, v in readers.items()})
+            for path in upstream:
+                with self.subTest(path=path), patch.dict(upstream, {path: b'changed'}), \
+                        self.assertRaises(ValueError):
+                    pack_research.shared_readers('unused')
+            with patch.dict(hashes, {'extra.py': '0' * 64}), self.assertRaises(ValueError):
+                pack_research.shared_readers('unused')
 
     def test_documentation_comes_from_the_guides_and_repository_license(self):
         self.assertEqual(Path(pack.find_package()), Path(common.PKG))
