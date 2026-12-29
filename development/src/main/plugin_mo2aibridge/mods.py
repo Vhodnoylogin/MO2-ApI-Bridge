@@ -269,7 +269,7 @@ class ModOps(Domain):
         def work():
             if self.ctx.on_qt_thread():
                 raise RuntimeError('Refresh requires a worker thread')
-            status = self.refresh_tracker.cycle(self.ctx, prepare, lambda: result.update(refreshRequested=True),
+            status = self.refresh_tracker.cycle(self, prepare, lambda: result.update(refreshRequested=True),
                                                 self.timeout('pluginOrderRefresh'))
             if isinstance(status, dict):
                 return status

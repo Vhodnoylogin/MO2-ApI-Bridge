@@ -785,7 +785,7 @@ class LoadOrder(Domain):
             result['refreshRequested'] = True
 
         try:
-            status = self.order_refresh.cycle(self.ctx, begin, before_refresh,
+            status = self.order_refresh.cycle(self, begin, before_refresh,
                                               self.timeout('pluginOrderRefresh'))
             if isinstance(status, dict):
                 return status

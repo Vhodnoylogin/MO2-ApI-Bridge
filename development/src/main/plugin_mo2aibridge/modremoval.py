@@ -189,7 +189,7 @@ class ModRemoval:
         def mark():
             self.preservation_started = True
 
-        status = self.ops.refresh_tracker.cycle(self.ctx, preflight, mark,
+        status = self.ops.refresh_tracker.cycle(self.ops, preflight, mark,
             self.ops.timeout('modRemoveRefresh'), 'err.removeRefresh')
         if status != 'observed':
             raise RuntimeError(i18n.t('err.removeRefresh'))
