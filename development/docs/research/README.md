@@ -1,4 +1,4 @@
-# MO2 Bridge Research 2.6.5 · Revision 2
+# MO2 Bridge Research 2.7.0
 
 [Русский](README.ru.md) · [API reference](../../src/main/plugin_mo2aibridge/API.md#optional-research-extension)
 
@@ -13,8 +13,8 @@ Get the **Windows installer (64-bit)** from [python.org](https://www.python.org/
 Use the standard installation with its standard library. No pip packages are needed.
 The main Bridge plugin works with MO2's own Python support.
 
-1. Close MO2 and use both archives from revision 2. Install `mo2aibridge-2.6.5.7z` and then
-   `mo2aibridge-research-2.6.5-windows-x64.7z` in the same MO2 `plugins` directory.
+1. Close MO2. Install `mo2aibridge-2.7.0.7z` and then
+   `mo2aibridge-research-2.7.0-windows-x64.7z` in the same MO2 `plugins` directory.
    Verify `mo2aibridge/research/manifest.json`. For an update, replace the entire
    `research` folder to remove the old interpreter. Keep the parent plugin's configuration.
 2. Start MO2 and enable Bridge. No extra service or port is required.

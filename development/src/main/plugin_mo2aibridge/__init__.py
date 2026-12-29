@@ -31,7 +31,7 @@ on their own.
 Installation and settings are in README.md and README.ru.md. API.md covers the HTTP interface.
 """
 
-__version__ = '2.6.5'
+__version__ = '2.7.0'
 
 # Capture the packaged identity at import, once for the lifetime of this loaded package.
 # Direct source installs have no generated build declaration.
