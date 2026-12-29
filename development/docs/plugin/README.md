@@ -70,6 +70,7 @@ Copy `locale/en` to a directory named after the new language code. Translate the
 | Installation | `archives.py`, `fomod.py`, `install.py`, `installationaudit.py`, `nativeinstall.py`, `provenance.py` |
 | MO2 models | `mods.py`, `profiles.py`, `loadorder.py`, `plugingraph.py` |
 | User interface and processes | `nativeui.py`, `modalui.py`, `launch.py`, `programs.py`, `research_jobs.py`, `research_python.py`, `research_ui.py` |
+| Research finding filters | `findingsearch.py` |
 | Nexus | `updates.py`, `updatepolicy.py` |
 | Settings, languages and logs | `config.py`, `mo2settings.py`, `jsonio.py`, `i18n.py`, `journal.py` |
 

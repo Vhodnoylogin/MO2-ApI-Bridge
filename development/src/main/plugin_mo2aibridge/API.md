@@ -188,7 +188,7 @@ no second job. Leave the user's job running unless asked to cancel it.
 | Method | Effect | Inputs | Result |
 |---|---|---|---|
 | POST /research/start | R | mode, profile?, savedId?, view?, paths? or pins?, archives?, expectedServerBootId?, expectedInstance?, expectedProfile? | start one background read, return its id |
-| GET /research/status | R | id?, select?, offset?, limit? | progress or report for this id, default latest |
+| GET /research/status | R | id?, select?, offset?, limit?, level?, q? | progress or report for this id, default latest |
 | POST /research/cancel | R | id | stop this Research job. Repeating the request is safe |
 
 ### Agent workflow
@@ -287,6 +287,20 @@ For a section use a URL-encoded JSON Pointer relative to `result`, for example
 `select=/findings&offset=0&limit=20` or `select=/profiles/0/selected/Data~1Skyrim.esm`.
 Escape `~` as `~0` and `/` within a key as `~1`. A selected value is returned as `result`.
 Paging applies only to arrays and adds `offset` and `total`. Defaults when paging are 0 and 100.
+
+When `capabilities.research.findingFilters` includes `level` and `q`, a completed
+compatibility job also supports one or both filters on its findings array.
+Use `GET /research/status?id=<id>&select=/profiles/0/findings&level=risk&q=example.esp&limit=25`.
+Choose `level=error`, `gap`, `risk` or `review`. URL-encode the search text in `q`.
+The same literal, case-insensitive search as the menu tool covers reported values
+including nested paths, FormIDs, classes and providers. Slash direction is ignored.
+It does not inspect files again or search omitted examples. The active light plugin
+overflow rule reports the first 256 IDs and the full count.
+
+Filtering happens before paging. `total` counts matches and `unfilteredTotal` counts
+all findings for the profile. `sourceIndices` gives the original array index of
+each result. For `sourceIndices[0]=19`, use `select=/profiles/0/findings/19/examples`
+to read that row's evidence without filters. The stored result remains unchanged.
 
 The worker accepts only the current instance and fixed modes. It has a private channel
 for native reads and receives no HTTP token. The API accepts no program, arguments,

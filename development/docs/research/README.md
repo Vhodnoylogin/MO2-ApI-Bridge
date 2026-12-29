@@ -45,7 +45,9 @@ The window starts a background compatibility check of the active profile's saved
 Keep the profile and its files unchanged until it finishes. Closing the window during
 analysis cancels its own job. Another request already running in Bridge stays untouched.
 
-Check input coverage first. Filter the table by category or search by file or rule.
+Check input coverage first. Filter the table by category or search the reported values
+by file, rule, FormID, class, path or provider. The counter shows matches and total rows.
+The evidence column helps distinguish entries with the same file and rule.
 Select a finding to read its evidence and rule-based recommendation. **Copy JSON** copies
 the full report, which can contain local paths. Nothing is exported automatically.
 An agent can read the same job using the displayed ID and the API while Bridge retains it.
@@ -68,6 +70,9 @@ instance, connect to that instance's Bridge. Keep the manager idle while reading
    Each entry has `profile` and `counts`. Zero counts may be omitted.
    Check `error`, `risk`, `review` and `gap` even when reading completed.
 3. Request `GET /research/status?id=<id>&select=/profiles/0/findings&offset=0&limit=25`.
+   Add `&level=risk&q=example.esp` to filter before paging. `sourceIndices` gives
+   original row numbers for follow-up requests. The search covers only reported
+   values. Active light plugin overflow findings include up to 256 FormIDs each.
    Use `total` to page through the first profile. Change the zero-based index for
    another profile. Use `select=/recommendations` to look up advice by `rule`.
    Omit `select` for the entire `skyrim-autotest/compatibility/1` report in `result`.
