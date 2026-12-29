@@ -86,6 +86,17 @@ the Qt thread immediately before closing. A new transfer can veto a scheduled
 request. Verify actual exit independently. On timeout or uncertainty preserve the
 process and recovery state. Never dismiss a confirmation or issue a fallback kill.
 
+For a tracked request with a unique `operationId`, a newer transfer can cause a
+refusal before scheduling (`requested=false`, `applied=false`,
+`reason="downloadsChanged"`). If the transfer starts after scheduling, the Qt
+callback records `mo2CloseDeferredForDownloads` in the stages of that exact
+`GET /operations?id=…` record only when it skipped the window close. The stage
+can arrive after the HTTP result. Match the acknowledged request, IDs, boot,
+target, PID, sequence and outcome before relying on it. A confirmed deferral
+allows another wait within the original deadline. Recheck ownership, session,
+profile and a newer idle sequence before issuing a new operation ID.
+Never retry on a lost reply, missing evidence or a notification alone.
+
 ## Optional Research extension
 
 Read `capabilities.research` from `/session`. Install the matching Research archive

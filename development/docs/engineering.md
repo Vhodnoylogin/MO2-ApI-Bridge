@@ -116,6 +116,8 @@ The table describes the intended boundaries between the host, transport and doma
 | File | Knows about | Knows nothing about |
 |---|---|---|
 | `winapi.py` | Windows processes and windows | MO2, networking |
+| `downloadactivity.py` | Qt download model, quiet interval, guarded close | queue storage, archive contents |
+| `downloadchannel.py` | Windows notification and current process lifetime | Qt, launch rights, files on disk |
 | `operations.py` | retry keys and worker outcomes | MO2, Qt widgets |
 | `runtime.py` | threads, sockets, JSON, the token | what the routes do |
 | `services.py` and the domain files | `mobase` and the setup | HTTP, JSON, tokens |
@@ -141,6 +143,27 @@ metadata evidence. Retain the Services facade and existing HTTP contracts.
 Historical receipt decoding rejects nonfinite numbers, including exponent overflow,
 without discarding raw evidence. Pre-delete JSON checks use allow_nan=False; Python's
 default NaN/Infinity output is not interoperable JSON. Keep this check before removal.
+
+### Launch Queue notifications
+
+Bridge reads the unfiltered MO2 2.5.2 download model on the UI thread.
+The [HTTP contract](../src/main/plugin_mo2aibridge/API.md#live-download-activity)
+describes the same observation available to Queue. A model reset temporarily
+blocks closing. A fresh scan must confirm a quiet period of at least 1.5 s.
+The one-second heartbeat expires after five seconds without a valid sample.
+
+Windows clients in the same session open the existing 2,048-byte mapping
+`Local\MO2Bridge.Downloads.1.<pid>.<birth>` read-only. Its header holds two
+little-endian uint32 values, JSON byte length and CRC32. The ASCII JSON follows.
+The checksum detects a torn copy. Process identity, boot and ownership require
+independent checks. No file names or credentials go into the mapping.
+
+For each generation the publisher creates a manual-reset event with the same
+base name plus `.<serverBootId>.<seq>.changed`. It publishes the new frame
+before signalling and retiring the previous event. All subscribers wake.
+If the previous event is already gone, the reader immediately rereads the
+mapping. Heartbeats preserve the generation. Teardown invalidates the frame
+before waking the remaining readers. Missing evidence always blocks closing.
 
 ## 4. The two locks
 

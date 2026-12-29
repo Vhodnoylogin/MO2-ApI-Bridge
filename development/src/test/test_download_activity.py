@@ -183,6 +183,40 @@ class Transfers(unittest.TestCase):
             close.assert_called_once_with()
 
     @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
+    def test_download_deferral_belongs_to_the_exact_window_operation(self):
+        body = dict(self.close_request(), operationId='one')
+        record = activity.operations.Record('tracked', '/window', body)
+        with patch('PyQt6.QtCore.QTimer.singleShot') as timer, patch.object(self.fx.window, 'close') as close, \
+                patch.object(activity.operations, 'active', return_value=record):
+            self.assertTrue(self.svc.window(body)['requested'])
+            finish = timer.call_args.args[1]
+            self.change('Started')
+            finish()
+            self.assertEqual([s['stage'] for s in record.snapshot()['stages']], ['mo2CloseDeferredForDownloads'])
+            self.assertFalse(self.monitor.closing)
+            deferred = activity.operations.Record('second', '/window', dict(body, operationId='two'))
+            with patch.object(activity.operations, 'active', return_value=deferred):
+                refused = self.svc.window(dict(body, operationId='two'))
+                self.assertFalse(refused['requested'])
+                self.assertFalse(refused['applied'])
+                self.assertEqual(refused['reason'], 'downloadsChanged')
+            self.assertEqual(timer.call_count, 1)
+            close.assert_not_called()
+
+    @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
+    def test_profile_change_never_attests_to_a_download_deferral(self):
+        body = dict(self.close_request(), operationId='one')
+        record = activity.operations.Record('tracked', '/window', body)
+        with patch('PyQt6.QtCore.QTimer.singleShot') as timer, patch.object(self.fx.window, 'close') as close, \
+                patch.object(activity.operations, 'active', return_value=record):
+            self.assertTrue(self.svc.window(body)['requested'])
+            self.change('Started')
+            self.fx.organizer.profile = lambda: SimpleNamespace(name=lambda: 'another')
+            timer.call_args.args[1]()
+            self.assertEqual(record.snapshot()['stages'], [])
+            close.assert_not_called()
+
+    @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
     def test_transition_broadcasts_to_every_subscriber_but_heartbeat_does_not(self):
         from ctypes import WinDLL, wintypes
         kernel = WinDLL('kernel32', use_last_error=True)

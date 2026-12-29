@@ -2,7 +2,7 @@
 from collections import Counter
 import os
 
-from . import downloadchannel as channel, nativeinstall
+from . import downloadchannel as channel, nativeinstall, operations
 
 
 # In MO2 2.5.2 DownloadList::data has no text for DOWNLOADING (progress
@@ -198,7 +198,11 @@ class DownloadActivity:
                        ('expectedPid', 'expectedBirth', 'expectedDownloadSeq', 'expectedTickMs'))):
             raise ValueError('Explicit MO2 close requires acknowledgement, session and download identity')
 
-        def checked():
+        # Capture the tracked HTTP operation before crossing to the Qt thread.
+        # Only this exact record can attest that close() was never called.
+        record = operations.active()
+
+        def checked(original=None):
             if self.ctx.stopping:
                 raise ValueError('Bridge stopping')
             boundary = self.ctx.read_boundary(body)
@@ -210,10 +214,17 @@ class DownloadActivity:
             # not delivered dataChanged yet, including rows filtered from the UI.
             self.refresh()
             row = self.snapshot()
-            if (not self.main or not self.main.isEnabled() or row['closeBlocked'] or not row.get('birth')
-                    or (row['pid'], row['birth'], row['seq']) !=
-                       (body['expectedPid'], body['expectedBirth'], body['expectedDownloadSeq'])
+            if (not self.main or not self.main.isEnabled() or not row.get('birth')
+                    or (original is not None and original != boundary)
+                    or (row['pid'], row['birth']) != (body['expectedPid'], body['expectedBirth'])
                     or not 0 <= channel.ticks() - body['expectedTickMs'] <= STALE_MS):
+                raise ValueError('MO2 download state changed, busy or unavailable')
+            if (record is not None and record.caller_operation and record.route == '/window'
+                    and 0 < body['expectedDownloadSeq'] < row['seq']
+                    and (row['state'] in ('busy', 'settling', 'idle') or row.get('reason') == 'model-reset')):
+                record.stage('mo2CloseDeferredForDownloads')
+                return None
+            if row['closeBlocked'] or row['seq'] != body['expectedDownloadSeq']:
                 raise ValueError('MO2 download state changed, busy or unavailable')
             return boundary
 
@@ -221,10 +232,14 @@ class DownloadActivity:
             if self.closing:
                 raise ValueError('MO2 close already pending')
             boundary = checked()
+            result = dict(target='mo2', requested=boundary is not None, shutdownObserved=False,
+                          pid=os.getpid(), downloadSeq=body['expectedDownloadSeq'])
+            if boundary is None:
+                return dict(result, applied=False, reason='downloadsChanged')
 
             def finish():
                 try:
-                    if checked() == boundary:
+                    if checked(boundary) is not None:
                         self.main.close()
                 except Exception:
                     self.ctx.note('MO2 close cancelled after final state check')
@@ -234,8 +249,7 @@ class DownloadActivity:
             # Do not tear down HTTP while its Qt caller is waiting on this job.
             QTimer.singleShot(150, finish)
             self.closing = True
-            return dict(target='mo2', requested=True, shutdownObserved=False,
-                        pid=os.getpid(), downloadSeq=body['expectedDownloadSeq'])
+            return result
 
         return self.ctx.run_main(schedule, timeout=2)
 
