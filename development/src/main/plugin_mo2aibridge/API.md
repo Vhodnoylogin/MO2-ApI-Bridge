@@ -56,6 +56,10 @@ requests (`pending`), and counts for `paused`, `failed` and unrecognized rows
 (`unknown`). The optional Research downloads report reads saved archive metadata
 and cannot answer whether MO2 is transferring bytes.
 
+Use `cursor` for the full event stream. For profile and VFS read consistency,
+compare `profileCursor` plus the boot and mutation markers. A download notification
+or heartbeat alone does not change the profile.
+
 Transitions use `downloads.busy`, `downloads.settling`, `downloads.idle`,
 `downloads.paused`, `downloads.failed` or `downloads.unknown`. Read the new snapshot
 after a notification. An observation is tied to `pid`, `birth` (Windows FILETIME),
@@ -64,6 +68,23 @@ after a notification. An observation is tied to `pid`, `birth` (Windows FILETIME
 blocks automatic close. Only `idle` after a quiet interval clears the download
 barrier. It does not certify that a particular archive succeeded or authorize a
 launch or close. Keep ownership checks, bound the wait, and never force an exit.
+
+### Graceful close of an owned MO2
+
+Only a controller that started this MO2 or has explicit authorization to restart
+this exact instance may request it. Verify `capabilities.guardedMO2Close`, the
+process identity and the profile. Use a fresh idle snapshot and send
+`POST /window` with `action="close"`, `target="mo2"`, the irreversible
+acknowledgement, `expectedInstance`, `expectedServerBootId`, `expectedProfile`,
+`expectedPid`, `expectedBirth`, `expectedDownloadSeq` and `expectedTickMs`
+(the last four from `pid`, `birth`, `seq` and `updatedTickMs`). Omit `hwnd`
+and `key`. The full control token is required. A Research token cannot close MO2.
+
+`requested=true` only schedules a graceful main-window close. Bridge rechecks the
+live download model, identity, mutation generation, launched applications and UI on
+the Qt thread immediately before closing. A new transfer can veto a scheduled
+request. Verify actual exit independently. On timeout or uncertainty preserve the
+process and recovery state. Never dismiss a confirmation or issue a fallback kill.
 
 ## Optional Research extension
 
@@ -302,7 +323,7 @@ of every BSA independently of MO2. The capability flag is `vfsArchiveOriginCover
 | GET /procs | R | none | session launches and observed process state |
 | GET /windows | R | pid or key | native windows and recognizable buttons |
 | GET /windows/modals | R | none | MO2 Qt modal text, visible buttons and availability |
-| POST /window | W | hwnd, action (click or close), button?, key? | manipulate a native window. Pass launch key to check identity |
+| POST /window | W | hwnd, action (click or close), button?, key? or guarded target=mo2 | manipulate a native window. Pass launch key to check identity. MO2 main-window close requires a [guarded request](#graceful-close-of-an-owned-mo2) |
 
 ## Choosing the smallest useful request
 

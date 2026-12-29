@@ -96,6 +96,7 @@ class Services(object):
                     'profiles': self.profileops.capabilities(),
                     'apiHelp': '/help', 'installBackends': ['native'],
                     'downloadActivity': downloadactivity.channel.SCHEMA,
+                    'guardedMO2Close': True,
                     'selectedInstallPreview': True, 'currentInstallVerification': True,
                     'selectedSourcesUnderFomod': True,
                     'qtModalInspection': True,
@@ -119,6 +120,11 @@ class Services(object):
         result = self.event_log.read(q, self.ctx)
         result['downloadActivity'] = self.ctx.downloads.snapshot()
         return result
+
+    def _window(self, body):
+        if body.get('target') == 'mo2':
+            return self.ctx.downloads.request_close(self, body)
+        return self.launcher.window(body)
 
     def _operation_status(self, q):
         identifier = _one(q, 'id', '')
@@ -228,7 +234,7 @@ class Services(object):
     procs_list = Endpoint('/procs', 'launcher.procs_list')
     windows = Endpoint('/windows', 'launcher.windows')
     windows_modals = Endpoint('/windows/modals', '_windows_modals')
-    window = Endpoint('/window', 'launcher.window', post=True)
+    window = Endpoint('/window', '_window', post=True)
 
 
 RESEARCH_ROUTES = frozenset(

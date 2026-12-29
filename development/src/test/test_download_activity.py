@@ -2,6 +2,7 @@
 from importlib import import_module
 import os
 import sys
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -75,6 +76,9 @@ class Transfers(unittest.TestCase):
         rows = [e for e in result['events'] if e['downloadActivity']['seq'] > start['seq']]
         self.assertEqual(sum(e['type'] == 'downloads.idle' for e in rows), 1)
         self.assertEqual(rows[-1]['downloadActivity'], last)
+        self.assertEqual(result['profileCursor'], 0)
+        self.svc.event_log.add('plugins.moved')
+        self.assertEqual(self.svc.events({})['profileCursor'], result['cursor'] + 1)
         self.assertEqual(self.fx.refresh_count, 0)
 
     def test_pause_failure_unknown_and_stale_are_not_success(self):
@@ -116,6 +120,67 @@ class Transfers(unittest.TestCase):
         tr = {'Pending': 'Ожидание', 'Installed': 'Установлен'}
         self.assertEqual(activity.labels(lambda _, text: tr.get(text, text))['Ожидание'], 'pending')
         self.assertEqual(activity.labels(lambda *_: 'ambiguous')['ambiguous'], 'unknown')
+
+    def close_request(self):
+        self.clock += 2000
+        self.monitor.refresh()
+        row = self.status('idle')
+        self.svc.guard.game_exe = 'skyrimvr.exe'
+        self.enterContext(patch.object(self.svc.guard, 'busy', return_value=None))
+        self.fx.organizer.profile = lambda: SimpleNamespace(name=lambda: 'test')
+        return dict(target='mo2', action='close', expectedProfile='test',
+                    expectedInstance=row['instanceId'], expectedServerBootId=row['serverBootId'],
+                    expectedPid=row['pid'], expectedBirth=row['birth'], expectedDownloadSeq=row['seq'],
+                    expectedTickMs=row['updatedTickMs'],
+                    iUnderstandTheRisk='yes-I-read-the-docs-and-accept-irreversible-changes')
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows close guard')
+    def test_automatic_close_requires_explicit_matching_live_request(self):
+        body = self.close_request()
+        for key in body.keys() - {'target'}:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.svc.window(dict(body, **{key: None}))
+        for key in ('expectedProfile', 'expectedInstance', 'expectedServerBootId'):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.svc.window(dict(body, **{key: 'foreign'}))
+        for key in ('expectedDownloadSeq', 'expectedPid', 'expectedBirth', 'expectedTickMs'):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.svc.window(dict(body, **{key: body[key] + 1}))
+        self.svc.guard.busy.return_value = {'busy': True}
+        with self.assertRaises(ValueError):
+            self.svc.window(body)
+        self.svc.guard.busy.return_value = None
+        self.fx.window.setEnabled(False)
+        with self.assertRaises(ValueError):
+            self.svc.window(body)
+        self.fx.window.setEnabled(True)
+        self.model.status = 'Pending'  # No signal before the synchronous Qt rescan.
+        with self.assertRaises(ValueError):
+            self.svc.window(body)
+        self.assertFalse(self.monitor.closing)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows close guard')
+    def test_queued_close_rechecks_live_rows_before_touching_main_window(self):
+        body = self.close_request()
+        with patch('PyQt6.QtCore.QTimer.singleShot') as delayed, patch.object(self.fx.window, 'close') as close:
+            self.assertTrue(self.svc.window(body)['requested'])
+            with self.assertRaises(ValueError):
+                self.svc.window(body)
+            finish = delayed.call_args.args[1]
+            self.model.status = None
+            finish()
+            close.assert_not_called()
+            self.assertFalse(self.monitor.closing)
+            self.change('Downloaded')
+            self.clock += 1600
+            self.monitor.refresh()
+            with self.assertRaises(ValueError):
+                self.svc.window(body)
+            row = self.status('idle')
+            body.update(expectedDownloadSeq=row['seq'], expectedTickMs=row['updatedTickMs'])
+            self.assertFalse(self.svc.window(body)['shutdownObserved'])
+            delayed.call_args.args[1]()
+            close.assert_called_once_with()
 
     @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
     def test_pid_birth_and_snapshot_per_boot(self):

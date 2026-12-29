@@ -629,6 +629,14 @@ class Web(BridgeHost):
                 compare_project.sample_http(*params, pins=[dict(path=path, real=real,
                                                   sha256=hashlib.sha256(Path(real).read_bytes()).hexdigest())])
 
+    def test_unrelated_transfers_do_not_invalidate_vfs(self):
+        def progress(path):
+            self.svc.event_log.add('downloads.busy', download={'active': 1})
+            return []
+        with patch.object(self.fx.organizer, 'getFileOrigins', side_effect=progress):
+            result = self.sample(paths=['mesh.nif'])
+        self.assertEqual(len(result['files']), 1)
+
     def test_drift_and_full_token_are_rejected(self):
         def drift(path):
             self.svc.event_log.add('plugins.moved')

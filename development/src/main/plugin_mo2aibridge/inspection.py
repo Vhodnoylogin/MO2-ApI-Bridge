@@ -104,13 +104,13 @@ class Events:
     def __init__(self):
         self.lock = Lock()
         self.records = deque(maxlen=256)
-        self.sequence = 0
+        self.sequence = self.profile_cursor = 0
         self.hooks = {}
 
     def start(self, organizer, tracker):
         with self.lock:
             self.records.clear()
-            self.sequence = 0
+            self.sequence = self.profile_cursor = 0
         # Native proxies retain slots across HTTP restarts. Attempt each registration
         # once, even if an implementation throws after retaining a callback.
         if self.hooks:
@@ -144,6 +144,8 @@ class Events:
             record = dict(sequence=self.sequence, type=kind)
             if download is not None:
                 record['downloadActivity'] = dict(download)
+            else:
+                self.profile_cursor = self.sequence
             if names:
                 record['count'] = len(names)
                 if len(names) <= 32:
@@ -158,14 +160,14 @@ class Events:
             if after < 0:
                 raise ValueError('Expected after >= 0')
         with self.lock:
-            cursor = self.sequence
+            cursor, profile_cursor = self.sequence, self.profile_cursor
             if after is None:
                 after = cursor
             lost = (one(q, 'serverBootId', boot) != boot
                     or not cursor - len(self.records) <= after <= cursor)
             events = ([] if lost or after == cursor else
                       [r for r in self.records if r['sequence'] > after])
-        return dict(serverBootId=boot, cursor=cursor, lost=lost, events=events,
+        return dict(serverBootId=boot, cursor=cursor, profileCursor=profile_cursor, lost=lost, events=events,
                     hooks=dict(self.hooks), mutation=ctx.mutations.observation())
 
 

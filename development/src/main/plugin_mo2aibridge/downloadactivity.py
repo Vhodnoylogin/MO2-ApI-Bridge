@@ -36,6 +36,8 @@ class DownloadActivity:
         self.ctx = ctx
         self.events = events
         self.publisher = self.timer = self.model = self.window = None
+        self.main = None
+        self.closing = False
         self.current = None
         self.quiet_since = None
         self.resetting = False
@@ -121,6 +123,7 @@ class DownloadActivity:
                 window, = [w for w in QApplication.topLevelWidgets()
                            if w.metaObject().className() == 'MainWindow']
             _, model = nativeinstall.download_model(self.ctx.o, window)
+            self.main = window
             if model is not self.model:
                 self._connect(model)
                 self.resetting = False
@@ -131,6 +134,7 @@ class DownloadActivity:
             counts = Counter(self.rows)
         except Exception:
             self.rows = []
+            self.main = None
             counts = {'unknown': 1}
         self._observe(counts)
 
@@ -178,6 +182,60 @@ class DownloadActivity:
         return dict(schema=channel.SCHEMA, state='unknown', closeBlocked=True,
                     reason='stale' if row else 'unavailable')
 
+    def request_close(self, service, body):
+        """One explicit, guarded main-window close. Notifications never call this."""
+        from PyQt6.QtCore import QTimer
+        from PyQt6.QtWidgets import QApplication
+        from .base import DANGER_KEY, DANGER_VALUE
+
+        if (body.get('action') != 'close' or body.get(DANGER_KEY) != DANGER_VALUE
+                or 'hwnd' in body or 'key' in body
+                or not all(body.get(k) for k in ('expectedServerBootId', 'expectedInstance', 'expectedProfile'))
+                or any(type(body.get(k)) is not int for k in
+                       ('expectedPid', 'expectedBirth', 'expectedDownloadSeq', 'expectedTickMs'))):
+            raise ValueError('Explicit MO2 close requires acknowledgement, session and download identity')
+
+        def checked():
+            if self.ctx.stopping:
+                raise ValueError('Bridge stopping')
+            boundary = self.ctx.read_boundary(body)
+            if not service.guard.game_exe or service.guard.busy(refresh_game=False):
+                raise ValueError('MO2 busy or game unknown')
+            if service.research.running() or QApplication.activeModalWidget() is not None:
+                raise ValueError('Research or modal window active')
+            # The caller's idle observation is only a hint. Re-read even if Qt has
+            # not delivered dataChanged yet, including rows filtered from the UI.
+            self.refresh()
+            row = self.snapshot()
+            if (not self.main or not self.main.isEnabled() or row['closeBlocked'] or not row.get('birth')
+                    or (row['pid'], row['birth'], row['seq']) !=
+                       (body['expectedPid'], body['expectedBirth'], body['expectedDownloadSeq'])
+                    or not 0 <= channel.ticks() - body['expectedTickMs'] <= STALE_MS):
+                raise ValueError('MO2 download state changed, busy or unavailable')
+            return boundary
+
+        def schedule():
+            if self.closing:
+                raise ValueError('MO2 close already pending')
+            boundary = checked()
+
+            def finish():
+                try:
+                    if checked() == boundary:
+                        self.main.close()
+                except Exception:
+                    self.ctx.note('MO2 close cancelled after final state check')
+                finally:
+                    self.closing = False
+
+            # Do not tear down HTTP while its Qt caller is waiting on this job.
+            QTimer.singleShot(150, finish)
+            self.closing = True
+            return dict(target='mo2', requested=True, shutdownObserved=False,
+                        pid=os.getpid(), downloadSeq=body['expectedDownloadSeq'])
+
+        return self.ctx.run_main(schedule, timeout=2)
+
     def close(self):
         if self.timer:
             self.timer.stop()
@@ -186,5 +244,5 @@ class DownloadActivity:
         if self.publisher:
             self.publisher.close()
             self.publisher = None
-        self.current = self.window = self.quiet_since = None
+        self.current = self.window = self.main = self.quiet_since = None
         self.rows = []

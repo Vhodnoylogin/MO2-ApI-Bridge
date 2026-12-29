@@ -169,7 +169,7 @@ class Research:
                 roots['game'] = game
             if body.get('mode') == 'downloads':
                 roots['downloads'] = svc.o.downloadsPath()
-            return profile, generation, roots, svc.events({})['cursor']
+            return profile, generation, roots, svc.events({})['profileCursor']
         return svc.run_main(native)
 
     def _find(self, identifier):
@@ -177,6 +177,10 @@ class Research:
             if identifier == job['id']:
                 return job
         raise ValueError('Unknown or expired Research id')
+
+    def running(self):
+        with self.lock:
+            return bool(self.jobs and not self.jobs[0]['terminal'])
 
     def start(self, body):
         mode = _validate(body)
@@ -195,7 +199,7 @@ class Research:
         with self.lock:
             if self.service.ctx.stopping:
                 raise ValueError('Bridge stopping')
-            if self.jobs and not self.jobs[0]['terminal']:
+            if self.running() or self.service.ctx.downloads.closing:
                 raise ValueError('Research busy. Read /research/status before retrying.')
             previous = None
             if 'savedId' in request:

@@ -59,6 +59,14 @@ def sample_using(saved, profile, request, *, port=None, token=None, paths=None, 
             raise TimeoutError('Observation deadline exceeded')
         return request(port, route, body, token=token, timeout=remaining)
 
+    def profile_events(events):
+        # Transfer heartbeats and download transitions do not invalidate the VFS.
+        state = dict(events)
+        state.pop('downloadActivity', None)
+        if 'profileCursor' in state:
+            state['cursor'] = state['profileCursor']
+        return state
+
     session = read('session')
     start = read('events')
     ping = read('ping')
@@ -109,7 +117,7 @@ def sample_using(saved, profile, request, *, port=None, token=None, paths=None, 
             size = max(1, size // 2)
         elif elapsed < 0.05:
             size = min(limit, size * 2)
-    if snapshot != read(snapshot_route) or start != read('events'):
+    if snapshot != read(snapshot_route) or profile_events(start) != profile_events(read('events')):
         raise ValueError('Snapshot, event cursor, boot or mutation changed. Discard the observation.')
     if time.monotonic() > deadline:
         raise TimeoutError('Observation deadline exceeded')
