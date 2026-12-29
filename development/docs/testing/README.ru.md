@@ -15,7 +15,8 @@ python development/src/test/run.py
 
 Наборы выполняются с временным каталогом внутри `development/src/test`. По завершении
 каталог удаляется. Для проверки [дополнения Research](../research.md) добавьте
-каталог, содержащий пакет `skyrim_autotest`, в `PYTHONPATH`. Автономный тест
+распакованный каталог `research` с пакетом `mo2_readers` в `PYTHONPATH`.
+Оба набора тестов совместимости используют анализатор из репозитория. Автономный тест
 `test_research.py` использует синтетические профили и сервер на локальном порту.
 В `examples/BridgeProbe.cs` сохранён исходник тестового окна для `test_busy_live.py`.
 В `test_generators.py` проверяются физические слои, назначения генераторов,
@@ -27,7 +28,7 @@ python development/src/test/run.py
 Из корня репозитория выполните [команды сборки и проверки](README.md#package-check).
 Нужны Python 3.11 или новее, 7-Zip и PyQt6 для проверки. Задайте переменные
 `$out` для чистого каталога сборки, `$seven` для пути к `7z.exe`, `$auto` для
-репозитория Skyrim Autotest с коммитом `7cccc54983cf582606ad8cac39aa199636ea8969`
+репозитория Skyrim Autotest с коммитом `READERS_REVISION` из [сценария сборки](../../tools/pack_research.py)
 и `$embed` для исходного `python-3.14.11-embed-amd64.zip` с python.org.
 Упаковщик проверяет SHA-256 архива Python и лицензию Autotest. Сеть ему не нужна.
 
@@ -41,10 +42,10 @@ python development/src/test/run.py
 
 Для уже работающего изолированного профиля с отключённым разбором архивов
 проверьте все обычные файлы с исследовательским токеном. Укажите папку,
-содержащую пакет `skyrim_autotest`, и точное имя активного профиля.
+содержащую пакет `mo2_readers`, и точное имя активного профиля.
 
 ```powershell
-& $python -B -I -X utf8 development/src/test/compare_project.py --autotest $sa --instance $instance --profile $name --port $port --token-file $researchToken --absent textures/absent.dds
+& $python -B -I -X utf8 development/src/test/compare_project.py --research "$plugin\research" --instance $instance --profile $name --port $port --token-file $researchToken --absent textures/absent.dds
 ```
 
 Тест только читает данные и печатает JSON. Он сверяет `project --view vfs` с

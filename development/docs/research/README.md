@@ -13,8 +13,8 @@ profiles or starting the game. The running Bridge provides the only user interfa
    Verify `mo2aibridge/research/manifest.json`. For an update, replace the entire
    `research` folder and retain the parent plugin's configuration. Upgrade both
    archives together, including when replacing an earlier 2.6.5 candidate.
-2. Start MO2 and enable Bridge. The extension includes Python x64 and the required
-   Skyrim Autotest libraries. It needs no separate installation, port or service.
+2. Start MO2 and enable Bridge. Research includes Python x64 and its own analyzer.
+   No separate Skyrim Autotest installation, port or service is required.
    To remove it, close MO2 and remove the `research` folder. The base plugin still works.
 3. Use the loopback port shown in Bridge. Send the current token in `X-Token`.
    For read-only access set `"researchAccess":true` in `mo2aibridge-config.json`
@@ -49,7 +49,7 @@ instance, connect to that instance's Bridge. Keep the manager idle while reading
    state. `failed` includes an error message. `timedOut` and `cancelled` have no report.
    If the profile, files or session changed, wait for stable inputs and start a fresh job.
 
-The shared Skyrim Autotest analyzer reads plugins, dependencies, records, resources,
+The Research analyzer reads plugins, dependencies, records, resources,
 script bindings, DLL metadata, BSA candidates, supported installer data and generator
 outputs. Check `/projectionIssues` and per-profile `observed` data for coverage.
 Archive order is inferred. The report has `source:"saved"` and `liveVerified:false`.
@@ -72,5 +72,5 @@ session. One job runs at a time. The other four modes time out after 120 seconds
 For large builds, choose one profile and read results in pages. Do not share reports
 without reviewing local paths, file data and comments.
 
-The manifest records file hashes, Python and the single source revision of the
-Skyrim Autotest analyzer and its dependencies. See `LICENSE` and `python/LICENSE.txt`.
+Skyrim Autotest can request this report through the same Bridge API. The manifest records
+file hashes, Python and the revision of the three shared readers for profiles, VFS and PEX. See `LICENSE` and `python/LICENSE.txt`.

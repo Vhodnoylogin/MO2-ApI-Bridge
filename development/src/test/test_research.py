@@ -11,15 +11,11 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-if importlib.util.find_spec('skyrim_autotest') is None:
-    print('SKIPPED: put Skyrim Autotest on PYTHONPATH for the Research worker tests')
-    raise SystemExit(77)
+from check_research_bundle import BridgeHost, redirect, use_research_sources, write
 
-sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'main'))
+use_research_sources()
 from mo2aibridge_research import generator_inputs, saved_profiles, observe, profile_layers, worker
 import compare_project
-from check_research_bundle import BridgeHost, redirect, write
 
 
 class Saved(unittest.TestCase):
@@ -128,7 +124,7 @@ class Saved(unittest.TestCase):
             with self.subTest(action=action):
                 optional = self.a / 'plugins.txt'
                 optional.unlink(missing_ok=True)
-                original = saved_profiles.profile_inputs.pinned_order_documents
+                original = saved_profiles.mo2_profile.pinned_order_documents
                 def change(*args):
                     if action == 'added':
                         write(optional, '*New.esp\n')
@@ -139,7 +135,7 @@ class Saved(unittest.TestCase):
                     else:
                         (self.b.parent / 'new').mkdir(exist_ok=True)
                     return original(*args)
-                with patch.object(saved_profiles.profile_inputs, 'pinned_order_documents', change), self.assertRaises(ValueError):
+                with patch.object(saved_profiles.mo2_profile, 'pinned_order_documents', change), self.assertRaises(ValueError):
                     saved_profiles.export(self.instance)
                 self.assertFalse(self.output.exists())
 
@@ -442,7 +438,7 @@ class Web(BridgeHost):
         with self.assertRaises(ValueError):
             self.sample(paths=['example.nif'])
 
-    def test_autotest_accepts_the_maximum_batch_over_http(self):
+    def test_shared_verifier_accepts_the_maximum_batch_over_http(self):
         self.svc.cfg.values['vfsVerifyPathLimit'] = 256
         args = self.args
         token = args.token_file.read_text('ascii')
@@ -477,7 +473,7 @@ class Web(BridgeHost):
                 with self.assertRaises(ValueError):
                     self.sample(**kwargs)
 
-    def test_verified_pins_are_split_and_rechecked_by_autotest(self):
+    def test_verified_pins_are_split_and_rechecked(self):
         self.svc.cfg.values.update(vfsVerifyPathLimit=8, vfsVerifyByteLimit=4)
         args = self.args
         params = self.saved, args.profile, args.port, args.token_file

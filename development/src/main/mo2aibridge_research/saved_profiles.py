@@ -6,10 +6,7 @@ import locale
 from pathlib import Path
 import re
 
-import skyrim_autotest
-from skyrim_autotest import copied_profile, profile_inputs
-from skyrim_autotest.connection import _qt
-from skyrim_autotest.root_builder import _safe
+from mo2_readers import __version__ as reader_version, mo2_profile
 
 SCHEMA = 'mo2-bridge/saved/1'
 
@@ -17,7 +14,7 @@ SCHEMA = 'mo2-bridge/saved/1'
 def _local(path):
     if path.drive.startswith('\\\\'):
         raise ValueError('Use a local MO2 instance, not a network or device path')
-    return _safe(path).resolve()
+    return mo2_profile._safe(path).resolve()
 
 
 def _read(path):
@@ -41,11 +38,11 @@ def _setting(value):
             return bytes([int(match[1], 16)]) if match[1] else match[0][1:]
         data = re.sub(rb'\\x([a-fA-F0-9]{1,2})|\\[\\"]', unescape, value[11:-1].encode('utf-8'))
         return data.decode('utf-8')
-    return _qt(value)
+    return mo2_profile._qt(value)
 
 
 def layout(instance):
-    """Read just the instance paths. Autotest discover() also requires a launchable setup."""
+    """Read the instance paths without requiring a launchable setup."""
     root = _local(instance.absolute())
     raw = _read(root / 'ModOrganizer.ini')
     settings = configparser.ConfigParser(interpolation=None, strict=False, delimiters=('=',))
@@ -106,8 +103,8 @@ def _document(name, raw):
             doc['rows'].append(dict(text=line))
             continue
         try:
-            # The same grammar as Autotest, but preserve unfamiliar rows for inspection.
-            _, marker, item = copied_profile._rows(line.encode('utf-8'), mods=name == 'modlist.txt')[0]
+            # Use the shared grammar and preserve unfamiliar rows for inspection.
+            _, marker, item = mo2_profile._rows(line.encode('utf-8'), mods=name == 'modlist.txt')[0]
             if item is None:
                 doc['rows'].append(dict(text=line))
                 continue
@@ -125,7 +122,7 @@ def _plugins(documents, game):
     """Keep saved stars, inferred primaries and uncertain state separate."""
     defaults = set()
     if game in ('Skyrim Special Edition', 'Skyrim VR'):
-        defaults.update(copied_profile._IMPLICIT_SE_MASTERS)
+        defaults.update(mo2_profile._IMPLICIT_SE_MASTERS)
     if game == 'Skyrim VR':
         defaults.add('skyrimvr.esm')
     creations = {row['name'].split(': ', 1)[1].casefold()
@@ -160,13 +157,13 @@ def _orders(path):
     # Autotest requires a modlist for launch. An incomplete profile is still
     # useful for research: retain its remaining documents and recheck absence.
     if _local(path / 'modlist.txt').exists():
-        return profile_inputs.order_documents(path)
-    return {name: _read(path / name) for name in copied_profile.FILES if _local(path / name).exists()}
+        return mo2_profile.order_documents(path)
+    return {name: _read(path / name) for name in mo2_profile.FILES if _local(path / name).exists()}
 
 
 def _profile(path, game):
     raw = _orders(path)
-    docs = {name: dict(path=str(path / name), **_document(name, raw.get(name))) for name in copied_profile.FILES}
+    docs = {name: dict(path=str(path / name), **_document(name, raw.get(name))) for name in mo2_profile.FILES}
     plugins = _plugins(docs, game)
     return dict(profile=path.name, documents=docs, plugins=plugins,
                 pluginCounts=dict(Counter(row['state'] for row in plugins)),
@@ -181,7 +178,7 @@ def recheck(saved):
     for path, record in zip(directories, saved['profiles'], strict=True):
         pins = {name: doc['sha256'] for name, doc in record['documents'].items() if 'sha256' in doc}
         if 'modlist.txt' in pins:
-            profile_inputs.pinned_order_documents(path, pins)
+            mo2_profile.pinned_order_documents(path, pins)
         elif pins != {name: sha256(raw).hexdigest() for name, raw in _orders(path).items()}:
             raise ValueError('Incomplete profile changed during export: ' + path.name)
     info = layout(Path(saved['paths']['instance']))
@@ -199,7 +196,7 @@ def export(instance, *, profiles=None, expected_roots=None):
     directories = _profiles(paths['profiles'], profiles)
     records = [_profile(p, info['game']) for p in directories]
     result = dict(schema=SCHEMA, source='saved', atomic=False, **info,
-                  autotestVersion=skyrim_autotest.__version__, profiles=records,
+                  autotestVersion=reader_version, profiles=records,
                   complete=all(record['complete'] for record in records))
     if profiles:
         result['profileFilter'] = [p.name for p in directories]

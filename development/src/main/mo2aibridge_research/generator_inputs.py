@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 from urllib.parse import unquote
 
-from skyrim_autotest.bridge_vfs import _part
+from mo2_readers.bridge_vfs import _part
 from .profile_layers import _extended, build
 from . import saved_profiles
 

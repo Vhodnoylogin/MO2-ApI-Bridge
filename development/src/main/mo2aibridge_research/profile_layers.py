@@ -9,8 +9,8 @@ from pathlib import Path
 import stat
 from zlib import crc32
 
-from skyrim_autotest.bridge_vfs import _data_path, _part
-from skyrim_autotest.root_builder import _installed_mod_dirs
+from mo2_readers.bridge_vfs import _data_path, _part
+from mo2_readers.mo2_profile import _installed_mod_dirs
 
 from . import saved_profiles
 
@@ -81,7 +81,7 @@ def _fingerprints(limits):
 
 def _installed(root, issues):
     installed = _installed_mod_dirs(root)
-    # Remember redirected mod roots even though Autotest excludes them.
+    # Remember redirected mod roots excluded from the physical inventory.
     with os.scandir(root) as items:
         for item in items:
             if (item.name not in installed['directories']

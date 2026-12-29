@@ -27,7 +27,8 @@ target/                                   игнорируемые резуль�
 
 [Назначение компонентов](development/src/main/README.md) ·
 [Инструкция Research](development/docs/research/README.ru.md).
-В дополнительный архив входят Python x64 и анализатор совместимости Skyrim Autotest.
+В дополнительный архив входят Python x64 и анализатор совместимости Research.
+Skyrim Autotest получает этот же отчёт через API Bridge.
 
 ## Установка
 

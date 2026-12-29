@@ -101,10 +101,11 @@ from a completed `saved` job on this server. The worker checks the original scop
 filtering. A saved id cannot add profiles, change instances or supply arbitrary JSON.
 The game stays closed. MO2 stays open and its active profile stays selected.
 
-Skyrim Autotest reads the projected providers, plugin headers and records, master links,
+Research reads the projected providers, plugin headers and records, master links,
 scripts and native plugin metadata, mesh and texture references, BSA candidates,
 generator evidence and supported configuration and installer data. No DLL is loaded,
 external archiver invoked or generator run. Archive order is inferred. The report
+retains the original schema identifier for clients such as Skyrim Autotest and
 uses `source:"saved"` and `liveVerified:false`. Use `observe` separately for active VFS paths.
 
 1. Poll `GET /research/status?id=<id>&select=summary`. On `done` inspect

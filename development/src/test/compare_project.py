@@ -88,7 +88,7 @@ def pin_batches(projected, limit):
 
 def compare(args):
     from mo2aibridge_research import profile_layers, saved_profiles
-    from skyrim_autotest.bridge_vfs import _absolute_path, _data_path
+    from mo2_readers.bridge_vfs import _absolute_path, _data_path
 
     saved = saved_profiles.export(args.instance, profiles=[args.profile])
     index = profile_layers.build(saved, view='vfs')
@@ -157,15 +157,15 @@ def main():
     parser.add_argument('--profile', required=True)
     parser.add_argument('--port', type=int, required=True)
     parser.add_argument('--token-file', type=Path, required=True)
-    parser.add_argument('--autotest', type=Path, help='Trusted directory containing skyrim_autotest')
+    parser.add_argument('--research', type=Path, help='Extracted Research folder containing mo2_readers')
     parser.add_argument('--inventory', type=Path, action='append', default=[], help='Existing full /vfsexport CSV')
     parser.add_argument('--absent', action='append', default=[], help='Negative control relative to Data')
     parser.add_argument('--hash-up-to-mib', type=int, default=0, help='Verify loose file hashes up to this size (0 disables)')
     args = parser.parse_args()
     if args.hash_up_to_mib < 0:
         parser.error('Expected a nonnegative hash limit')
-    if args.autotest:
-        sys.path.insert(0, str(args.autotest.resolve()))
+    if args.research:
+        sys.path.insert(0, str(args.research.resolve()))
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'main'))
     try:
         result = compare(args)

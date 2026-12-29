@@ -3,7 +3,7 @@ from pathlib import Path
 import time
 from urllib.parse import urlencode
 
-from skyrim_autotest import bridge_vfs
+from mo2_readers import bridge_vfs
 
 from .saved_profiles import SCHEMA
 

@@ -63,8 +63,8 @@ parsing, checksums and generator analysis execute in the worker. The host repeat
 the identity and change checks before retaining a report. These checks cover
 observed changes and cannot create an atomic snapshot of the filesystem.
 
-For `compatibility` the packer reads `compatibility` and `skyrim_autotest` from one
-Git revision in `pack_research.py`. The worker calls `compatibility.check.inspect_saved(saved)`.
+Research owns the [compatibility analyzer](../src/main/mo2aibridge_research/compatibility/).
+The worker calls `mo2aibridge_research.compatibility.check.inspect_saved(saved)`.
 It accepts only its own verified export or a previous `saved` result held by this server.
 The engine builds one shared index and rechecks its inputs. It owns format parsers,
 classification and recommendations. The host relays the original report unchanged,
@@ -72,6 +72,17 @@ mapping `readComplete` to the job's `complete`. Private protocol 2 transfers one
 per message, followed by the report header with ordered profile names. The host checks
 the order, worker exit and MO2 boundary before publishing anything. A timed-out or
 interrupted exchange cannot expose a partial frame set.
+
+Skyrim Autotest is an HTTP client for this mode. The report retains the schema
+`skyrim-autotest/compatibility/1` for existing consumers. The engine and its tests
+moved from Skyrim Autotest tree `d15f10b52a3f7f9229256407453b012728a6f584`
+(`development/tools/compatibility` at `7cccc54983cf582606ad8cac39aa199636ea8969`).
+The release build still consumes three independent Python readers from a pinned Git
+revision. `mo2_profile` handles physical paths and order documents, `bridge_vfs`
+validates observations and `pex_format` reads script declarations. Their only
+dependencies are in the Python standard library. The packer places them in
+`mo2_readers` and records their provenance in `manifest.json` under `sharedReaders`.
+The packaged worker needs neither an Autotest process nor its source tree.
 
 The latest three jobs are held in memory for one server boot. Cancelling a job, timing out or
 stopping the service terminates only the owned helper. The plugin never starts
