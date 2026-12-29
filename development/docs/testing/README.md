@@ -71,6 +71,14 @@ These timings are observations from the test runs. The regression check
 is that the first operation was explicitly deferred and the final request
 followed a fresh idle observation.
 
+An additional regression test on SE used one live model with 1,133 rows.
+Five empty files were already paused when MO2 started. The original observer
+blocked exit even with no active or pending transfers. The corrected observer
+reported five `preexistingPaused` entries. MO2 exited normally after the
+guarded request. All five partial files and their metadata were unchanged.
+The Qt tests cover a resumed transfer returning to pause, new pauses, ambiguous
+identities, nonempty files and a file change before the final Qt callback.
+
 ### Package check
 
 Run from the Bridge repository using Python 3.11+ and 7-Zip. Point `$auto` at a

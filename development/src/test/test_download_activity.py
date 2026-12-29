@@ -1,6 +1,7 @@
 """Transfer lifecycle driven by the same unfiltered Qt fixture used for installation."""
 from importlib import import_module
 import os
+from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
@@ -120,6 +121,87 @@ class Transfers(unittest.TestCase):
         tr = {'Pending': 'Ожидание', 'Installed': 'Установлен'}
         self.assertEqual(activity.labels(lambda _, text: tr.get(text, text))['Ожидание'], 'pending')
         self.assertEqual(activity.labels(lambda *_: 'ambiguous')['ambiguous'], 'unknown')
+
+    def start_with_pauses(self, *, size=0, duplicate=False, late=False, stamp_offset=0):
+        from PyQt6.QtCore import QDateTime
+        self.monitor.close()
+        archive = Path(self.fx.archive)
+        archive.unlink()
+        pending = Path(str(archive) + '.unfinished')
+        pending.write_bytes(b'x' * size)
+        info = pending.stat()
+        created = getattr(info, 'st_birthtime_ns', info.st_ctime_ns)
+
+        def row(index, *args):
+            if index.column() == 3:
+                return QDateTime.fromMSecsSinceEpoch(created // 1000000 + stamp_offset)
+            if index.column() == 1 and index.row() and not duplicate:
+                return 'Downloaded'
+            return type(self.model).data(self.model, index, *args)
+
+        self.model.data = row
+        self.model.status = 'Paused'
+        self.fx.organizer.downloadManager = lambda: SimpleNamespace(downloadPath=lambda _: str(archive))
+        self.monitor = activity.DownloadActivity(self.svc.ctx, self.svc.event_log)
+        self.svc.ctx.downloads = self.monitor
+        self.addCleanup(self.monitor.close)
+        publisher = activity.channel.Publisher()
+        if not late:
+            publisher.birth = max(created, info.st_mtime_ns) // 100 + 116444736000000000 + 1
+        with patch.object(activity.channel, 'Publisher', return_value=publisher):
+            self.monitor.start(self.fx.window)
+        return pending
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows file and process times')
+    def test_preexisting_empty_pause_is_reported_until_first_activity(self):
+        pending = self.start_with_pauses()
+        self.assertEqual(self.status('settling')['preexistingPaused'], 1)
+        self.model.beginResetModel()
+        self.status('unknown')
+        self.model.endResetModel()
+        self.clock += 1700
+        self.monitor.refresh()
+        status = self.status('idle')
+        self.assertEqual((status['paused'], status['preexistingPaused']), (0, 1))
+        self.assertNotIn(pending.name, str(status))
+        self.change('Started', 0, 0)
+        self.assertEqual(self.status('busy')['preexistingPaused'], 0)
+        self.change('Paused', 0, 0)
+        self.monitor.refresh()
+        self.assertEqual(self.status('paused')['paused'], 1)
+        self.assertEqual(pending.read_bytes(), b'')
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows file and process times')
+    def test_pause_exception_requires_positive_identity(self):
+        for args in (dict(size=1), dict(duplicate=True), dict(late=True), dict(stamp_offset=1)):
+            with self.subTest(args=args):
+                Path(self.fx.archive).touch()
+                self.start_with_pauses(**args)
+                self.assertEqual(self.status('paused')['preexistingPaused'], 0)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows file and process times')
+    def test_old_empty_pause_must_stay_identical(self):
+        pending = self.start_with_pauses()
+        self.assertEqual(self.status('settling')['preexistingPaused'], 1)
+        info = pending.stat()
+        os.utime(pending, ns=(info.st_atime_ns, info.st_mtime_ns - 2000000000))
+        self.monitor.refresh()
+        self.assertEqual(self.status('paused')['preexistingPaused'], 0)
+        os.utime(pending, ns=(info.st_atime_ns, info.st_mtime_ns))
+        self.monitor.refresh()
+        self.assertEqual(self.status('paused')['paused'], 1)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows file and process times')
+    def test_empty_pause_rechecked_at_qt_close(self):
+        pending = self.start_with_pauses()
+        body = self.close_request()
+        with patch('PyQt6.QtCore.QTimer.singleShot') as timer, patch.object(self.fx.window, 'close') as close:
+            self.assertTrue(self.svc.window(body)['requested'])
+            pending.write_bytes(b'new data')
+            timer.call_args.args[1]()
+            close.assert_not_called()
+            self.assertEqual(self.status('paused')['preexistingPaused'], 0)
+        self.assertEqual(pending.read_bytes(), b'new data')
 
     def close_request(self):
         self.clock += 2000

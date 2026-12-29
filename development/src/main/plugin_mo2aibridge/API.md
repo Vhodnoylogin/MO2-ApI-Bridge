@@ -56,6 +56,14 @@ requests (`pending`), and counts for `paused`, `failed` and unrecognized rows
 (`unknown`). The optional Research downloads report reads saved archive metadata
 and cannot answer whether MO2 is transferring bytes.
 
+MO2 also restores old `.unfinished` files as paused rows at startup. The
+separate `preexistingPaused` count covers only unchanged, empty files that
+already existed before this MO2 process and matched a single paused row
+on its first scan. They stay visible in the Bridge snapshot without blocking
+exit. This is not a successful download. A new pause, any partial data, a
+changed file, a resumed transfer or uncertain identity keeps the usual
+protection. The Bridge never removes these files or resumes a download.
+
 Use `cursor` for the full event stream. For profile and VFS read consistency,
 compare `profileCursor` plus the boot and mutation markers. A download notification
 or heartbeat alone does not change the profile.
