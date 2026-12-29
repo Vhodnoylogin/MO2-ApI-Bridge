@@ -67,6 +67,65 @@ class Saved(unittest.TestCase):
         roots = saved_profiles.layout(self.instance)['paths']
         return worker.analyze(instance=self.instance, roots=roots, request=dict(mode=mode, **options))
 
+    def test_download_state_and_incomplete_id_evidence(self):
+        downloads = self.home / 'archives'
+        name = 'Особый вариант.zip'
+        write(downloads / name, 'content')
+        sidecar = downloads / (name + '.meta')
+        general = '[General]\nmodID=12\nfileID=11\ninstalled=true\nuninstalled=true\nremoved=true\n'
+        write(sidecar, general + 'paused=true\n')
+        write(self.b / 'modlist.txt', '-Upper\n+Lower\n')
+        destination = self.home / 'installed/Upper/meta.ini'
+        meta = f'[General]\ninstallationFile={name}\nmodid=12\n[installedFiles]\n1\\modid=12\n'
+        for trailing in ('size=1\n', '1\\fileid=11\n', 'size=999999999\n'):
+            write(destination, meta + trailing)
+            data = self.analyze('downloads')
+            self.assertTrue(data['complete'])
+            self.assertEqual(data['incompleteIdentities'], ['Upper'])
+            row, = data['archives']
+            self.assertEqual(row['downloadState'], 'paused')
+            self.assertIsNone(row['statusMismatch'])
+            self.assertTrue(row['hidden'])
+            match, = row['matches']
+            self.assertEqual(match['evidence'], 'nameOnly')
+            self.assertEqual(match['enabled'], {self.a.name: True, self.b.name: False})
+        write(sidecar, general)
+        write(destination, meta + 'size=1\n1\\fileid=25\n')
+        row, = self.analyze('downloads')['archives']
+        self.assertEqual(row['downloadState'], 'uninstalled')
+        self.assertEqual(row['matches'][0]['evidence'], 'conflict')
+        self.assertFalse(row['nameLinked'])
+        self.assertIsNone(row['statusMismatch'])
+        write(sidecar, general + 'paused=invalid\n')
+        invalid = self.analyze('downloads')
+        self.assertFalse(invalid['complete'])
+        self.assertEqual(invalid['archives'][0]['downloadState'], 'unknown')
+
+    def test_download_rechecks_selected_bytes_and_missing_sidecars(self):
+        archive = self.home / 'archives/local.zip'
+        sidecar = self.home / 'archives/local.zip.meta'
+        (self.home / 'installed').mkdir()
+        check = profile_layers.PinnedInputs.recheck
+        for path in (archive, sidecar):
+            write(archive, 'old')
+            def changed(inputs):
+                write(path, 'new')
+                check(inputs)
+            with patch.object(profile_layers.PinnedInputs, 'recheck', changed):
+                with self.assertRaisesRegex(ValueError, 'Evidence changed'):
+                    self.analyze('downloads', archives=[archive.name])
+
+    def test_download_redirect_is_never_followed(self):
+        (self.home / 'installed').mkdir()
+        archives = self.home / 'archives'
+        archives.mkdir()
+        write(self.output / 'secret.zip', 'unrelated')
+        redirect(self, archives / 'link.zip', self.output)
+        result = self.analyze('downloads')
+        self.assertFalse(result['complete'])
+        self.assertEqual(result['archives'], [])
+        self.assertEqual(result['issues'], [dict(archive='link.zip', reason='unsafe-archive')])
+
     def test_worker_saved_preserves_unicode_and_reads_only(self):
         original = {p: p.read_bytes() for p in self.instance.parent.rglob('*') if p.is_file()}
         a, b = self.analyze('saved'), self.analyze('saved')

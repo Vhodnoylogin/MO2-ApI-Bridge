@@ -17,14 +17,16 @@ WORKER = 'mo2aibridge_research/worker.py'
 ESSENTIAL = {PYTHON, WORKER, 'python/python314._pth', 'mo2aibridge_research/saved_profiles.py',
              'mo2_readers/__init__.py', 'mo2_readers/bridge_vfs.py', 'mo2_readers/mo2_profile.py',
              'mo2_readers/pex_format.py', 'mo2aibridge_research/compatibility/__init__.py',
-             'mo2aibridge_research/compatibility/check.py'}
+             'mo2aibridge_research/compatibility/check.py', 'mo2aibridge_research/downloads.py'}
 PROTOCOL = 2
 MAX_FRAME = 16 * 1024 * 1024
 MAX_COMPATIBILITY = 64 * 1024 * 1024
 TIMEOUT = 120
 COMPATIBILITY_TIMEOUT = 1800
 MODES = {'saved': set(), 'project': {'paths', 'view', 'savedId'},
-         'observe': {'paths', 'pins', 'savedId'}, 'generators': {'savedId'}, 'compatibility': {'savedId'}}
+         'observe': {'paths', 'pins', 'savedId'}, 'generators': {'savedId'}, 'compatibility': {'savedId'},
+         'downloads': {'archives', 'savedId'}}
+MAX_ARCHIVES = 256
 TARGET = {'expectedInstance', 'expectedProfile', 'expectedServerBootId'}
 
 
@@ -71,6 +73,12 @@ def _validate(body):
         raise ValueError('Unexpected Research field')
     if 'profile' in body:
         base.folder_name(body['profile'])
+    if 'archives' in body:
+        names = body['archives']
+        if (not isinstance(names, list) or not 1 <= len(names) <= MAX_ARCHIVES
+                or not all(base.valid_component(n) and Path(n).suffix.lower() in ('.zip', '.7z', '.rar')
+                           for n in names) or len(set(map(str.casefold, names))) != len(names)):
+            raise ValueError('Expected 1 to 256 distinct ZIP, 7z or RAR filenames from Downloads')
     if 'view' in body and body['view'] not in ('physical', 'vfs'):
         raise ValueError('Expected view physical or vfs')
     if 'pins' in body and 'paths' in body:
@@ -143,7 +151,7 @@ class Research:
         return dict(installed=reason != 'notInstalled', available=reason is None, reason=reason,
                     version=__version__ if package else None, requiredVersion=__version__,
                     manifestSha256=package['digest'] if package else None, protocolVersion=PROTOCOL, modes=list(MODES),
-                    maxPaths=config.VFS_VERIFY_MAX_PATHS, timeoutSec=TIMEOUT,
+                    maxPaths=config.VFS_VERIFY_MAX_PATHS, maxArchives=MAX_ARCHIVES, timeoutSec=TIMEOUT,
                     compatibilityTimeoutSec=COMPATIBILITY_TIMEOUT, maxCompatibilityBytes=MAX_COMPATIBILITY,
                     history=self.jobs.maxlen, maxMessageBytes=MAX_FRAME)
 
@@ -159,6 +167,8 @@ class Research:
             game = base.safe(lambda: svc.o.managedGame().gameDirectory().absolutePath())
             if game:
                 roots['game'] = game
+            if body.get('mode') == 'downloads':
+                roots['downloads'] = svc.o.downloadsPath()
             return profile, generation, roots, svc.events({})['cursor']
         return svc.run_main(native)
 
@@ -319,7 +329,7 @@ class Research:
                         process.kill()
             if self.stop_reason:
                 return
-            if self._boundary({}) != boundary:
+            if self._boundary({'mode': job['mode']}) != boundary:
                 raise ValueError('Profile, roots or Bridge state changed during Research')
             field = 'readComplete' if job['mode'] == 'compatibility' else 'complete'
             outcome = dict(state='done', result=result, complete=result[field])

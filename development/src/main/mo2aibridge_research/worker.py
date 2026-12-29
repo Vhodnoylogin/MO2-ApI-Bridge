@@ -49,6 +49,9 @@ def analyze(*, instance, roots, request, previous=None, endpoint=None):
             saved = dict(saved, profileFilter=[profile], profiles=records, complete=records[0]['complete'])
     if mode == 'saved':
         return saved
+    if mode == 'downloads':
+        from mo2aibridge_research.downloads import report
+        return report(saved, request.get('archives'))
     if mode == 'project':
         from mo2aibridge_research.profile_layers import summary
         return summary(saved, request.get('paths', []), view=request.get('view', 'physical'))

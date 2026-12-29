@@ -134,7 +134,7 @@ def run(folder, plugin):
             self.assertEqual(caps['version'], manifest['version'])
             self.assertEqual(caps['requiredVersion'], manifest['version'])
             self.assertEqual(caps['protocolVersion'], manifest['protocolVersion'])
-            self.assertEqual(caps['modes'], ['saved', 'project', 'observe', 'generators', 'compatibility'])
+            self.assertEqual(caps['modes'], ['saved', 'project', 'observe', 'generators', 'compatibility', 'downloads'])
             doc = self.api('help')['markdown']
             for name in ('start', 'cancel', 'status'):
                 self.assertIn('/research/' + name, doc)
@@ -340,6 +340,60 @@ def run(folder, plugin):
             shipped = {p: digest for p, digest in manifest['sha256'].items()
                        if p.startswith('mo2aibridge_research/') and p.endswith('.py')}
             self.assertEqual(expected, shipped)
+
+        def test_downloads_separate_shared_flags_from_installed_components(self):
+            files = self.instance / 'downloads'
+            name = 'Alpha Mod-101-1-0.7z'
+            alias = '1_' + name
+            original = files / name
+            (files / alias).write_bytes(original.read_bytes())
+            meta = '[General]\ngameName=SkyrimSE\nmodID=101\nfileID=22\nurl=SECRET\n'
+            for item in (name, alias):
+                write(files / (item + '.meta'), meta + 'installed=false\n')
+            write(files / 'SDK.zip', 'sdk')
+            write(files / 'SDK.zip.meta', meta.replace('fileID=22', 'fileID=23') + 'installed=true\n')
+            write(files / 'manual.rar', 'manual')
+            installed = self.instance / 'mods/Alpha Mod/meta.ini'
+            write(installed, installed.read_text('utf-8') + '[installedFiles]\nsize=1\n1\\modid=101\n1\\fileid=22\n')
+            baseline = {f: f.read_bytes() for f in self.instance.rglob('*') if f.is_file()}
+            saved = self.finish(self.api('research/start', dict(mode='saved', profile=self.args.profile)))
+            query = dict(mode='downloads', archives=[name, alias, 'SDK.zip', 'manual.rar'], savedId=saved['id'])
+            job = self.finish(self.api('research/start', query))
+            self.assertTrue(job['complete'], job['result']['issues'])
+            data = job['result']
+            self.assertEqual(data['schema'], 'mo2-bridge/downloads/1')
+            self.assertEqual(data['identicalArchives'], [[name, alias]])
+            self.assertNotIn('SECRET', json.dumps(data))
+            main, copy, sdk, local = data['archives']
+            self.assertEqual(main['sha256'], sha256(original.read_bytes()).hexdigest())
+            self.assertTrue(main['nameLinked'] and main['statusMismatch'])
+            self.assertEqual(main['matches'][0]['evidence'], 'nameAndIds')
+            self.assertEqual(main['matches'][0]['enabled'], {self.args.profile: True})
+            self.assertEqual(copy['matches'][0]['evidence'], 'idsOnly')
+            self.assertIsNone(copy['statusMismatch'])
+            self.assertEqual(sdk['matches'][0]['evidence'], 'sameMod')
+            self.assertFalse(sdk['nameLinked'])
+            self.assertTrue(sdk['statusMismatch'])
+            self.assertIsNone(local['sidecarSha256'])
+            self.assertEqual(local['downloadState'], 'downloaded')
+            page = self.api('research/status?id=' + job['id'] + '&select=/archives&offset=1&limit=1')
+            self.assertEqual(page['result'], [copy])
+            catalog = self.finish(self.api('research/start', dict(mode='downloads', profile=self.args.profile)))
+            self.assertTrue(all(row['sha256'] is None for row in catalog['result']['archives']))
+            self.assertEqual(baseline, {f: f.read_bytes() for f in self.instance.rglob('*') if f.is_file()})
+
+        def test_downloads_confined_to_manager_root(self):
+            body = dict(mode='downloads')
+            self.api('research/start', body, code=403, access='invalid')
+            for bad in (None, [], 'a.zip', [1], ['../a.zip'], ['a.zip', 'A.ZIP'], ['a.zip.meta'],
+                        ['CON.zip'], [r'C:\test.zip'], ['x:a.zip'], [f'{i}.zip' for i in range(257)]):
+                self.api('research/start', dict(body, archives=bad), code=400)
+            self.api('research/start', dict(body, downloadsPath='D:/'), code=400)
+            with patch.object(self.fx.organizer, 'downloadsPath', return_value=str(self.instance / 'other')):
+                self.finish(self.api('research/start', body), state='failed')
+            missing = self.finish(self.api('research/start', dict(body, archives=['missing.zip'])))
+            self.assertFalse(missing['complete'])
+            self.assertEqual(missing['result']['issues'], [dict(archive='missing.zip', reason='not-found')])
 
         def test_compatibility_all_profiles_and_pages(self):
             caps = self.api('session')['capabilities']['research']

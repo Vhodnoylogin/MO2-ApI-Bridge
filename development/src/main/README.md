@@ -9,13 +9,14 @@ Choose the component by the question you want to answer.
 | Which mod would supply a path in another profile? | Research · `project` | Physical Data files, mod folders and Overwrite, in priority order |
 | Does the active profile agree with the saved one? | Research · `observe` | A saved export and native observations through Bridge |
 | What did the generators leave on disk? | Research · `generators` | BodySlide projects and targets, Pandora behavior files, ParallaxGen checksums and plugin bindings |
+| Which downloaded files are linked to this installation? | Research · `downloads` | Shared download flags, archive hashes, local installation evidence and enabled profiles |
 | Which compatibility issues need attention across profiles? | Research · `compatibility` | [Research](mo2aibridge_research/compatibility/) checks plugin dependencies and records, assets, scripts, archives, configurations and generator outputs |
 
 The [Bridge plugin](../../docs/plugin/README.md) runs inside MO2. Its optional
 [Research extension](../../docs/research/README.md) installs under `mo2aibridge/research`.
 An agent reads `GET /session` and `GET /help`, submits a job through the local API
 and can fetch selected results or cancel it. The worker runs separately and receives no
-Bridge token. All five modes use the running Bridge API. They never start the game.
+Bridge token. All six modes use the running Bridge API. They never start the game.
 
 For developers, see the [HTTP contract](plugin_mo2aibridge/API.md) and
 [Python data contracts](../../docs/research.md). The source package contains the
@@ -37,7 +38,8 @@ for MO2 profiles, VFS evidence and PEX declarations.
 `saved` читает сохранённые профили, `project` рассчитывает поставщиков файлов,
 `observe` сравнивает снимок с активным профилем. `generators` исследует данные
 BodySlide, Pandora и ParallaxGen. В режиме `compatibility` анализатор Research
-проверяет сборку во всех сохранённых профилях или в одном выбранном. Все пять
+проверяет сборку во всех сохранённых профилях или в одном выбранном. `downloads`
+сопоставляет загрузки с локальными установками и состоянием модов по профилям. Все шесть
 режимов доступны через API работающего Bridge. Игра остаётся закрытой.
 
 В [описании форматов](../../docs/research.md) приведены схемы JSON, значения

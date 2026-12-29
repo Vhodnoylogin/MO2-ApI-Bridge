@@ -47,9 +47,32 @@ python -B development/src/test/run.py --offline
 
 The bundle check uses the extracted host, worker and Research analyzer with a synthetic organizer.
 The tests start an authenticated local HTTP server, run native reads through the
-Qt dispatcher and cover all five modes, nested findings, partial inputs, saved scope, cancellation and timeouts.
+Qt dispatcher and cover all six modes, nested findings, partial inputs, saved scope, cancellation and timeouts.
 Keep these files separate from real installations. A passing package test does
 not establish that an installed copy is loaded by MO2.
+
+### Analyzer transfer check (2026-12-29)
+
+The pre-transfer installation used Research manifest `f6aafbe4586a0d8bf3ba9ec51cb118bcc6de024bfb8f9865d918791a203da8c6`.
+The replacement used Bridge `8e2ef9a` and the HTTP client in Skyrim Autotest `40b70d6`.
+For each instance we served each package on loopback with a test organizer pointing
+at the same real profile and mod roots. The worker and client ran separately.
+We checked the instance, active profile and server boot, then compared the full
+reports as UTF-8 JSON with sorted object keys and unchanged array order.
+The INI and the bytes or absence of modlist, plugins, loadorder, settings and archives
+documents were checked for changes. A temporary extra profile invalidated the first
+VR test comparison. The repeat used a quiet interval in the shared launch queue.
+
+| Instance | Saved profiles | SHA-256 of both normalized reports |
+|---|---:|---|
+| SE | 5 | `0490a8a9ee1a2782a33b713acc341eea55557f05c276162492836a1ece4ac08f` |
+| VR | 5 | `72ed1ebe763e432dbda425ae7688751ad7d0e8b5c27341a3493720f4e54b01c3` |
+| SE test | 3 | `cccb1550e149f981960e4f944e348e9c9887d0a52fa0c9e17efa4493767e451e` |
+| VR test | 25 | `c8e8eb3f8c43cd9744d06a7063fa030a38f8c1d88c24ca7b909158e6dc6dbed3` |
+
+All four reads completed. Findings are part of the comparison. These hashes
+identify the inputs at that time and will change as profiles evolve.
+Neither MO2 nor the games ran in this check. Native VFS coverage requires a separate run.
 
 ### Compare the projected loose files with MO2
 
