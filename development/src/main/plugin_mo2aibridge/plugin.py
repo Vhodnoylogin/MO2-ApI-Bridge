@@ -97,13 +97,73 @@ def config(reload=False):
     return _config
 
 
-class MO2ApIBridge(mobase.IPluginTool):
+class BridgeTool(mobase.IPluginTool):
+    def __init__(self):
+        super().__init__()
+        self._parent = None
+
+    def author(self):
+        return AUTHOR
+
+    def version(self):
+        return version_info()
+
+    def setParentWidget(self, widget):
+        self._parent = widget
+
+
+class ResearchTool(BridgeTool):
+    """A companion menu action. Only the parent bridge owns a server and jobs."""
+
+    def __init__(self, bridge):
+        super().__init__()
+        self._bridge = bridge
+        self._dialog = None
+
+    def init(self, organizer):
+        return True
+
+    def name(self):
+        return PLUGIN_NAME + ' Research'
+
+    def master(self):
+        return PLUGIN_NAME
+
+    def settings(self):
+        return []
+
+    def displayName(self):
+        return i18n.t('research.title')
+
+    def description(self):
+        return i18n.t('research.description')
+
+    tooltip = description
+
+    def icon(self):
+        from PyQt6.QtWidgets import QApplication, QStyle
+        return QApplication.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView)
+
+    def display(self):
+        from .research_ui import ProfileAnalysis
+        if self._dialog is None:
+            self._dialog = ProfileAnalysis(self._parent, lambda: self._bridge._svc)
+            self._dialog.finished.connect(self._closed)
+            self._dialog.start()
+        self._dialog.showNormal()
+        self._dialog.raise_()
+        self._dialog.activateWindow()
+
+    def _closed(self):
+        self._dialog = None
+
+
+class MO2ApIBridge(BridgeTool):
     def __init__(self):
         super().__init__()
         self._organizer = None
         self._server = None
         self._runner = None
-        self._parent = None
         self._svc = None
         self._port = None
         self._token_file = None
@@ -140,14 +200,8 @@ class MO2ApIBridge(mobase.IPluginTool):
     def name(self):
         return PLUGIN_NAME
 
-    def author(self):
-        return AUTHOR
-
     def description(self):
         return i18n.t('plugin.description')
-
-    def version(self):
-        return version_info()
 
     def settings(self):
         # The port is named in two places, and that is deliberate rather than untidy: the
@@ -181,9 +235,6 @@ class MO2ApIBridge(mobase.IPluginTool):
     def icon(self):
         from PyQt6.QtGui import QIcon
         return QIcon()
-
-    def setParentWidget(self, widget):
-        self._parent = widget
 
     def display(self):
         """The menu entry doubles as a manual start: if autostart did not fire, the bridge

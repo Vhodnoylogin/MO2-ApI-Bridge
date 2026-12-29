@@ -56,9 +56,13 @@ the same manifest digest and verifies package files before launch.
 `researchAccess` controls issuance of a separate
 read-only credential. Both that credential and the normal token can use these three routes.
 
+The MO2 tool **Research — Analyze Profile** starts the same `compatibility` job for the
+current saved profile. Read it by the displayed ID. A busy Research worker accepts
+no second job. Leave the user's job running unless asked to cancel it.
+
 | Method | Effect | Inputs | Result |
 |---|---|---|---|
-| POST /research/start | R | mode, profile?, savedId?, view?, paths? or pins?, expectedServerBootId?, expectedInstance?, expectedProfile? | start one background read, return its id |
+| POST /research/start | R | mode, profile?, savedId?, view?, paths? or pins?, archives?, expectedServerBootId?, expectedInstance?, expectedProfile? | start one background read, return its id |
 | GET /research/status | R | id?, select?, offset?, limit? | progress or report for this id, default latest |
 | POST /research/cancel | R | id | stop this Research job. Repeating the request is safe |
 

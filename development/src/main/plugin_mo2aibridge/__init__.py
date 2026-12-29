@@ -60,6 +60,11 @@ def version_info():
 
 
 def createPlugins():
-    from .plugin import MO2ApIBridge
+    from .plugin import MO2ApIBridge, ResearchTool
+    from .research_jobs import ROOT
     from .nativeinstall import create_installer
-    return [MO2ApIBridge(), create_installer()]
+    bridge = MO2ApIBridge()
+    plugins = [bridge, create_installer()]
+    if (ROOT / 'manifest.json').is_file():
+        plugins.append(ResearchTool(bridge))
+    return plugins
