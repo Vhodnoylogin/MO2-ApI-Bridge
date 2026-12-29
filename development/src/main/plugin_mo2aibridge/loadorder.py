@@ -8,13 +8,13 @@ import os
 import hashlib
 import locale
 import tempfile
-import threading
 from collections import defaultdict
 from graphlib import CycleError, TopologicalSorter
 
 
 from . import i18n, winapi
 from .base import Domain, file_sha256, flag, path_key, safe, stamp
+from .refresh import RefreshMonitor
 
 
 def plugin_state_step_allowed(enabling, masters_ready, dependents_inactive):
@@ -213,72 +213,10 @@ def disk_activation(original, known, decode):
             states[name] = line.startswith(b'*')
     return states
 
-class OrderRefresh:
-    """One host-lifetime native hook for refresh, removal and order verification.
-
-    Directory callbacks precede the final PluginList::refresh in MO2. Completion
-    requires a subsequent onRefreshed event, emitted after native constraints and
-    active load-order indexes have actually been recomputed.
-    """
-    def __init__(self):
-        self.lock = threading.RLock()
-        self.attached = False
-        self.on_refresh = None
-        self.waits = []
-
-    def attach(self, plugins, notify=None):
-        if not self.attached:
-            callback = getattr(plugins, 'onRefreshed', None)
-            if callback is None or not callback(self._refreshed):
-                raise RuntimeError(i18n.t('err.orderCapability'))
-            self.attached = True
-        if notify is not None:
-            self.on_refresh = notify
-        return True
-
-    def watch(self, organizer, error):
-        self.attach(organizer.pluginList())
-        wait = {'event': threading.Event(), 'directory': False, 'complete': False}
-        with self.lock:
-            self.waits.append(wait)
-        try:
-            # Directory completion alone can precede a nested Qt loop and a stale list.
-            if not organizer.onNextRefresh(lambda: self.directory(wait), False):
-                raise RuntimeError(i18n.t(error))
-            return wait
-        except Exception:
-            self.release(wait)
-            raise
-
-    def directory(self, wait):
-        with self.lock:
-            if any(item is wait for item in self.waits):
-                wait['directory'] = True
-
-    def _refreshed(self):
-        with self.lock:
-            for wait in self.waits:
-                if wait['directory']:
-                    wait['complete'] = True
-                    wait['event'].set()
-        if self.on_refresh:
-            self.on_refresh()
-
-    def release(self, wait):
-        with self.lock:
-            self.waits[:] = [item for item in self.waits if item is not wait]
-
-    def cancel(self):
-        with self.lock:
-            for wait in self.waits:
-                wait['event'].set()
-            self.waits.clear()
-
-
 class LoadOrder(Domain):
     def __init__(self, ctx, guard, refresh=None):
         super().__init__(ctx, guard)
-        self.order_refresh = refresh if refresh is not None else OrderRefresh()
+        self.order_refresh = refresh if refresh is not None else RefreshMonitor()
 
     def _profile_root(self):
         return path_key(self.o.profile().absolutePath())
@@ -821,14 +759,10 @@ class LoadOrder(Domain):
         those priorities; native writers also return void on some silent failures.
         Exact disk and post-refresh evidence decide the operation's terminal state.
         """
-        runner = self.ctx.runner
-        if runner is not None and callable(getattr(runner, 'thread', None)):
-            from PyQt6.QtCore import QThread
-            if QThread.currentThread() is runner.thread():
-                raise ValueError(i18n.t('err.orderWorker'))
+        if self.ctx.on_qt_thread():
+            raise ValueError(i18n.t('err.orderWorker'))
         state = {'touched': False, 'phase': 'prepare'}
         result = None
-        wait = None
 
         def target():
             self.ctx.expected(body)
@@ -876,14 +810,13 @@ class LoadOrder(Domain):
                 raise RuntimeError(i18n.t('err.orderPersistence'))
 
         def begin():
-            nonlocal result, wait
+            nonlocal result
             result = prepare()
             if 'before' not in result:
-                return False
+                return result
             stop = self.busy_refusal('pluginOrder')
             if stop:
-                result = stop
-                return False
+                return stop
             self.ctx.expected(body)
             state['root'] = self._profile_root()
             memory = self._order_memory()
@@ -934,19 +867,20 @@ class LoadOrder(Domain):
             result['nativeRoundtripVerified'] = True
             state['phase'] = 'refresh'
             guard_step('op.refresh')
-            wait = self.order_refresh.watch(self.o, 'err.orderCapability')
+
+        def before_refresh():
             guard_step('op.refresh')
             result['refreshRequested'] = True
-            self.o.refresh(True)
-            return True
 
         try:
-            if not self.run_main(begin):
-                return result
+            status = self.order_refresh.cycle(self.ctx, begin, before_refresh,
+                                              self.timeout('pluginOrderRefresh'))
+            if isinstance(status, dict):
+                return status
             state['phase'] = 'refresh-wait'
-            if not wait['event'].wait(self.timeout('pluginOrderRefresh')):
+            if status == 'timeout':
                 raise RuntimeError(i18n.t('err.orderRefreshTimeout'))
-            if not wait['complete']:
+            if status != 'observed':
                 raise RuntimeError(i18n.t('err.orderPersistence'))
             state['phase'] = 'refresh-readback'
             def final():
@@ -968,6 +902,3 @@ class LoadOrder(Domain):
                 except Exception as read_error:
                     result['readbackError'] = str(read_error)
             return result
-        finally:
-            if wait is not None:
-                self.order_refresh.release(wait)

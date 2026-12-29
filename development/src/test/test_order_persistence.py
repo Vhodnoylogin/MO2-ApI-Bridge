@@ -275,6 +275,35 @@ class OrderPersistence(OrderHarness, unittest.TestCase):
         self.complete_refresh()
         self.assertFalse(result['refreshed'])
 
+    def test_late_directory_signal_cannot_finish_another_refresh(self):
+        self.refresh_mode = 'hold'
+        self.assertEqual(self.svc.refresh()['refreshCompletion'], 'timeout')
+        old_directory = self.callbacks.pop()
+
+        def old_signals(_save):
+            old_directory()
+            self.pl.emit_refreshed()
+
+        self.o.refresh = old_signals
+        result = self.svc.refresh()
+        self.assertEqual(result['refreshCompletion'], 'timeout')
+        self.assertFalse(result['applied'])
+        self.assertEqual(self.svc.modops.refresh_tracker.waits, [])
+
+    def test_refresh_cancellation_and_failed_subscription_release_the_wait(self):
+        tracker = self.svc.modops.refresh_tracker
+        self.assertIs(tracker, self.svc.loadorder.order_refresh)
+        self.o.refresh = lambda _save: tracker.cancel()
+        result = self.svc.refresh()
+        self.assertEqual(result['refreshCompletion'], 'cancelled')
+        self.assertFalse(result['applied'])
+        self.assertEqual(tracker.waits, [])
+        self.o.onNextRefresh = lambda cb, immediate: self.on_next_refresh(cb) if immediate else False
+        with self.assertRaises(RuntimeError):
+            self.svc.refresh()
+        self.assertEqual(tracker.waits, [])
+        self.assertEqual(len(self.pl.refreshed_callbacks), 1)
+
     def test_plain_refresh_observes_async_directory_then_plugin_list(self):
         self.refresh_mode = 'async'
         result = self.svc.refresh()

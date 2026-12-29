@@ -63,6 +63,7 @@
 | Группа | Модули |
 |---|---|
 | Интеграция | `__init__.py`, `plugin.py`, `services.py`, `base.py`, `busy.py` |
+| Подтверждение обновления каталогов и плагинов | `refresh.py` |
 | Транспорт | `runtime.py`, `operations.py`, `winapi.py` |
 | Активные загрузки и уведомления Launch Queue | `downloadactivity.py`, `downloadchannel.py` |
 | Состояние и файлы | `reading.py`, `inspection.py`, `vfsverify.py`, `peinfo.py` |

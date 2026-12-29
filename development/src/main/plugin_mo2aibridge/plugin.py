@@ -22,7 +22,7 @@ from functools import partial
 
 import mobase
 
-from . import busy, i18n, inspection, journal, loadorder, operations, runtime
+from . import busy, i18n, inspection, journal, operations, refresh, runtime
 from .config import Config
 from .services import API_DOCUMENT, RESEARCH_ROUTES, Services
 
@@ -172,7 +172,7 @@ class MO2ApIBridge(BridgeTool):
         self._runs_hooked = False
         self._quitting = False
         self._launches = busy.LaunchState(log)
-        self._order_refresh = loadorder.OrderRefresh()
+        self._order_refresh = refresh.RefreshMonitor()
         self._events = inspection.Events()
         self._mutations = operations.MutationOwner()
         self._retired = operations.RetiredOperations()
