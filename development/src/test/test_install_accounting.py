@@ -203,6 +203,19 @@ class Accounting(unittest.TestCase):
         self.assertEqual(self.svc.mod({'name': ['Native Selection']})['installProvenance'], provenance)
         self.assertNotIn('signedURL', json.dumps(result))
 
+    def test_unrecognized_download_flag_cannot_become_a_completed_install(self):
+        receipt = installer.NativeReceipt(self.archive, 'Target', self.fx.mod_path('Target'))
+        metadata = settings(self.archive + '.meta')
+        metadata.setValue('installed', 'not-a-boolean')
+        metadata.setValue('uninstalled', False)
+        metadata.sync()
+        with self.assertRaises(RuntimeError):
+            with receipt.check('downloadSidecar', 'download-sidecar'):
+                receipt.verify_download({})
+        self.assertFalse(receipt.result['archiveInstalled'])
+        self.assertEqual(receipt.result['checks']['downloadSidecar'], 'error')
+        self.assertEqual(receipt.result['checks']['provenance'], 'not-run')
+
     def test_one_archive_source_can_fill_two_distinct_destinations(self):
         self.body['files'].append({'source': '00 Core/payload.esp',
                                    'destination': 'other/payload.esp'})

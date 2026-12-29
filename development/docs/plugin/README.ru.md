@@ -70,7 +70,7 @@
 | Модели MO2 | `mods.py`, `profiles.py`, `loadorder.py`, `plugingraph.py` |
 | Интерфейс и процессы | `nativeui.py`, `modalui.py`, `launch.py`, `programs.py`, `research_jobs.py`, `research_python.py`, `research_ui.py` |
 | Nexus | `updates.py`, `updatepolicy.py` |
-| Настройки, языки и журнал | `config.py`, `jsonio.py`, `i18n.py`, `journal.py` |
+| Настройки, языки и журнал | `config.py`, `mo2settings.py`, `jsonio.py`, `i18n.py`, `journal.py` |
 
 ## Лицензия
 

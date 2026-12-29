@@ -15,9 +15,9 @@ import mobase
 from .jsonio import fingerprint
 from . import nativeinstall
 from .archives import file_sha256, in_downloads, tree_files
-from .base import Domain, folder_name, parameters, inside, path_key as _canonical, setting_bool
+from .base import Domain, folder_name, parameters, inside, path_key as _canonical
 from .provenance import native_id
-from .reading import installed_file_metadata
+from .mo2settings import download_flags, ini, installed_file_metadata
 
 
 class _Refusal(Exception):
@@ -225,12 +225,10 @@ class InstallAudit(Domain):
     def _accounting(self, arc, target, identity, result):
         """Read allowlisted source/accounting values; never copy private fields."""
         result['phase'] = 'native-accounting'
-        from PyQt6.QtCore import QSettings
         if not os.path.isfile(arc + '.meta'):
             raise _Refusal('download-metadata-unavailable', 'source-identity')
-        download = QSettings(arc + '.meta', QSettings.Format.IniFormat)
-        download.setFallbacksEnabled(False)
-        if download.status() != QSettings.Status.NoError:
+        download = ini(arc + '.meta')
+        if download.status() != download.Status.NoError:
             raise _Refusal('download-metadata-unreadable', 'source-identity')
         mod_id, file_id = (native_id(download.value(key)) for key in ('modID', 'fileID'))
         valid_ids = mod_id is not None and file_id is not None
@@ -244,8 +242,8 @@ class InstallAudit(Domain):
         same_mod = valid_ids and native_id(native.get('nexusId')) == mod_id
         self._check(result, 'native-mod-id', 'verified' if same_mod else 'mismatch',
                     None if same_mod else 'native-mod-id-mismatch')
-        for field, key in (('gameName', 'gameName'), ('version', 'version')):
-            expected = download.value(key)
+        for field in ('gameName', 'version'):
+            expected = download.value(field)
             if not isinstance(expected, str) or not expected:
                 self._check(result, 'native-' + field, 'unavailable', 'source-value-unavailable')
                 continue
@@ -264,13 +262,12 @@ class InstallAudit(Domain):
                     'verified' if exact_ids else 'mismatch',
                     None if exact_ids else error or 'installed-file-identity',
                     observedPairs=pairs)
-        installed = setting_bool(download.value('installed'))
-        uninstalled = setting_bool(download.value('uninstalled', False))
+        installed, uninstalled = download_flags(download)
         accounted = installed is True and uninstalled is False
         self._check(result, 'download-sidecar', 'verified' if accounted else 'mismatch',
                     None if accounted else 'download-accounting',
                     installed=installed, uninstalled=uninstalled)
-        if download.status() != QSettings.Status.NoError:
+        if download.status() != download.Status.NoError:
             raise _Refusal('download-metadata-unreadable', 'download-sidecar')
         try:
             observed = self.run_main(lambda: nativeinstall.observe_downloads(self.o, arc))

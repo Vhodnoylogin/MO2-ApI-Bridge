@@ -1,6 +1,7 @@
 """Read MO2's active instance, including entries hidden from the launch combo."""
 import os
 
+from . import mo2settings
 from .base import safe
 
 
@@ -16,10 +17,9 @@ def _visible(app):
 
 
 def _saved(path):
-    from PyQt6.QtCore import QSettings
     if not path or not os.path.isfile(path):
         return None
-    settings = QSettings(path, QSettings.Format.IniFormat)
+    settings = mo2settings.ini(path)
     rows = {}
     for i in range(settings.beginReadArray('customExecutables')):
         settings.setArrayIndex(i)
@@ -34,7 +34,7 @@ def _saved(path):
                            toolbar=settings.value('toolbar', False, type=bool),
                            ownIcon=settings.value('ownicon', False, type=bool))
     settings.endArray()
-    return rows if settings.status() == QSettings.Status.NoError else None
+    return rows if settings.status() == settings.Status.NoError else None
 
 
 def data_path():
@@ -44,7 +44,7 @@ def data_path():
 
 
 def inventory(organizer, edited=None):
-    from PyQt6.QtCore import QCoreApplication, QSettings
+    from PyQt6.QtCore import QCoreApplication
     app = QCoreApplication.instance()
     root = data_path()
     saved = safe(lambda: _saved(root and os.path.join(root, 'ModOrganizer.ini')))
@@ -67,7 +67,7 @@ def inventory(organizer, edited=None):
                               cwd=folder, steamAppID='', hidden=False, toolbar=False, ownIcon=True)
     profile = safe(lambda: organizer.profilePath())
     ini = profile and os.path.join(profile, 'settings.ini')
-    settings = QSettings(ini, QSettings.Format.IniFormat) if ini and os.path.isfile(ini) else None
+    settings = mo2settings.ini(ini) if ini and os.path.isfile(ini) else None
     consistent = saved is not None and visible == [k for k, v in rows.items() if not v['hidden']]
     if edited is not None:
         # MO2 flushes its in-memory list on launch or shutdown. Prefer disk
@@ -79,15 +79,16 @@ def inventory(organizer, edited=None):
             rows = {r['title']: dict(r, source='editor', toolbar=r.get('toolbar', False))
                     for r in edited}
             consistent = visible == [k for k, v in rows.items() if not v['hidden']]
+    visible_set = set(visible) if visible is not None else None
     for title in visible or ():
         rows.setdefault(title, dict(source='menu', hidden=False))
     for title, row in rows.items():
-        row.update(title=title, visible=title in visible if visible is not None else None,
+        row.update(title=title, visible=title in visible_set if visible_set is not None else None,
                    customOverwrite=None, forcedLibrariesEnabled=None)
         if settings and '/' not in title and '\\' not in title:
             output = settings.value('custom_overwrites/' + title, '', type=str)
             enabled = settings.value('forced_libraries/' + title + '/enabled', True, type=bool)
-            if settings.status() == QSettings.Status.NoError:
+            if settings.status() == settings.Status.NoError:
                 row.update(customOverwrite=output, forcedLibrariesEnabled=enabled)
     return dict(programs=list(rows.values()), gameDirectory=directory,
                 settingsAvailable=saved is not None, menuMatches=consistent)

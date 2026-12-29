@@ -70,7 +70,7 @@ Copy `locale/en` to a directory named after the new language code. Translate the
 | MO2 models | `mods.py`, `profiles.py`, `loadorder.py`, `plugingraph.py` |
 | User interface and processes | `nativeui.py`, `modalui.py`, `launch.py`, `programs.py`, `research_jobs.py`, `research_python.py`, `research_ui.py` |
 | Nexus | `updates.py`, `updatepolicy.py` |
-| Settings, languages and logs | `config.py`, `jsonio.py`, `i18n.py`, `journal.py` |
+| Settings, languages and logs | `config.py`, `mo2settings.py`, `jsonio.py`, `i18n.py`, `journal.py` |
 
 ## License
 
