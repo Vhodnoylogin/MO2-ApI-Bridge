@@ -4,15 +4,18 @@ import os
 from .base import safe
 
 
-def _visible(app):
+def _menu(app):
     from PyQt6.QtWidgets import QComboBox, QMainWindow
     for widget in app.topLevelWidgets():
         if isinstance(widget, QMainWindow):
             combo = widget.findChild(QComboBox, 'executablesListBox')
             if combo:
                 # Index zero opens the editor.
-                return [combo.itemText(i) for i in range(1, combo.count())]
-    return None
+                titles = [combo.itemText(i) for i in range(1, combo.count())]
+                index = combo.currentIndex()
+                selected = titles[index - 1] if 0 < index <= len(titles) else None
+                return titles, selected if selected and titles.count(selected) == 1 else None
+    return None, None
 
 
 def _saved(path):
@@ -48,7 +51,7 @@ def inventory(organizer, edited=None):
     app = QCoreApplication.instance()
     root = data_path()
     saved = safe(lambda: _saved(root and os.path.join(root, 'ModOrganizer.ini')))
-    visible = safe(lambda: _visible(app))
+    visible, selected = safe(lambda: _menu(app), (None, None))
     rows = saved if saved is not None else {}
     game = organizer.managedGame()
     directory = safe(lambda: game.gameDirectory().absolutePath())
@@ -79,6 +82,10 @@ def inventory(organizer, edited=None):
             rows = {r['title']: dict(r, source='editor', toolbar=r.get('toolbar', False))
                     for r in edited}
             consistent = visible == [k for k, v in rows.items() if not v['hidden']]
+    # MO2 inserts a translated placeholder when every executable is hidden.
+    # Never identify a menu-only label as a registered program.
+    if selected not in rows or rows[selected]['hidden']:
+        selected = None
     for title in visible or ():
         rows.setdefault(title, dict(source='menu', hidden=False))
     for title, row in rows.items():
@@ -90,7 +97,7 @@ def inventory(organizer, edited=None):
             if settings.status() == QSettings.Status.NoError:
                 row.update(customOverwrite=output, forcedLibrariesEnabled=enabled)
     return dict(programs=list(rows.values()), gameDirectory=directory,
-                settingsAvailable=saved is not None, menuMatches=consistent)
+                settingsAvailable=saved is not None, menuMatches=consistent, selectedProgram=selected)
 
 
 def resolve(request, catalog):
