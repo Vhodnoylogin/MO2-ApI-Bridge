@@ -10,6 +10,7 @@ import threading
 from urllib.parse import parse_qs
 import uuid
 
+from .jsonio import compact
 from . import __version__, base, config, i18n, programs, research_python, vfsverify
 
 ROOT = Path(__file__).resolve().with_name('research')
@@ -101,7 +102,7 @@ def _validate(body):
 
 
 def _send(stream, message):
-    data = json.dumps(message, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode() + b'\n'
+    data = compact(message, allow_nan=False) + b'\n'
     if len(data) > MAX_FRAME:
         raise ValueError('Research message exceeds 16 MiB. Narrow the query.')
     stream.write(data)

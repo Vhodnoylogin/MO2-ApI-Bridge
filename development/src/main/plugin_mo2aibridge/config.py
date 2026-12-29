@@ -16,6 +16,7 @@ import os
 import shutil
 
 from . import i18n
+from .jsonio import read_object
 
 
 VFS_VERIFY_MAX_PATHS = 256
@@ -173,11 +174,7 @@ class Config(object):
                 note(i18n.t('config.writeFailed', path=path, error=exc))
             return cls(None, path)
         try:
-            with io.open(path, encoding='utf-8-sig') as fh:
-                data = json.load(fh)
-            if not isinstance(data, dict):
-                raise ValueError(i18n.t('config.notObject'))
-            return cls(data, path)
+            return cls(read_object(path, i18n.t('config.notObject')), path)
         except Exception as exc:
             note(i18n.t('config.unreadable', path=path, error=exc))
             return cls(None, path)

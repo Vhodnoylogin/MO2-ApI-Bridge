@@ -67,10 +67,10 @@ Copy `locale/en` to a directory named after the new language code. Translate the
 | Live downloads and Launch Queue notifications | `downloadactivity.py`, `downloadchannel.py` |
 | State and files | `reading.py`, `inspection.py`, `vfsverify.py`, `peinfo.py` |
 | Installation | `archives.py`, `fomod.py`, `install.py`, `installationaudit.py`, `nativeinstall.py`, `provenance.py` |
-| MO2 models | `mods.py`, `profiles.py`, `loadorder.py` |
+| MO2 models | `mods.py`, `profiles.py`, `loadorder.py`, `plugingraph.py` |
 | User interface and processes | `nativeui.py`, `modalui.py`, `launch.py`, `programs.py`, `research_jobs.py`, `research_python.py`, `research_ui.py` |
 | Nexus | `updates.py`, `updatepolicy.py` |
-| Settings, languages and logs | `config.py`, `i18n.py`, `journal.py` |
+| Settings, languages and logs | `config.py`, `jsonio.py`, `i18n.py`, `journal.py` |
 
 ## License
 

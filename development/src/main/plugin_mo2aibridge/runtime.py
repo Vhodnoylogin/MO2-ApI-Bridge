@@ -19,6 +19,7 @@ from urllib.parse import urlparse, parse_qs
 
 from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
+from .jsonio import compact
 from . import config, i18n, operations
 
 
@@ -306,7 +307,7 @@ def make_handler(token, routes_get, routes_post, operation_store=None, untracked
 
         def _send(self, code, payload):
             self._finish_input()
-            body = json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+            body = compact(payload)
             try:
                 self.send_response(code)
                 if getattr(self, '_access', None):

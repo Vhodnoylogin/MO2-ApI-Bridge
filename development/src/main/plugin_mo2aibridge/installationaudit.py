@@ -6,14 +6,13 @@ installs, reserves a target, refreshes native models or persists provenance.
 Selected extraction writes owned scratch only. Native before/after observations
 can detect divergence, but cannot track every external writer or make IO atomic.
 """
-import hashlib
-import json
 import ntpath
 import os
 from functools import partialmethod
 
 import mobase
 
+from .jsonio import fingerprint
 from . import nativeinstall
 from .archives import file_sha256, in_downloads, tree_files
 from .base import Domain, folder_name, parameters, inside, path_key as _canonical, setting_bool
@@ -133,9 +132,7 @@ class InstallAudit(Domain):
         evidence = self.installer.selection_evidence(arc, files, selection, expected)
         result['scratchWrites'] = True
         result['selectionEvidence'] = evidence
-        result['suppliedSelectionSha256'] = hashlib.sha256(json.dumps(
-            evidence, ensure_ascii=False, sort_keys=True, separators=(',', ':')
-        ).encode('utf-8')).hexdigest()
+        result['suppliedSelectionSha256'] = fingerprint(evidence)
         self._check(result, 'archive-selection', 'verified', files=len(evidence['files']))
         return evidence
 

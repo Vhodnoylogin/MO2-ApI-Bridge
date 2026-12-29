@@ -12,10 +12,12 @@ Layers, bottom to top; each knows only the one below it:
       install.py    installing a mod
       mods.py       the mod list and the irreversible operations
       loadorder.py  plugin order and plugins.txt
+      plugingraph.py  shared activation, master dependencies and cascade order
       launch.py     launching programs, and their windows
       updates.py    update checks against a live Nexus: the request and the allowance
       updatepolicy.py  the update rules alone - no network, no MO2, no disk
     plugin.py    the MO2 plugin lifecycle
+    jsonio.py    shared serialization, fingerprints and JSON object files
     config.py    configurable values, across all layers
     i18n.py      strings and translations, across all layers
     journal.py   levels and sinks: what is written and where, across all layers
