@@ -1,4 +1,4 @@
-# MO2 Bridge Research 2.6.5
+# MO2 Bridge Research 2.6.5 · Revision 2
 
 [Русский](README.ru.md) · [API reference](../../src/main/plugin_mo2aibridge/API.md#optional-research-extension)
 
@@ -8,13 +8,16 @@ profiles or starting the game. You can check the active profile directly in MO2.
 
 ## Install and connect
 
-1. Close MO2. Install `mo2aibridge-2.6.5.7z` and then
+Research requires a separate installation of **CPython 3.11 or newer for Windows x64**.
+Get the **Windows installer (64-bit)** from [python.org](https://www.python.org/downloads/windows/).
+Use the standard installation with its standard library. No pip packages are needed.
+The main Bridge plugin works with MO2's own Python support.
+
+1. Close MO2 and use both archives from revision 2. Install `mo2aibridge-2.6.5.7z` and then
    `mo2aibridge-research-2.6.5-windows-x64.7z` in the same MO2 `plugins` directory.
    Verify `mo2aibridge/research/manifest.json`. For an update, replace the entire
-   `research` folder and retain the parent plugin's configuration. Upgrade both
-   archives together, including when replacing an earlier 2.6.5 candidate.
-2. Start MO2 and enable Bridge. Research includes Python x64 and its own analyzer.
-   No separate Skyrim Autotest installation, port or service is required.
+   `research` folder to remove the old interpreter. Keep the parent plugin's configuration.
+2. Start MO2 and enable Bridge. No extra service or port is required.
    To remove it, close MO2 and remove the `research` folder. The base plugin still works.
 3. Use the loopback port shown in Bridge. Send the current token in `X-Token`.
    For read-only access set `"researchAccess":true` in `mo2aibridge-config.json`
@@ -24,6 +27,16 @@ profiles or starting the game. You can check the active profile directly in MO2.
 4. Check `GET /session` for the expected `profilesPath` and
    `capabilities.research.available:true`. Check `modes` and `protocolVersion:2`
    **inside** `capabilities.research`. Read `GET /help` for all request fields.
+
+### If Bridge cannot find Python
+
+Check `capabilities.research.reason`. For `pythonUnavailable`, restart Bridge after installing
+Python. Bridge checks Windows CPython registrations and standard installation folders.
+For a custom location, set `"researchPython": "D:/Apps/Python312/python.exe"` in
+`mo2aibridge-config.json` using the actual full path to your installation, then restart
+Bridge. An invalid override disables automatic selection. Clear the setting to restore it.
+The selected version appears in `capabilities.research.pythonVersion`. The worker runs
+in a separate process with user packages and startup scripts disabled.
 
 ## Analyze the active profile in MO2
 
@@ -86,5 +99,5 @@ session. One job runs at a time. Every mode except `compatibility` times out aft
 For large builds, choose one profile and read results in pages. Do not share reports
 without reviewing local paths, file data and comments.
 
-Skyrim Autotest can request this report through the same Bridge API. The manifest records
-file hashes, Python and the revision of the three shared readers for profiles, VFS and PEX. See `LICENSE` and `python/LICENSE.txt`.
+The manifest records file hashes, the Python requirement and the revision of the three
+shared readers for profiles, VFS and PEX. See `LICENSE` for redistribution terms.

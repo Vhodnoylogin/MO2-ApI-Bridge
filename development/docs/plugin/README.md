@@ -9,13 +9,18 @@ A Windows plugin that connects local scripts and AI agents to Mod Organizer 2. E
 Copy the `mo2aibridge` folder into `<MO2>\plugins\` and restart MO2. It appears under
 **Settings → Plugins → Tool → MO2 ApI Bridge** and in the tools menu.
 
-**Optional Research extension.** With MO2 closed, extract the matching Windows x64
+**Optional Research extension.** Install [CPython 3.11 or newer for Windows x64](https://www.python.org/downloads/windows/)
+using the Windows installer (64-bit). Bridge itself uses MO2’s existing Python support.
+With MO2 closed, extract the matching Windows x64
 Research archive to the same `plugins` folder. Check for `mo2aibridge\research\manifest.json`.
 Replace only that subfolder when updating the extension. After restarting, an agent can
 discover Research in the session capabilities and request static compatibility analysis through Bridge.
 To check the active profile yourself, choose **Research — Analyze Profile** in the MO2 tools menu.
 See the included `research/README.md`.
-The main plugin does not require this download.
+When upgrading from a bundle that included Python, update both files and replace
+the entire `mo2aibridge\research` subfolder. If automatic detection fails, set
+`researchPython` in `mo2aibridge-config.json` to the full path to your installed
+`python.exe` and restart Bridge. No pip packages are required.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -63,7 +68,7 @@ Copy `locale/en` to a directory named after the new language code. Translate the
 | State and files | `reading.py`, `inspection.py`, `vfsverify.py`, `peinfo.py` |
 | Installation | `archives.py`, `fomod.py`, `install.py`, `installationaudit.py`, `nativeinstall.py`, `provenance.py` |
 | MO2 models | `mods.py`, `profiles.py`, `loadorder.py` |
-| User interface and processes | `nativeui.py`, `modalui.py`, `launch.py`, `programs.py`, `research_jobs.py`, `research_ui.py` |
+| User interface and processes | `nativeui.py`, `modalui.py`, `launch.py`, `programs.py`, `research_jobs.py`, `research_python.py`, `research_ui.py` |
 | Nexus | `updates.py`, `updatepolicy.py` |
 | Settings, languages and logs | `config.py`, `i18n.py`, `journal.py` |
 

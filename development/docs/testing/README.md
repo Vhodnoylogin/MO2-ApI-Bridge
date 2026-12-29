@@ -84,15 +84,15 @@ identities, nonempty files and a file change before the final Qt callback.
 Run from the Bridge repository using Python 3.11+ and 7-Zip. Point `$auto` at a
 Skyrim Autotest Git checkout that contains the shared reader commit pinned in
 [`pack_research.py`](../../tools/pack_research.py) as `READERS_REVISION`.
-Set `$embed` to the original `python-3.14.11-embed-amd64.zip` from python.org.
-The script checks the ZIP against its pinned SHA-256, reads only the required
-readers from Git and checks their MIT notice. It does not fetch dependencies.
+Install [CPython 3.11+ x64](https://www.python.org/downloads/windows/) for the worker.
+The script reads only the required readers from Git and checks their MIT notice.
+It does not fetch dependencies or package an interpreter.
 Set `$out` to an empty build directory and `$seven` to the path of `7z.exe`.
 Use a Python environment with PyQt6 for the last command.
 
 ```powershell
 python -B development/tools/pack.py $out --seven-zip $seven
-python -B development/tools/pack_research.py --output $out --seven-zip $seven --python-zip $embed --autotest-repo $auto
+python -B development/tools/pack_research.py --output $out --seven-zip $seven --autotest-repo $auto
 & $seven x "$out\mo2aibridge-2.6.5.7z" "-o$out\plugins"
 & $seven x "$out\mo2aibridge-research-2.6.5-windows-x64.7z" "-o$out\plugins"
 $plugin = Join-Path $out 'plugins\mo2aibridge'

@@ -9,13 +9,18 @@
 Положить папку `mo2aibridge` в `<MO2>\plugins\` и перезапустить MO2. Плагин появится в
 **Настройки → Плагины → Tool → MO2 ApI Bridge** и в меню инструментов.
 
-**Дополнение Research.** При закрытом MO2 распакуйте архив Research для Windows x64
+**Дополнение Research.** Установите [CPython 3.11 или новее для Windows x64](https://www.python.org/downloads/windows/).
+Выберите Windows installer (64-bit). Основному Bridge достаточно поддержки Python в MO2.
+При закрытом MO2 распакуйте архив Research для Windows x64
 той же версии в тот же каталог `plugins`. Проверьте наличие `mo2aibridge\research\manifest.json`.
 При обновлении дополнения заменяйте только эту подпапку. После перезапуска агент
 увидит Research в возможностях сеанса и сможет проверить совместимость сборки через Bridge.
 Для самостоятельной проверки активного профиля выберите **Research — анализ профиля**
 в меню инструментов MO2. См. `research/README.ru.md`.
-Основной плагин можно использовать отдельно.
+При переходе со сборки со встроенным Python обновите оба архива и замените
+подпапку `mo2aibridge\research` целиком. Если Python не найден автоматически, укажите
+полный путь к установленному `python.exe` в параметре `researchPython` файла
+`mo2aibridge-config.json` и перезапустите Bridge. Пакеты из pip не требуются.
 
 | Настройка | По умолчанию | Смысл |
 |---|---|---|
@@ -63,7 +68,7 @@
 | Состояние и файлы | `reading.py`, `inspection.py`, `vfsverify.py`, `peinfo.py` |
 | Установка | `archives.py`, `fomod.py`, `install.py`, `installationaudit.py`, `nativeinstall.py`, `provenance.py` |
 | Модели MO2 | `mods.py`, `profiles.py`, `loadorder.py` |
-| Интерфейс и процессы | `nativeui.py`, `modalui.py`, `launch.py`, `programs.py`, `research_jobs.py`, `research_ui.py` |
+| Интерфейс и процессы | `nativeui.py`, `modalui.py`, `launch.py`, `programs.py`, `research_jobs.py`, `research_python.py`, `research_ui.py` |
 | Nexus | `updates.py`, `updatepolicy.py` |
 | Настройки, языки и журнал | `config.py`, `i18n.py`, `journal.py` |
 

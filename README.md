@@ -27,7 +27,9 @@ The original `Skyrim-Mods/mo2aibridge` history remains preserved.
 
 [Compare the two components](development/src/main/README.md) or read the
 [Research guide](development/docs/research/README.md). The optional extension
-ships with its own Python x64 runtime and compatibility analyzer. Skyrim Autotest
+requires [CPython 3.11 or newer for Windows x64](https://www.python.org/downloads/windows/).
+Download the Windows installer (64-bit). Only Research needs a separate Python installation.
+Skyrim Autotest
 can request the same report through Bridge.
 
 ## Installation

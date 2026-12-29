@@ -108,8 +108,14 @@ Never retry on a lost reply, missing evidence or a notification alone.
 ## Optional Research extension
 
 Read `capabilities.research` from `/session`. Install the matching Research archive
-in the same MO2 plugins directory if `available` is false. A missing or incompatible
-extension leaves the base API usable. `version` and `manifestSha256` identify the installed
+in the same MO2 plugins directory. If `available` is false, check `reason`.
+For `pythonUnavailable` install [CPython 3.11 or newer for Windows x64](https://www.python.org/downloads/windows/)
+and restart Bridge. `requiresPython` describes the requirement. `pythonVersion` gives the
+selected major and minor version without disclosing its path. Only the local
+`researchPython` config setting can override detection with a full path to `python.exe`.
+When upgrading from the bundled runtime, update both archives and replace the whole
+`research` directory. A missing or incompatible extension or interpreter leaves the
+base API usable. `version` and `manifestSha256` identify the installed
 extension. Check `capabilities.research.modes` for the requested mode. The extension uses
 private protocol 2. The top-level Bridge `protocolVersion` stays at 1. Each job reports
 the same manifest digest and verifies package files before launch.

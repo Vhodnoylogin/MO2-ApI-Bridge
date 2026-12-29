@@ -27,7 +27,8 @@ target/                                   игнорируемые резуль�
 
 [Назначение компонентов](development/src/main/README.md) ·
 [Инструкция Research](development/docs/research/README.ru.md).
-В дополнительный архив входят Python x64 и анализатор совместимости Research.
+Для Research установите [CPython 3.11 или новее для Windows x64](https://www.python.org/downloads/windows/).
+Выберите Windows installer (64-bit). Основному Bridge отдельный Python не требуется.
 Клиент Research для Skyrim Autotest может получить тот же отчёт через API Bridge.
 
 ## Установка

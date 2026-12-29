@@ -41,9 +41,9 @@ python development/src/test/run.py
 Из корня репозитория выполните [команды сборки и проверки](README.md#package-check).
 Нужны Python 3.11 или новее, 7-Zip и PyQt6 для проверки. Задайте переменные
 `$out` для чистого каталога сборки, `$seven` для пути к `7z.exe`, `$auto` для
-репозитория Skyrim Autotest с коммитом `READERS_REVISION` из [сценария сборки](../../tools/pack_research.py)
-и `$embed` для исходного `python-3.14.11-embed-amd64.zip` с python.org.
-Упаковщик проверяет SHA-256 архива Python и лицензию Autotest. Сеть ему не нужна.
+репозитория Skyrim Autotest с коммитом `READERS_REVISION` из [сценария сборки](../../tools/pack_research.py).
+Для проверки установите [CPython 3.11+ x64](https://www.python.org/downloads/windows/).
+Упаковщик проверяет лицензию общих модулей и не включает интерпретатор в архив.
 
 `check_research_bundle.py` работает с содержимым распакованных архивов.
 Он запускает локальный HTTP-сервер, обращается к подстановке MO2 через Qt,
