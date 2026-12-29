@@ -28,6 +28,8 @@ generates the token every time its server starts and writes it next to the plugi
 
 ## 2. Layout
 
+See [dependencies and reproducible inputs](dependencies.md) for the build and runtime environments.
+
 The two packages share the [source directory](../src/main/README.md).
 `plugin_mo2aibridge` contains the MO2 host, locale and HTTP contract.
 `mo2aibridge_research` contains the private worker and profile readers for the optional Research API.
