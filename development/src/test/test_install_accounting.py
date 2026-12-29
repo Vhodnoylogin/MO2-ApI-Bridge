@@ -409,6 +409,21 @@ class Accounting(unittest.TestCase):
         with self.assertRaises(ValueError):
             parser.mappings(entries, members, '')
 
+    def test_folders_at_different_depths_use_exact_path_components(self):
+        parser = importlib.import_module(common.NAME + '.fomod')
+        members = {p.lower(): p for p in ('P/Core0/a', 'P/Core VR/b', 'P/Core/s/a', 'P/Core/\u0130',
+                                           'P/Mesh/\U0001f400.nif', 'P/Mesh2/elsewhere')}
+        entries = list(parser.parse(b'<config><folder source="core" destination=""/>'
+                                    b'<folder source="MESH" destination="New"/></config>'))
+        rows = parser.mappings(entries, members, 'p/')
+        self.assertEqual({m['destination'] for m in rows}, {'s/a', '\u0130', 'New/\U0001f400.nif'})
+        self.assertEqual(rows, parser.mappings(entries, dict(reversed(members.items())), 'p/'))
+        entries[-1].set('source', 'Me')
+        with self.assertRaisesRegex(ValueError, 'Missing source'):
+            parser.mappings(entries, members, 'p/')
+        with self.assertRaisesRegex(ValueError, 'Folder expansion limit'):
+            parser.mappings(entries * 2500, dict.fromkeys(range(1001)), '')
+
     def test_retired_copy_inputs_never_start_installation(self):
         for update in ({'paths': ['']}, {'native': False}, {'native': None},
                        {'mode': 'merge'}, {'mode': 'replace'}, {'mode': ''}):

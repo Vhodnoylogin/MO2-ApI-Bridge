@@ -1,4 +1,5 @@
 """Declarative FOMOD inspection and conservative selection planning, without installation."""
+from bisect import bisect_left
 from contextlib import contextmanager
 import os
 from functools import partialmethod
@@ -174,12 +175,28 @@ def choices(root, states, selected, *, describe=True):
                 required=rules(required), conditional=rules(root.find('conditionalFileInstalls'))), files, problems
 
 
+def _folder_files(members, ordered, key):
+    # Use the slash as part of the prefix so "Core" never includes "Core VR".
+    prefix = key + '/'
+    depth = prefix.count('/')
+    if ordered is None:
+        keys = (name for name in members if name.startswith(prefix))
+    else:
+        first = bisect_left(ordered, prefix)
+        # The next code point after '/' bounds the entire prefix, including Unicode names.
+        stop = bisect_left(ordered, key + chr(ord('/') + 1), first)
+        keys = ordered[first:stop]
+    return [(members[k], members[k].split('/', depth)[-1]) for k in keys]
+
+
 def mappings(entries, members, prefix):
     winners, ties = {}, set()
-    if sum(node.tag == 'folder' for node in entries) * len(members) > 5000000:
+    folders = sum(node.tag == 'folder' for node in entries)
+    if folders * len(members) > 5_000_000:
         raise ValueError('Folder expansion limit')
     if len(entries) > 5000:
         raise ValueError('Too many file rules')
+    ordered = sorted(members) if folders > 1 else None
     expanded = 0
     for node in entries:
         if node.tag not in ('file', 'folder'):
@@ -194,8 +211,7 @@ def mappings(entries, members, prefix):
         priority = int(node.get('priority', '0'))
         key = (prefix + source).lower()
         if node.tag == 'folder':
-            found = [(v, '/'.join(v.split('/')[key.count('/')+1:]))
-                     for k, v in members.items() if k.startswith(key + '/')]
+            found = _folder_files(members, ordered, key)
         else:
             found = [(members[key], '')] if key in members else []
             if not dest:
