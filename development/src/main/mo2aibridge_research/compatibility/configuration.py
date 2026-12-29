@@ -113,13 +113,12 @@ def _json(blob):
 
 def inspect(assets, active, forms, read, emit):
     files = assets.files
-    dlls = {_key(p.rsplit('/', 1)[1]) for p in files
-            if p.startswith('skse/plugins/') and p.endswith('.dll') and p.count('/') == 2}
+    dlls = {_key(p.rsplit('/', 1)[1]) for p in assets.dlls}
     groups = defaultdict(list)
     summary = Counter()
     animations = Counter()
-    for key in files.keys() | assets.locations.keys():
-        if OAR in key and key.endswith('.hkx'):
+    for key in assets.animations:
+        if OAR in key:
             folder = key.rsplit('/', 1)[0]
             while OAR in folder:
                 animations[folder] += 1
@@ -128,7 +127,7 @@ def inspect(assets, active, forms, read, emit):
     def issue(rule, subject, path, **data):
         groups[rule, subject].append(dict(path=path, **data))
 
-    for path, providers in files.items():
+    for path, providers in assets.configs.items():
         if path == SEASONS and len(providers) > 1:
             _seasons(providers, read, emit)
         elif path == OBODY and len(providers) > 1:

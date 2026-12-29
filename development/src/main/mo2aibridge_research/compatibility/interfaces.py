@@ -53,12 +53,9 @@ def inspect(assets, origins, scripts, layers, read, emit, *, vr=False):
     counters, classes = Counter(), defaultdict(list)
     versions = _versions(assets, scripts, layers, read, emit, vr)
     providers = defaultdict(list)
-    for key, entries in assets.files.items():
-        if key.startswith('skse/plugins/') and key.endswith('.dll') and key.count('/') == 2:
-            providers[entries[0]['name']].append(key)
-    for path in sorted(assets.files.keys() | assets.locations.keys()):
-        if not path.startswith('scripts/') or not path.endswith('.pex') or path.count('/') != 1:
-            continue
+    for key, entry in assets.dlls.items():
+        providers[entry['name']].append(key)
+    for path in sorted(assets.scripts):
         if path in assets.files:
             rows = assets.files[path]
             source = rows[0]['name']

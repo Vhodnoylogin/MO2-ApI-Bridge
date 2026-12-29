@@ -96,9 +96,7 @@ def inspect(assets, origins, emit, model_refs):
     summary = Counter()
     counts = defaultdict(Counter)
     absent = defaultdict(lambda: defaultdict(list))
-    for name in sorted(assets.files.keys() | assets.locations.keys()):
-        if not name.startswith('meshes/') or not name.endswith('.nif'):
-            continue
+    for name in sorted(assets.meshes):
         if name in assets.files:
             provider = assets.files[name][0]
             source = provider['name']

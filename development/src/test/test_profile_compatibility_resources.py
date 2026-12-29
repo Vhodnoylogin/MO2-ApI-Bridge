@@ -81,6 +81,35 @@ class ResourceTests(unittest.TestCase):
                 self.assertTrue(diff['lowerArchives'][order[0]]['matches'])
                 self.assertEqual(report['archiveStatus'], {'inferred': 1, 'not_found': 1})
 
+    def test_shared_format_index_deduplicates_virtual_names_but_not_providers(self):
+        files = {key: [dict(name='A')] for key in ('skse/plugins/one.dll', 'skse/plugins/sub/other.dll',
+                 'scripts/a.pex', 'scripts/sub/b.pex', 'meshes/one.nif', 'animations/a.hkx', 'x_distr.ini')}
+        with assets.Assets(files, {}) as src:
+            for archive in ('base.bsa', 'patch.bsa'):
+                src.add(archive, dict.fromkeys(('scripts/a.pex', 'scripts/b.pex', 'meshes/one.nif',
+                    'meshes/other.nif', 'animations/a.hkx', 'animations/b.hkx', 'skse/plugins/two.dll')))
+            self.assertEqual(src.scripts, ['scripts/a.pex', 'scripts/b.pex'])
+            self.assertEqual(src.meshes, ['meshes/one.nif', 'meshes/other.nif'])
+            self.assertEqual(src.animations, ['animations/a.hkx', 'animations/b.hkx'])
+            self.assertEqual(list(src.dlls), ['skse/plugins/one.dll'])
+            self.assertEqual(list(src.distributions), ['x_distr.ini'])
+            self.assertEqual(src.locations['scripts/b.pex'], [('base.bsa', None), ('patch.bsa', None)])
+
+    def test_cache_separates_full_reads_budgets_and_errors(self):
+        entry = dict(name='sample', path='x', modifiedNs=55, size=3)
+        cache = {}
+        with assets.Assets({'x': [entry]}, cache) as src, patch.object(records, 'mapped') as mapped:
+            mapped.return_value.__enter__.return_value = b'abc'
+            self.assertIsNone(src.extract('x', 'test', bytes, limit=2))
+            self.assertEqual(src.extract('x', 'test', bytes, limit=3), b'abc')
+            self.assertEqual(src.decode('test', entry, bytes), b'abc')
+            self.assertEqual(mapped.call_count, 2)
+        with assets.Assets({'x': [entry]}, cache) as src, patch.object(records, 'mapped') as mapped:
+            self.assertIsNone(src.extract('x', 'test', bytes, limit=2))
+            self.assertEqual(src.decode('test', entry, bytes), b'abc')
+            mapped.assert_not_called()
+            self.assertEqual(src.limits['test', 'oversized loose file'], {'x'})
+
     def test_broken_archive_never_falls_back(self):
         with assets.Assets({k: [dict(path=k, size=1, modifiedNs=0)] for k in 'ab'}, {}) as source:
             for k in 'ab':
