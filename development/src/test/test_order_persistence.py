@@ -570,6 +570,28 @@ class OrderPersistence(OrderHarness, unittest.TestCase):
         self.assertTrue(self.files.reads)
         self.assertEqual(self.completed_refreshes, 1)
 
+    def test_cached_load_indexes_are_read_only_for_native_and_final_readback(self):
+        with patch.object(self.pl, 'loadOrder', wraps=self.pl.loadOrder) as index:
+            self.assertTrue(self.svc.loadorder.preservation_snapshot()['persisted'])
+            index.assert_not_called()
+            result = self.apply()
+            self.assertTrue(result['applied'], result)
+            self.assertEqual(index.call_count, 2 * len(self.wanted))
+            self.assertEqual(result['loadOrdersAfter'], {n: self.pl.loadOrder(n) for n in self.wanted})
+
+    def test_preparation_loses_native_order_before_snapshot(self):
+        def move_after_preview():
+            result = self.svc.plugins_order({'order': self.wanted})
+            self.pl.order.reverse()
+            return result
+
+        outcome = self.svc.loadorder._apply_order(self.body, self.wanted, move_after_preview)
+        self.assertFalse(outcome['applied'])
+        self.assertTrue(outcome['failed'])
+        self.assertFalse(outcome['partial'])
+        self.assertEqual(self.pl.set_calls, 0)
+        self.assertEqual(self.disk(), self.initial)
+
     def test_busy_state_is_rechecked_before_each_native_mutation(self):
         busy = [False]
         self.svc.guard.refusal = lambda *args: {'busy': True} if busy[0] else None
