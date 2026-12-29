@@ -19,7 +19,8 @@ import mobase
 from . import i18n, operations, peinfo, vfsverify
 from .archives import archive_member, relative_files
 from .base import Domain, one, parameters, safe
-from .loadorder import plugin_activation
+from .mo2settings import installed_file_metadata
+from .plugingraph import plugin_activation
 from .provenance import decode_provenance, provenance_status
 
 
@@ -79,53 +80,6 @@ def first_files(files, limit):
     if 0 <= limit <= len(files) // 64:
         return heapq.nsmallest(limit, files)
     return sorted(files)[:limit]
-
-
-def installed_file_rows(metadata, limit, *, declared=None, default=None):
-    """Read the native array with a bounded count, restoring the caller's QSettings scope."""
-    count = metadata.beginReadArray('installedFiles')
-    try:
-        if declared is not None and count != declared:
-            raise ValueError('installed-files-invalid')
-        if count > limit:
-            raise OverflowError('installed-file-limit')
-        rows = []
-        for index in range(count):
-            metadata.setArrayIndex(index)
-            rows.append({'modId': metadata.value('modid', default),
-                         'fileId': metadata.value('fileid', default)})
-        return rows
-    finally:
-        metadata.endArray()
-
-
-def installed_file_metadata(path, limit):
-    """Read only the bounded native source-ID array; never inspect payload or downloads."""
-    if not path or not os.path.isfile(os.path.join(path, 'meta.ini')):
-        return None, 'native-metadata-unavailable'
-    try:
-        from PyQt6.QtCore import QSettings
-        metadata = QSettings(os.path.join(path, 'meta.ini'), QSettings.Format.IniFormat)
-        metadata.setFallbacksEnabled(False)
-        if metadata.status() != QSettings.Status.NoError:
-            return None, 'native-metadata-unreadable'
-        if not metadata.contains('installedFiles/size'):
-            return None, 'installed-files-unavailable'
-        declared = metadata.value('installedFiles/size')
-        if isinstance(declared, bool) or not isinstance(declared, (int, str)):
-            return None, 'installed-files-invalid'
-        declared = int(declared)
-        if declared < 0 or declared > max(0, limit):
-            return None, 'installed-files-limit'
-        try:
-            rows = installed_file_rows(metadata, limit, declared=declared)
-        except ValueError:
-            return None, 'installed-files-invalid'
-        if metadata.status() != QSettings.Status.NoError:
-            return None, 'native-metadata-unreadable'
-        return rows, None
-    except Exception:
-        return None, 'native-metadata-unavailable'
 
 
 def read_provenance(raw, current, path, limit, unavailable=False):

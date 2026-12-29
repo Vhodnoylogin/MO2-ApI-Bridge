@@ -2,22 +2,20 @@
 """Profile discovery, settings evidence and changes through MO2's profile manager."""
 import os
 
-from . import i18n, nativeui
+from . import i18n, nativeui, mo2settings
 from .base import Domain, inside, parameters, safe, setting_bool, valid_component
 
 _LOCAL_FLAGS = {'localSaves': 'LocalSaves', 'localSettings': 'LocalSettings'}
 
 
 def profile_settings(destination):
-    from PyQt6.QtCore import QSettings
     path = os.path.join(destination, 'settings.ini')
     if (os.path.realpath(destination) != os.path.abspath(destination)
             or not inside(destination, path) or os.path.islink(path)
             or os.stat(path).st_nlink != 1):
         raise ValueError('Unsafe profile settings path')
-    settings = QSettings(path, QSettings.Format.IniFormat)
-    settings.setFallbacksEnabled(False)
-    if settings.status() != QSettings.Status.NoError:
+    settings = mo2settings.ini(path)
+    if settings.status() != settings.Status.NoError:
         raise ValueError('Unreadable profile settings')
     return settings
 

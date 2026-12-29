@@ -8,8 +8,10 @@ and the 32 nonzero successors remain available in the local history.
 
 ## Original revisions
 
-The local branches below use the prefix `archive/bridge-legacy/`. They preserve
-the source revisions independently of the implementation on the development branch.
+The original commits are retained under `refs/archive/bridge-legacy/` in the
+local Git database. They are independent of development branches. List them
+with `git for-each-ref refs/archive` and inspect a revision with
+`git show refs/archive/bridge-legacy/<suffix>`. These refs stay local.
 
 | Local suffix | Original commit | What it preserves |
 |---|---|---|
@@ -23,7 +25,7 @@ the source revisions independently of the implementation on the development bran
 The old `main` and `work/agpk-w4-ready-20261209` pointed to `939676c` (v2.3.8).
 The old `develop` pointed to `8f91b42`. The other copies included `d8a7b38`
 and `b0201f6`. All seven working changes on the latter match `84ad387` after
-line-ending conversion. The separate `archive/bridge-239-claw-rc-20261215`
+line-ending conversion. The separate `refs/archive/bridge-239-claw-rc-20261215`
 retains `cfb78c2`. The earlier Mod Sources checkout used `24c8726`.
 
 ## Formal sources

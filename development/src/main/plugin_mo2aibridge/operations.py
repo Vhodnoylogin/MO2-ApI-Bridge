@@ -1,7 +1,5 @@
 # -*- coding: utf-8 -*-
 """Bounded, boot-scoped operation outcomes and HTTP retry deduplication."""
-import hashlib
-import json
 import copy
 import threading
 import uuid
@@ -10,6 +8,7 @@ import time
 from collections import deque
 from contextlib import contextmanager
 
+from .jsonio import fingerprint
 from . import i18n
 
 _local = threading.local()
@@ -186,8 +185,7 @@ class Operations:
                    (('key', body.get('idempotencyKey')), ('id', body.get('operationId'))) if value]
         if aliases and expected is None:
             raise ValueError(i18n.t('err.expectedBoot'))
-        digest = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False,
-                                          separators=(',', ':')).encode('utf-8')).hexdigest()
+        digest = fingerprint(body)
         with self.lock:
             found = [self.keys[a] for a in aliases if a in self.keys]
             if found:

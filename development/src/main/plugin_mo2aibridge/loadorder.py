@@ -9,11 +9,15 @@ import hashlib
 import locale
 import tempfile
 import threading
-from collections import defaultdict
-from graphlib import CycleError, TopologicalSorter
-
+from dataclasses import dataclass
+from functools import partial
+from graphlib import CycleError
 
 from . import i18n, winapi
+from .plugingraph import (cascade_dependents, cascade_native_order, dependent_index,
+                          native_peer_changes, new_master_conflicts, plugin_activation,
+                          plugin_activation_snapshot, plugin_changes, plugin_masters,
+                          projected_active, reverse_conflicts, sampled_active)
 from .base import Domain, file_sha256, flag, path_key, safe, stamp
 
 
@@ -23,14 +27,6 @@ def plugin_state_step_allowed(enabling, masters_ready, dependents_inactive):
 
 def plugin_state_inverse_allowed(same_profile, same_postimage, native_round_trip, saved_round_trip):
     return same_profile and same_postimage and native_round_trip and saved_round_trip
-
-
-def plugin_activation(plugins, name, flags=None):
-    if flags is None:
-        import mobase
-        flags = mobase.PluginState
-    state = plugins.state(name)
-    return None if state == flags.MISSING else bool(state & flags.ACTIVE)
 
 
 def staged_bytes(root, contents, suffix, prefix='.mo2aibridge-'):
@@ -45,120 +41,6 @@ def staged_bytes(root, contents, suffix, prefix='.mo2aibridge-'):
         safe(lambda: os.remove(path))
         raise
     return path
-
-
-def new_master_conflicts(names, active_before, active_after, masters):
-    """Find the observed required-master edges broken by the projected change."""
-    conflicts = []
-    for dependent, required in masters.items():
-        if dependent not in active_after:
-            continue
-        for master in required:
-            key = master.casefold()
-            if key not in active_after and (dependent not in active_before or key in active_before):
-                conflicts.append({'plugin': names[dependent], 'master': names.get(key, master),
-                                  'reason': 'inactiveMaster' if key in names else 'missingMaster'})
-    return conflicts
-
-
-def _activation_sample(plugins, entries, observed):
-    return {key: observed[name] if name in observed else safe(lambda: plugin_activation(plugins, name))
-            for key, name in entries}
-
-
-def plugin_names(visible):
-    names = {name.casefold(): name for name in visible}
-    return names if len(names) == len(visible) else None
-
-
-def plugin_activation_snapshot(plugins, known, observed):
-    """Read an unambiguous activation sample, reusing already sampled rows."""
-    names = plugin_names(known)
-    if names is None:
-        return None
-    states = _activation_sample(plugins, names.items(), observed)
-    return None if None in states.values() else (names, states)
-
-
-def plugin_masters(plugins, names, candidates):
-    masters = {}
-    for key in sorted(candidates):
-        required = safe(lambda: list(plugins.masters(names[key])))
-        if required is None or any(not isinstance(name, str) or not name for name in required):
-            return None
-        unique = {name.casefold(): name for name in required}
-        masters[key] = [unique[master] for master in sorted(unique)]
-    return masters
-
-
-def projected_active(active, wanted):
-    result = active.copy()
-    for name, enabled in wanted.items():
-        (result.add if enabled else result.discard)(name.casefold())
-    return result
-
-
-def sampled_active(plugins, names, observed):
-    """Return a complete active set when possible, and keep confirmed observations."""
-    if safe(lambda: set(plugins.pluginNames())) != set(names.values()):
-        return None, observed
-    states = _activation_sample(plugins, ((n, n) for n in names.values()), observed)
-    active = None if None in states.values() else {key for key, name in names.items() if states[name]}
-    return active, states
-
-
-def native_peer_changes(initial, observed, targets):
-    """Report observed collateral changes even if another row could not be read."""
-    return {name: {'before': not state, 'after': state}
-            for name, state in sorted(observed.items())
-            if name not in targets and state is not None and state != (name.casefold() in initial)}
-
-
-def reverse_conflicts(names, masters, restore, *views):
-    return any(new_master_conflicts(names, active, projected_active(active, restore), masters)
-               for active in views)
-
-
-def dependent_index(masters, memory_active, disk_active=()):
-    """Expand only required links that were satisfied in at least one view."""
-    dependents = defaultdict(list)
-    for dependent, required in masters.items():
-        for name in required:
-            master = name.casefold()
-            if ((dependent in memory_active and master in memory_active)
-                    or (dependent in disk_active and master in disk_active)):
-                dependents[master].append(dependent)
-    return dependents
-
-
-def cascade_dependents(disabled, dependents):
-    closure = set(disabled)
-    queue = list(closure)
-    while queue:
-        for dependent in dependents.get(queue.pop(), ()):
-            if dependent not in closure:
-                closure.add(dependent)
-                queue.append(dependent)
-    return closure
-
-
-def plugin_changes(wanted, before):
-    return [{'plugin': name, 'from': before[name], 'to': active}
-            for name, active in wanted.items() if name in before and before[name] != active]
-
-
-def cascade_native_order(changes, masters):
-    """Disable dependents first and enable masters first, rejecting cycles."""
-    by_name = {entry['plugin'].casefold(): entry for entry in changes}
-    predecessors = {key: set() for key in sorted(by_name)}
-    for dependent, entry in by_name.items():
-        for name in masters.get(dependent, ()):
-            master = name.casefold()
-            if master in by_name and by_name[master]['to'] == entry['to']:
-                first, second = (master, dependent) if entry['to'] else (dependent, master)
-                predecessors[second].add(first)
-    ordered = TopologicalSorter({key: sorted(value) for key, value in predecessors.items()})
-    return [by_name[key] for key in ordered.static_order()]
 
 
 def plugin_state_lines(original, decode):
@@ -183,14 +65,14 @@ def plugin_state_lines(original, decode):
         yield prefix, line, key
 
 
-def plugin_state_bytes(original, wanted, decode):
+def plugin_state_bytes(original, wanted, decode, *, parsed=None):
     """Change only ASCII activation markers, retaining all other source bytes.
 
     The host supplies its filename decoder. Even unrelated names which cannot be
     decoded must survive untouched, together with BOM, mixed EOLs and blank lines.
     """
     output, seen, changed = [], set(), set()
-    for prefix, line, key in plugin_state_lines(original, decode):
+    for prefix, line, key in (parsed if parsed is not None else plugin_state_lines(original, decode)):
         if key in wanted and key:
             active = line.startswith(b'*')
             if active != wanted[key]:
@@ -201,17 +83,65 @@ def plugin_state_bytes(original, wanted, decode):
     return b'\n'.join(output), changed, sorted(set(wanted) - seen), not changed
 
 
-def disk_activation(original, known, decode):
+def disk_activation(lines, known):
     """Observe markers for known names. Omitted names stay outside this sample."""
     names = {name.lower(): name for name in known}
     states = {}
-    for _prefix, line, key in plugin_state_lines(original, decode):
+    for _prefix, line, key in lines:
         name = names.get(key)
         if name is not None:
             if name in states:
                 return None
             states[name] = line.startswith(b'*')
     return states
+
+
+class MarkerFile:
+    """One decoded plugins.txt preimage for the preview and the forward edit."""
+    def __init__(self, profile, known, decode):
+        self.profile, self.root = profile.name(), profile.absolutePath()
+        self.path = os.path.join(self.root, 'plugins.txt')
+        with open(self.path, 'rb') as stream:
+            self.raw = stream.read()
+        self.digest = hashlib.sha256(self.raw).hexdigest()
+        self.decode = decode
+        self.lines = tuple(plugin_state_lines(self.raw, decode))
+        self.states = disk_activation(self.lines, known)
+
+    def missing(self, result, markers, cascade):
+        if cascade:
+            return dict(result, applied=False, reason='pluginFileMissingEntries',
+                        file={'written': False, 'notInFile': markers})
+        backup = self.path + '.bak'
+        return dict(result, applied=False, failed=True, persisted=False, partial=False,
+                    memoryApplied=False, reconciliationRequired=False, undo=None,
+                    reason='pluginFileMissingEntries', error=i18n.t('err.pluginFileMissingEntries'),
+                    file={'path': self.path, 'written': False, 'changed': [], 'unchanged': True,
+                          'backup': backup if os.path.isfile(backup) else '',
+                          'notInFile': sorted(name.lower() for name in markers)})
+
+
+@dataclass(frozen=True)
+class StateChange:
+    """Validated per-request state. Resample activation after every native change."""
+    names: dict
+    dependencies: dict
+    wanted: dict
+    before: dict
+    plan: list
+    memory: set
+    disk: set
+
+    def assess(self, sample):
+        after, current, states = sample if sample is not None else (dict.fromkeys(self.before), None, {})
+        conflicts = (new_master_conflicts(self.names, self.memory, current, self.dependencies)
+                     if current is not None else None)
+        peers = native_peer_changes(self.memory, states, self.wanted)
+        restore = {name: self.before[name] for name, state in after.items()
+                   if state is not None and state != self.before[name]}
+        changed = True if restore or peers else (None if current is None else False)
+        return after, current, conflicts, peers, restore, changed
+
 
 class OrderRefresh:
     """One host-lifetime native hook for refresh, removal and order verification.
@@ -287,7 +217,6 @@ class LoadOrder(Domain):
         want = body.get('set') or {}
         apply_it = flag(body, 'apply')
         cascade = flag(body, 'cascade')
-        needs_disk = apply_it or cascade
         if not isinstance(want, dict) or not want:
             raise ValueError(i18n.t('err.needSet'))
         # Normalize the whole batch before changing memory or touching the profile.
@@ -296,228 +225,213 @@ class LoadOrder(Domain):
             if value is None:
                 raise ValueError(i18n.t('err.badFlag', key=name, value=value))
             normalized[name] = flag({name: value}, name)
-        expected_states = body.get('expectedStates', {})
-        expected_sha256 = body.get('expectedPluginsSha256')
 
-        def f():
-            want = normalized
-            if apply_it:
-                self.ctx.expected(body)
-            if needs_disk:
-                profile = self.o.profile()
-                profile_name, root = profile.name(), profile.absolutePath()
-            pl = self.o.pluginList()
-            known = set(pl.pluginNames())
-            before, missing = {}, []
-            for name in want:
-                now = plugin_activation(pl, name) if name in known else None
-                if now is None:
-                    missing.append(name)
-                else:
-                    before[name] = now
-            plan = plugin_changes(want, before)
-            res = {'applied': apply_it, 'changes': plan, 'unknown': missing}
-            if needs_disk and missing:
-                return dict(res, applied=False, reason='unknownPlugins')
-            if needs_disk:
-                try:
-                    path = os.path.join(root, 'plugins.txt')
-                    with open(path, 'rb') as stream:
-                        original = stream.read()
-                except OSError:
-                    return dict(res, applied=False, failed=True, persisted=False,
-                                reason='pluginFileUnconfirmed', error=i18n.t('err.pluginPersistence'))
-                disk_sha256 = hashlib.sha256(original).hexdigest()
-                decode = lambda raw: self._order_text(raw, system=True)
-                disk_before = disk_activation(original, known, decode)
-            if not needs_disk and (not plan or missing):
-                return res
-            def unconfirmed(source):
-                return dict(res, applied=False, reason='pluginDependenciesUnconfirmed',
-                            dependencyConflicts=None, dependencySource=source)
-
-            snapshot = plugin_activation_snapshot(pl, known, before)
-            if snapshot is None:
-                return unconfirmed('memory')
-            names, states = snapshot
-            memory_active = {key for key, active in states.items() if active}
-            # Master membership is fixed for this request. Activation is sampled again
-            # after native callbacks. Even an initially inactive row can become active.
-            candidates = names
-            if not needs_disk:
-                candidates = (projected_active(memory_active, want) if any(not row['to'] for row in plan)
-                              else {row['plugin'].casefold() for row in plan})
-            dependencies = plugin_masters(pl, names, candidates)
-            if dependencies is None:
-                return unconfirmed('memory')
-            if needs_disk:
-                if disk_before is None:
-                    return unconfirmed('disk')
-                disk_active = {key for key, name in names.items() if disk_before.get(name, states[key])}
-            if cascade:
-                disabled = {name.casefold() for name, active in want.items() if not active}
-                edges = dependent_index(dependencies, memory_active, disk_active)
-                closure = cascade_dependents(disabled, edges)
-                added = [names[key] for key in sorted(closure - disabled) if names[key] not in want]
-                want = {**want, **dict.fromkeys(added, False)}
-                before = {name: states[name.casefold()] for name in want}
-                plan = plugin_changes(want, before)
-                res.update(profile=profile_name, profilePath=root, pluginsSha256=disk_sha256,
-                           changes=plan, cascadeDisabled=added, diskChanges=plugin_changes(want, disk_before))
-            if apply_it:
-                if (not isinstance(expected_states, dict)
-                        or any(name not in before or type(state) is not bool
-                               for name, state in expected_states.items())):
-                    return dict(res, applied=False, reason='invalidExpectedStates')
-                mismatches = [name for name, state in expected_states.items() if before[name] != state]
-                if mismatches:
-                    return dict(res, applied=False, reason='stalePluginStates', stateMismatches=mismatches)
-                if expected_sha256 is not None and disk_sha256 != expected_sha256:
-                    return dict(res, applied=False, reason='stalePluginFile', pluginsSha256=disk_sha256)
-            views = [('memory', memory_active)]
-            if needs_disk:
-                views.append(('disk', disk_active))
-            for source, active in views:
-                conflicts = new_master_conflicts(names, active, projected_active(active, want), dependencies)
-                if conflicts:
-                    return dict(res, applied=False, reason='pluginDependencyConflict',
-                                dependencyConflicts=conflicts, dependencySource=source)
-            if needs_disk:
-                missing_markers = sorted(want.keys() - disk_before.keys())
-                if missing_markers and cascade:
-                    return dict(res, applied=False, reason='pluginFileMissingEntries',
-                                file={'written': False, 'notInFile': missing_markers})
-                if missing_markers:
-                    backup = path + '.bak'
-                    return dict(res, applied=False, failed=True, persisted=False, partial=False,
-                                memoryApplied=False, reconciliationRequired=False, undo=None,
-                                reason='pluginFileMissingEntries', error=i18n.t('err.pluginFileMissingEntries'),
-                                file={'path': path, 'written': False, 'changed': [], 'unchanged': True,
-                                      'backup': backup if os.path.isfile(backup) else '',
-                                      'notInFile': sorted(name.lower() for name in missing_markers)})
-                try:
-                    plan = cascade_native_order(plan, dependencies)
-                except CycleError:
-                    return dict(res, applied=False, reason='pluginCascadeCycle')
-                res['changes'] = plan
-            if apply_it:
-                root_id = path_key(root)
-                if 'expectedProfilePath' in body and body['expectedProfilePath'] != root_id:
-                    return dict(res, applied=False, reason='staleProfile')
-                wanted = {n.lower(): v for n, v in want.items()}
-                prepared = plugin_state_bytes(original, wanted, decode)
-                target_bytes = prepared[0]
-                target_digest = hashlib.sha256(target_bytes).hexdigest()
-                if 'expectedResultSha256' in body and target_digest != body['expectedResultSha256']:
-                    return dict(res, applied=False, reason='inverseUnrepresentable')
-                if safe(self._profile_root) != root_id:
-                    return dict(res, applied=False, reason='staleProfile')
-                recovery = None
-                if plan or target_bytes != original:
-                    recovery = self._save_plugin_preimage(root, original)
-                    res['recovery'] = recovery
-                failure = self._apply_plugin_states(pl, want, before, plan, root, dependencies, names,
-                                                    memory_active, disk_active)
-                res.update(profile=profile_name, profilePath=root)
-                inverse = dict(expectedProfilePath=root_id, expectedResultSha256=disk_sha256,
-                               expectedProfile=profile_name, expectedInstance=self.ctx.instance_id)
-                if failure:
-                    undo = failure['undo']
-                    native_known = all(row['after'] is not None for row in failure['nativeStates'].values())
-                    disk_after = safe(lambda: file_sha256(path))
-                    disk_current = disk_after == disk_sha256
-                    if not disk_current:
-                        failure.update(reconciliationRequired=True,
-                                       partial=True if disk_after is not None or failure['partial'] else None,
-                                       file={'path': path, 'written': False,
-                                             'sha256Before': disk_sha256, 'sha256After': disk_after})
-                    if undo:
-                        saved_exact = all(disk_before[name] == before[name] for name in undo['body']['set'])
-                        if not plugin_state_inverse_allowed(failure['profileStillCurrent'], disk_current,
-                                                           native_known, saved_exact):
-                            failure.update(undo=None, undoUnavailable='exactPreimageUnconfirmed')
-                            undo = None
-                    if not native_known:
-                        failure['undoUnavailable'] = 'nativeStateUnconfirmed'
-                    if undo is not None:
-                        if cascade:
-                            restore = undo['body']['set']
-                            reversed_names = [entry['plugin'] for entry in reversed(plan)]
-                            undo['body']['set'] = {name: restore[name]
-                                                   for name in dict.fromkeys(reversed_names + list(restore))
-                                                   if name in restore}
-                        undo['body'].update(inverse, expectedPluginsSha256=disk_sha256,
-                                            expectedStates={name: failure['nativeStates'][name]['after']
-                                                            for name in undo['body']['set']})
-                    return dict(res, **failure)
-                # Retry must reconcile disk even when a previous failed persistence
-                # attempt already changed memory and the new plan is empty.
-                res['file'] = self.write_plugins_txt(wanted, root=root, expected_sha256=disk_sha256,
-                                                     recovery=recovery, prepared=prepared)
-                if not res['file']['written'] or res['file'].get('notInFile'):
-                    res.update(applied=False, failed=True, partial=True,
-                               memoryApplied=bool(plan), persisted=False,
-                               reason=res['file'].get('reason', 'persistence'),
-                               error=i18n.t('err.pluginPersistence'),
-                               reconciliationRequired=True)
-                else:
-                    res['persisted'] = True
-                sample = self._state_readback(pl, names, before, root_id)
-                postimage = safe(lambda: file_sha256(path))
-                matched = postimage == target_digest
-                same_target = sample is not None and safe(self._profile_root) == root_id
-                after_states, current, observed_states = sample if same_target else ({}, None, {})
-                conflicts = (new_master_conflicts(names, memory_active, current, dependencies)
-                             if current is not None else None)
-                peers = native_peer_changes(memory_active, observed_states, want)
-                native_matches = conflicts == [] and current == projected_active(memory_active, want)
-                if peers:
-                    res['nativePeerChanges'] = peers
-                if conflicts is None or conflicts:
-                    res.update(dependencySource='memory', dependencyConflicts=conflicts)
-                if not (same_target and matched and native_matches):
-                    if current is not None:
-                        native_changed = current != memory_active
-                    elif peers or any(state is not None and state != before[name]
-                                      for name, state in after_states.items()):
-                        native_changed = True
-                    else:
-                        native_changed = None
-                    saved_changed = postimage != disk_sha256 if postimage is not None else None
-                    partial = True if native_changed or saved_changed else (
-                        None if native_changed is None or saved_changed is None else False)
-                    if not same_target:
-                        reason = 'staleProfile'
-                    elif current is None:
-                        reason = 'nativeStateUnconfirmed'
-                    elif not native_matches:
-                        reason = 'nativeStateMismatch'
-                    else:
-                        reason = 'stalePluginFile' if postimage is not None else 'pluginFileUnconfirmed'
-                    res.update(applied=False, failed=True, persisted=matched, reconciliationRequired=True,
-                               partial=partial, memoryApplied=native_changed)
-                    res.setdefault('reason', reason)
-                    res.setdefault('error', i18n.t('err.pluginPeerChanged' if peers else 'err.pluginFinalState'))
-                res['undo'] = None
-                if plan:
-                    restore = {p['plugin']: p['from'] for p in (reversed(plan) if cascade else plan)}
-                    restored_bytes = plugin_state_bytes(target_bytes, {n.lower(): v for n, v in restore.items()}, decode)[0]
-                    native_exact = native_matches and projected_active(current, restore) == memory_active
-                    if not plugin_state_inverse_allowed(same_target, matched, native_exact, restored_bytes == original):
-                        res['undoUnavailable'] = 'exactPreimageUnconfirmed'
-                    elif reverse_conflicts(names, dependencies, restore, current, projected_active(disk_active, want)):
-                        res['undoUnavailable'] = 'pluginDependencyConflict'
-                    else:
-                        res['undo'] = {'route': '/plugins/state', 'body': {
-                            **inverse, 'set': restore, 'apply': True, 'expectedPluginsSha256': postimage,
-                            'expectedStates': {p['plugin']: p['to'] for p in plan}}}
-                elif target_bytes != original:
-                    res['undoUnavailable'] = 'nativeSavedPreimageMismatch'
-            return res
-        # A preview is always available: it changes nothing.
+        prepare = partial(self._plan_states, body, normalized, apply_it, cascade)
         if not apply_it:
-            return stamp(self.run_main(f), 'pluginState', applied=False)
-        return self.change('pluginState', f)
+            return stamp(self.run_main(prepare), 'pluginState', applied=False)
+        return self.change('pluginState', prepare)
+
+    def _plan_states(self, body, want, apply_it, cascade):
+        needs_disk = apply_it or cascade
+        if apply_it:
+            self.ctx.expected(body)
+        pl = self.o.pluginList()
+        known = set(pl.pluginNames())
+        before, missing = {}, []
+        for name in want:
+            now = plugin_activation(pl, name) if name in known else None
+            if now is None:
+                missing.append(name)
+            else:
+                before[name] = now
+        plan = plugin_changes(want, before)
+        res = {'applied': apply_it, 'changes': plan, 'unknown': missing}
+        if needs_disk and missing:
+            return dict(res, applied=False, reason='unknownPlugins')
+        if needs_disk:
+            try:
+                disk = MarkerFile(self.o.profile(), known, partial(self._order_text, system=True))
+            except OSError:
+                return dict(res, applied=False, failed=True, persisted=False,
+                            reason='pluginFileUnconfirmed', error=i18n.t('err.pluginPersistence'))
+            disk_before = disk.states
+        if not needs_disk and (not plan or missing):
+            return res
+        def unconfirmed(source):
+            return dict(res, applied=False, reason='pluginDependenciesUnconfirmed',
+                        dependencyConflicts=None, dependencySource=source)
+
+        snapshot = plugin_activation_snapshot(pl, known, before)
+        if snapshot is None:
+            return unconfirmed('memory')
+        names, states = snapshot
+        memory_active = {key for key, active in states.items() if active}
+        # Master membership is fixed for this request. Activation is sampled again
+        # after native callbacks. Even an initially inactive row can become active.
+        candidates = names
+        if not needs_disk:
+            candidates = (projected_active(memory_active, want) if any(not row['to'] for row in plan)
+                          else {row['plugin'].casefold() for row in plan})
+        dependencies = plugin_masters(pl, names, candidates)
+        if dependencies is None:
+            return unconfirmed('memory')
+        if needs_disk:
+            if disk_before is None:
+                return unconfirmed('disk')
+            disk_active = {key for key, name in names.items() if disk_before.get(name, states[key])}
+        if cascade:
+            disabled = {name.casefold() for name, active in want.items() if not active}
+            edges = dependent_index(dependencies, memory_active, disk_active)
+            closure = cascade_dependents(disabled, edges)
+            added = [names[key] for key in sorted(closure - disabled) if names[key] not in want]
+            want = {**want, **dict.fromkeys(added, False)}
+            before = {name: states[name.casefold()] for name in want}
+            plan = plugin_changes(want, before)
+            res.update(profile=disk.profile, profilePath=disk.root, pluginsSha256=disk.digest,
+                       changes=plan, cascadeDisabled=added, diskChanges=plugin_changes(want, disk_before))
+        if apply_it:
+            expected_states = body.get('expectedStates', {})
+            expected_sha256 = body.get('expectedPluginsSha256')
+            if (not isinstance(expected_states, dict)
+                    or any(name not in before or type(state) is not bool
+                           for name, state in expected_states.items())):
+                return dict(res, applied=False, reason='invalidExpectedStates')
+            mismatches = [name for name, state in expected_states.items() if before[name] != state]
+            if mismatches:
+                return dict(res, applied=False, reason='stalePluginStates', stateMismatches=mismatches)
+            if expected_sha256 is not None and disk.digest != expected_sha256:
+                return dict(res, applied=False, reason='stalePluginFile', pluginsSha256=disk.digest)
+        views = [('memory', memory_active)]
+        if needs_disk:
+            views.append(('disk', disk_active))
+        for source, active in views:
+            conflicts = new_master_conflicts(names, active, projected_active(active, want), dependencies)
+            if conflicts:
+                return dict(res, applied=False, reason='pluginDependencyConflict',
+                            dependencyConflicts=conflicts, dependencySource=source)
+        if needs_disk:
+            missing_markers = sorted(want.keys() - disk_before.keys())
+            if missing_markers:
+                return disk.missing(res, missing_markers, cascade)
+            try:
+                plan = cascade_native_order(plan, dependencies)
+            except CycleError:
+                return dict(res, applied=False, reason='pluginCascadeCycle')
+            res['changes'] = plan
+
+        if not apply_it:
+            return res
+        change = StateChange(names, dependencies, want, before, plan, memory_active, disk_active)
+        return self._commit_states(body, pl, change, disk, res, cascade)
+
+    def _commit_states(self, body, plugins, change, disk, res, cascade):
+        root_id = path_key(disk.root)
+        if 'expectedProfilePath' in body and body['expectedProfilePath'] != root_id:
+            return dict(res, applied=False, reason='staleProfile')
+        wanted = {n.lower(): v for n, v in change.wanted.items()}
+        prepared = plugin_state_bytes(disk.raw, wanted, disk.decode, parsed=disk.lines)
+        target = prepared[0]
+        digest = hashlib.sha256(target).hexdigest()
+        if 'expectedResultSha256' in body and digest != body['expectedResultSha256']:
+            return dict(res, applied=False, reason='inverseUnrepresentable')
+        if safe(self._profile_root) != root_id:
+            return dict(res, applied=False, reason='staleProfile')
+        recovery = None
+        if change.plan or target != disk.raw:
+            recovery = self._save_plugin_preimage(disk.root, disk.raw)
+            res['recovery'] = recovery
+        failure = self._apply_plugin_states(plugins, change, root_id)
+        res.update(profile=disk.profile, profilePath=disk.root)
+        inverse = dict(expectedProfilePath=root_id, expectedResultSha256=disk.digest,
+                       expectedProfile=disk.profile, expectedInstance=self.ctx.instance_id)
+        if failure:
+            return self._native_failure(res, failure, change, disk, inverse, cascade)
+        # A converged native retry can still require a disk edit.
+        res['file'] = self.write_plugins_txt(wanted, root=disk.root, expected_sha256=disk.digest,
+                                             recovery=recovery, prepared=prepared)
+        if not res['file']['written'] or res['file'].get('notInFile'):
+            res.update(applied=False, failed=True, partial=True, memoryApplied=bool(change.plan),
+                       persisted=False, reason=res['file'].get('reason', 'persistence'),
+                       error=i18n.t('err.pluginPersistence'), reconciliationRequired=True)
+        else:
+            res['persisted'] = True
+        sample = self._state_readback(plugins, change.names, change.before, root_id)
+        postimage = safe(lambda: file_sha256(disk.path))
+        same_target = sample is not None and safe(self._profile_root) == root_id
+        _, current, conflicts, peers, _, native_changed = change.assess(sample if same_target else None)
+        matched = postimage == digest
+        native_matches = conflicts == [] and current == projected_active(change.memory, change.wanted)
+        if peers:
+            res['nativePeerChanges'] = peers
+        if conflicts is None or conflicts:
+            res.update(dependencySource='memory', dependencyConflicts=conflicts)
+        if not (same_target and matched and native_matches):
+            saved_changed = postimage != disk.digest if postimage is not None else None
+            partial = True if native_changed or saved_changed else (
+                None if native_changed is None or saved_changed is None else False)
+            if not same_target:
+                reason = 'staleProfile'
+            elif current is None:
+                reason = 'nativeStateUnconfirmed'
+            elif not native_matches:
+                reason = 'nativeStateMismatch'
+            else:
+                reason = 'stalePluginFile' if postimage is not None else 'pluginFileUnconfirmed'
+            res.update(applied=False, failed=True, persisted=matched, reconciliationRequired=True,
+                       partial=partial, memoryApplied=native_changed)
+            res.setdefault('reason', reason)
+            res.setdefault('error', i18n.t('err.pluginPeerChanged' if peers else 'err.pluginFinalState'))
+        res['undo'] = None
+        plan = change.plan
+        if plan:
+            restore = {p['plugin']: p['from'] for p in (reversed(plan) if cascade else plan)}
+            restored_bytes = plugin_state_bytes(target, {n.lower(): v for n, v in restore.items()}, disk.decode)[0]
+            native_exact = native_matches and projected_active(current, restore) == change.memory
+            if not plugin_state_inverse_allowed(same_target, matched, native_exact, restored_bytes == disk.raw):
+                res['undoUnavailable'] = 'exactPreimageUnconfirmed'
+            elif reverse_conflicts(change.names, change.dependencies, restore, current,
+                                   projected_active(change.disk, change.wanted)):
+                res['undoUnavailable'] = 'pluginDependencyConflict'
+            else:
+                res['undo'] = {'route': '/plugins/state', 'body': {
+                    **inverse, 'set': restore, 'apply': True, 'expectedPluginsSha256': postimage,
+                    'expectedStates': {p['plugin']: p['to'] for p in plan}}}
+        elif target != disk.raw:
+            res['undoUnavailable'] = 'nativeSavedPreimageMismatch'
+
+        return res
+
+    @staticmethod
+    def _native_failure(res, failure, change, disk, inverse, cascade):
+        """Offer an undo only for a known in-memory change and an intact preimage."""
+        undo = failure['undo']
+        native_known = all(row['after'] is not None for row in failure['nativeStates'].values())
+        disk_after = safe(lambda: file_sha256(disk.path))
+        disk_current = disk_after == disk.digest
+        if not disk_current:
+            failure.update(reconciliationRequired=True,
+                           partial=True if disk_after is not None or failure['partial'] else None,
+                           file={'path': disk.path, 'written': False,
+                                 'sha256Before': disk.digest, 'sha256After': disk_after})
+        if undo:
+            saved_exact = all(disk.states[name] == change.before[name] for name in undo['body']['set'])
+            if not plugin_state_inverse_allowed(failure['profileStillCurrent'], disk_current,
+                                               native_known, saved_exact):
+                failure.update(undo=None, undoUnavailable='exactPreimageUnconfirmed')
+                undo = None
+        if not native_known:
+            failure['undoUnavailable'] = 'nativeStateUnconfirmed'
+        if undo is not None:
+            if cascade:
+                restore = undo['body']['set']
+                reversed_names = [entry['plugin'] for entry in reversed(change.plan)]
+                undo['body']['set'] = {name: restore[name]
+                                       for name in dict.fromkeys(reversed_names + list(restore))
+                                       if name in restore}
+            undo['body'].update(inverse, expectedPluginsSha256=disk.digest,
+                                expectedStates={name: failure['nativeStates'][name]['after']
+                                                for name in undo['body']['set']})
+        return dict(res, **failure)
 
     def _state_readback(self, plugins, names, targets, root):
         """Sample targets then peers on the same profile, before and after persistence."""
@@ -529,27 +443,24 @@ class LoadOrder(Domain):
         current, states = sampled_active(plugins, names, after)
         return (after, current, states) if safe(self._profile_root) == root else None
 
-    def _apply_plugin_states(self, plugins, wanted, before, plan, root, dependencies, names,
-                             memory_active, disk_active):
+    def _apply_plugin_states(self, plugins, change, root):
         """Apply on Qt and report observed effects before allowing a file write."""
-        root = path_key(root)
+        names, dependencies = change.names, change.dependencies
+        before, wanted = change.before, change.wanted
         import mobase
-        dependents = defaultdict(list)
-        for child, masters in dependencies.items():
-            for master in masters:
-                dependents[master.casefold()].append(names[child])
+        dependents = dependent_index(dependencies)
         set_failed = None
         stopped, step_unknown = None, False
         profile_current = True
-        for change in plan:
+        for step in change.plan:
             if safe(self._profile_root) != root:
                 profile_current = False
                 break
-            name = change['plugin']
+            name = step['plugin']
             key = name.casefold()
-            enabling = change['to']
-            required_names = dependencies[key] if enabling else dependents[key]
-            observed_links = [safe(lambda: plugin_activation(plugins, names[other.casefold()])) for other in required_names]
+            enabling = step['to']
+            links = map(str.casefold, dependencies[key]) if enabling else dependents[key]
+            observed_links = [safe(lambda: plugin_activation(plugins, names[other])) for other in links]
             if not plugin_state_step_allowed(enabling, all(x is True for x in observed_links),
                                              all(x is False for x in observed_links)):
                 stopped = stopped or name
@@ -559,7 +470,7 @@ class LoadOrder(Domain):
                 profile_current = False
                 break
             try:
-                plugins.setState(name, mobase.PluginState.ACTIVE if change['to']
+                plugins.setState(name, mobase.PluginState.ACTIVE if enabling
                                  else mobase.PluginState.INACTIVE)
             except Exception:
                 set_failed = name
@@ -571,21 +482,14 @@ class LoadOrder(Domain):
 
         sample = self._state_readback(plugins, names, before, root) if profile_current else None
         profile_current = sample is not None
-        after, current, observed_states = sample if profile_current else (dict.fromkeys(before), None, {})
-        conflicts = (new_master_conflicts(names, memory_active, current, dependencies)
-                     if current is not None else None)
+        after, current, conflicts, peers, restore, changed = change.assess(sample)
         unknown = any(state is None for state in after.values())
         mismatches = [name for name, state in after.items() if state is not None and state != wanted[name]]
         unconfirmed = unknown or set_failed is not None or step_unknown or current is None
-        peers = native_peer_changes(memory_active, observed_states, wanted)
         if not unconfirmed and not mismatches and stopped is None and not conflicts and not peers:
             return None
 
-        # A throwing setter can still change state. Use only observed changes for undo.
-        restore = {name: before[name] for name, state in after.items()
-                   if state is not None and state != before[name]}
-        # An unreadable peer also prevents confirming that nothing changed.
-        changed = True if restore or peers else (None if current is None else False)
+        # A throwing setter can still change state. Only observed changes are reversible.
         result = {'applied': False, 'failed': True, 'partial': changed,
                 'memoryApplied': changed, 'persisted': False,
                 'reason': 'nativeStateUnconfirmed' if unconfirmed else 'nativeStateMismatch',
@@ -605,7 +509,7 @@ class LoadOrder(Domain):
         if current is None or conflicts:
             result.update(undo=None, reconciliationRequired=True, dependencyConflicts=conflicts,
                           dependencySource='memory', undoUnavailable='nativeStateUnconfirmed')
-        elif result['undo'] and reverse_conflicts(names, dependencies, restore, current, disk_active):
+        elif result['undo'] and reverse_conflicts(names, dependencies, restore, current, change.disk):
             result.update(undo=None, undoUnavailable='pluginDependencyConflict')
         if stopped is not None:
             result['nativeStoppedAt'] = stopped

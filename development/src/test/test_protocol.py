@@ -308,14 +308,17 @@ def read_native():
     return {'read': 42}
 t = threading.Thread(target=lambda: read_errors.append(error(
     lambda: read_runner.call(read_native, timeout=0.1))))
-t.start()
 def read_observer():
-    read_entered.wait(1)
+    if not read_entered.wait(2):
+        return
     t.join(1)
     read_release.set()
 observer_thread = threading.Thread(target=read_observer)
 observer_thread.start()
-app.processEvents()
+# The worker may not have emitted the Qt signal when processEvents first runs.
+# Pump until the callback starts, allowing the caller to time out while it runs.
+t.start()
+assert drain_until(read_entered.is_set), 'Qt did not start the queued read'
 observer_thread.join(2)
 check('readStartedPending', isinstance(read_errors[0], operations.JobPending))
 check('readEventuallyPolls', read_runner.status(read_errors[0].job.identifier)['result'], {'read': 42})

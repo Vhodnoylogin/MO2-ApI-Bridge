@@ -30,9 +30,9 @@ silently resolved in favour of whichever file happened to be read last.
 `Catalog` takes a folder, so the same mechanism serves anyone who needs strings out of code -
 the plugin reads its own `locale\`, the checks read theirs.
 """
-import io
-import json
 import os
+
+from .jsonio import read_object
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOCALE_DIR = os.path.join(HERE, 'locale')
@@ -80,10 +80,7 @@ class Catalog(object):
                 continue
             path = os.path.join(folder, name)
             try:
-                with io.open(path, encoding='utf-8-sig') as fh:
-                    data = json.load(fh)
-                if not isinstance(data, dict):
-                    raise ValueError('a JSON object was expected')
+                data = read_object(path)
             except Exception as exc:
                 if report:
                     self.note('i18n: %s not read (%s)' % (path, exc))

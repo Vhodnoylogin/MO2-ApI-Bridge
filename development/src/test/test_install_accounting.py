@@ -203,6 +203,19 @@ class Accounting(unittest.TestCase):
         self.assertEqual(self.svc.mod({'name': ['Native Selection']})['installProvenance'], provenance)
         self.assertNotIn('signedURL', json.dumps(result))
 
+    def test_unrecognized_download_flag_cannot_become_a_completed_install(self):
+        receipt = installer.NativeReceipt(self.archive, 'Target', self.fx.mod_path('Target'))
+        metadata = settings(self.archive + '.meta')
+        metadata.setValue('installed', 'not-a-boolean')
+        metadata.setValue('uninstalled', False)
+        metadata.sync()
+        with self.assertRaises(RuntimeError):
+            with receipt.check('downloadSidecar', 'download-sidecar'):
+                receipt.verify_download({})
+        self.assertFalse(receipt.result['archiveInstalled'])
+        self.assertEqual(receipt.result['checks']['downloadSidecar'], 'error')
+        self.assertEqual(receipt.result['checks']['provenance'], 'not-run')
+
     def test_one_archive_source_can_fill_two_distinct_destinations(self):
         self.body['files'].append({'source': '00 Core/payload.esp',
                                    'destination': 'other/payload.esp'})
@@ -408,6 +421,21 @@ class Accounting(unittest.TestCase):
         entries[1].set('priority', '0')
         with self.assertRaises(ValueError):
             parser.mappings(entries, members, '')
+
+    def test_folders_at_different_depths_use_exact_path_components(self):
+        parser = importlib.import_module(common.NAME + '.fomod')
+        members = {p.lower(): p for p in ('P/Core0/a', 'P/Core VR/b', 'P/Core/s/a', 'P/Core/\u0130',
+                                           'P/Mesh/\U0001f400.nif', 'P/Mesh2/elsewhere')}
+        entries = list(parser.parse(b'<config><folder source="core" destination=""/>'
+                                    b'<folder source="MESH" destination="New"/></config>'))
+        rows = parser.mappings(entries, members, 'p/')
+        self.assertEqual({m['destination'] for m in rows}, {'s/a', '\u0130', 'New/\U0001f400.nif'})
+        self.assertEqual(rows, parser.mappings(entries, dict(reversed(members.items())), 'p/'))
+        entries[-1].set('source', 'Me')
+        with self.assertRaisesRegex(ValueError, 'Missing source'):
+            parser.mappings(entries, members, 'p/')
+        with self.assertRaisesRegex(ValueError, 'Folder expansion limit'):
+            parser.mappings(entries * 2500, dict.fromkeys(range(1001)), '')
 
     def test_retired_copy_inputs_never_start_installation(self):
         for update in ({'paths': ['']}, {'native': False}, {'native': None},
