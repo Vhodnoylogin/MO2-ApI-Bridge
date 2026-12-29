@@ -441,6 +441,32 @@ class Inspection(unittest.TestCase):
             self.assertEqual(single['origins'], batch['files'][0]['origins'])
             self.assertNotIn('winner', single)
 
+    def test_mod_selection_keeps_order_and_skips_unrequested_model_calls(self):
+        mods, ml = self.get['/mods'], self.o.modList()
+        original = mods({})
+        self.assertEqual(self.get['/session']({})['capabilities']['modListFields'],
+                         ['active', 'essential', 'mod', 'priority', 'version'])
+        self.assertTrue(all('version' not in row for row in original['mods']))
+        names = [row['mod'] for row in original['mods']][:2]
+        query = {'name': [names[1], names[0], names[1]], 'fields': ['mod']}
+        with patch.object(ml, 'state', wraps=ml.state) as state, \
+                patch.object(ml, 'getMod', wraps=ml.getMod) as detail, \
+                patch.object(ml, 'priority', wraps=ml.priority) as priority:
+            self.assertEqual(mods(query), dict(count=2, mods=[dict(mod=n) for n in names]))
+            state.assert_not_called()
+            detail.assert_not_called()
+            priority.assert_not_called()
+            rows = mods(dict(query, fields='active, version'))['mods']
+            self.assertEqual(state.call_count, 2)
+            self.assertEqual(detail.call_count, 2)
+            priority.assert_not_called()
+        full = self.get['/snapshot']({})['mods'][:2]
+        self.assertEqual(rows, [{k: row[k] for k in ('mod', 'active', 'version')} for row in full])
+        for bad in ({'name': 'absent'}, {'name': []}, {'fields': 'activation'},
+                    {'fields': ''}, {'expectedProfile': 'not-current'}):
+            with self.subTest(request=bad), self.assertRaises(ValueError):
+                mods(bad)
+
     def test_combined_reads_and_previews(self):
         combined = self.get['/vfs']({'kind': 'both'})
         self.assertIn('meshes', combined['dirs'])
@@ -542,6 +568,26 @@ class Inspection(unittest.TestCase):
                 for profile, original in profiles:
                     self.assertEqual(_profile_values(profile, 'Old'), {} if accepted else original)
                     self.assertEqual(_profile_values(profile, 'New'), original if accepted else {})
+
+    def test_single_plugin_fields_match_full_rows_without_extra_native_queries(self):
+        read = self.get['/plugins']
+        full = read({})['plugins']
+        for field in full[0]:
+            with self.subTest(field=field):
+                rows = read(dict(fields=[field]))['plugins']
+                self.assertEqual({r['plugin']: r[field] for r in rows},
+                                 {r['plugin']: r[field] for r in full})
+        with patch.object(self.o, 'gameFeatures', wraps=self.o.gameFeatures) as features, \
+                patch.object(self.pl, 'isMasterFlagged', wraps=self.pl.isMasterFlagged) as masters, \
+                patch.object(self.pl, 'isLightFlagged', wraps=self.pl.isLightFlagged) as lights, \
+                patch.object(self.pl, 'hasLightExtension', wraps=self.pl.hasLightExtension) as extensions:
+            read(dict(fields='extension'))
+            masters.assert_not_called()
+            read(dict(fields='mo2MasterFlagged', name=full[0]['plugin']))
+            masters.assert_called_once_with(full[0]['plugin'])
+            features.assert_not_called()
+            lights.assert_not_called()
+            extensions.assert_not_called()
 
     def test_one_plugin_uses_the_same_fields_but_only_classifies_that_row(self):
         expected = self.get['/plugins']({})['plugins']

@@ -158,12 +158,19 @@ def _native_bool(owner, method, *args):
     return value if isinstance(value, bool) else None
 
 
-def _plugin_type(plugin_list, name, light_supported):
-    # These are MO2's cached predicates. The light flag also depends on the managed game.
-    master_flag = _native_bool(plugin_list, 'isMasterFlagged', name)
-    light_flag = _native_bool(plugin_list, 'isLightFlagged', name)
-    master_extension = _native_bool(plugin_list, 'hasMasterExtension', name)
-    light_extension = _native_bool(plugin_list, 'hasLightExtension', name)
+_TYPE_INPUTS = {
+    'isMasterFlagged': {'master', 'mo2MasterFlagged', 'mo2OrderGroup'},
+    'isLightFlagged': {'esl', 'mo2LightFlagged', 'mo2LightEligible'},
+    'hasMasterExtension': {'master', 'mo2OrderGroup'},
+    'hasLightExtension': {'esl', 'mo2OrderGroup', 'mo2LightEligible'},
+}
+
+
+def _plugin_type(plugin_list, name, light_supported, methods):
+    # Evaluate only the native predicates needed for the requested columns.
+    flags = {method: _native_bool(plugin_list, method, name) for method in methods}
+    master_flag, light_flag = flags.get('isMasterFlagged'), flags.get('isLightFlagged')
+    master_extension, light_extension = flags.get('hasMasterExtension'), flags.get('hasLightExtension')
     master = bool(master_flag or master_extension)
     esl = bool(light_flag or light_extension)
 
@@ -182,10 +189,39 @@ def _plugin_type(plugin_list, name, light_supported):
             'mo2OrderGroup': order_group, 'mo2LightEligible': light_eligible}
 
 
-def _mod_entry(ml, name):
+def _selection(q, kind, allowed, default=None):
+    """Both lists accept repeated exact names and one comma-separated field list."""
+    names = (q or {}).get('name')
+    if names is not None:
+        names = set(names if isinstance(names, list) else [names])
+        if not names or '' in names:
+            raise ValueError(i18n.t('err.needName'))
+    fields = allowed if default is None else default
+    if 'fields' in (q or {}):
+        fields = {key.strip() for key in one(q, 'fields', '').split(',')}
+        if not fields <= allowed:
+            raise ValueError('Unknown ' + kind + ' field')
+    return names, fields
+
+
+def _visible_names(visible, names, kind):
+    if names is None:
+        return visible
+    missing = names.difference(visible)
+    if missing:
+        name = min(missing)
+        raise ValueError(i18n.t('err.noSuchMod', mod=name) if kind == 'mod'
+                         else i18n.t('err.noSuchPlugin', name=name))
+    return [name for name in visible if name in names]
+
+
+def _mod_flags(ml, name):
     state = ml.state(name)
-    return (name, bool(state & mobase.ModState.ACTIVE),
-            bool(state & mobase.ModState.ESSENTIAL), ml.priority(name))
+    return bool(state & mobase.ModState.ACTIVE), bool(state & mobase.ModState.ESSENTIAL)
+
+
+def _mod_entry(ml, name):
+    return name, *_mod_flags(ml, name), ml.priority(name)
 
 
 def mod_target(ml, name, mod):
@@ -328,39 +364,52 @@ class Reader(Domain):
             return out
         return self.run_main(f)
 
-    def mod_rows(self, *, versions=False):
-        ml, rows = self.o.modList(), []
-        for name in ml.allModsByProfilePriority():
-            _, active, essential, priority = _mod_entry(ml, name)
-            row = dict(mod=name, active=active, essential=essential, priority=priority)
-            if versions:
+    _mod_basic = frozenset(('mod', 'active', 'essential', 'priority'))
+    MOD_FIELDS = _mod_basic | {'version'}
+
+    def mod_rows(self, *, names=None, fields=_mod_basic):
+        ml = self.o.modList()
+        visible = _visible_names(ml.allModsByProfilePriority(), names, 'mod')
+        flags = 'active' in fields or 'essential' in fields
+        rows = []
+        for name in visible:
+            row = {'mod': name}
+            if flags:
+                active, essential = _mod_flags(ml, name)
+                if 'active' in fields:
+                    row['active'] = active
+                if 'essential' in fields:
+                    row['essential'] = essential
+            if 'priority' in fields:
+                row['priority'] = ml.priority(name)
+            if 'version' in fields:
                 row['version'] = safe(lambda: ml.getMod(name).version().displayString())
             rows.append(row)
         return rows
 
-    def mods(self, _=None):
-        rows = self.run_main(self.mod_rows)
+    def mods(self, q=None):
+        if q and q.keys() & {'name', 'fields', 'expectedProfile', 'expectedInstance', 'expectedServerBootId'}:
+            names, fields = _selection(q, 'mod', self.MOD_FIELDS, self._mod_basic)
+            _, rows = self.ctx.observe(parameters(q), lambda: self.mod_rows(names=names, fields=fields))
+        else:
+            rows = self.run_main(self.mod_rows)
         return {'count': len(rows), 'mods': rows}
 
-    _types = {'master', 'esl', 'extension', 'mo2MasterFlagged', 'mo2LightFlagged',
-              'mo2OrderGroup', 'mo2LightEligible'}
+    _types = {'extension'}.union(*_TYPE_INPUTS.values())
     _getters = {'loadOrder': 'loadOrder', 'origin': 'origin', 'masters': 'masters',
                 'priority': 'priority', 'empty': 'hasNoRecords'}
     _fields = _types.union(_getters, {'plugin', 'active'})
 
     def plugin_rows(self, *, names=None, fields=None):
         pl = self.o.pluginList()
-        visible = pl.pluginNames()
-        if names is not None:
-            missing = names.difference(visible)
-            if missing:
-                raise ValueError(i18n.t('err.noSuchPlugin', name=min(missing)))
-            visible = [n for n in visible if n in names]
+        visible = _visible_names(pl.pluginNames(), names, 'plugin')
         if fields is None:
             fields = self._fields
         getters = [(key, method) for key, method in self._getters.items() if key in fields]
         types = sorted(fields & self._types)
-        if types:
+        methods = [method for method, needed in _TYPE_INPUTS.items() if not fields.isdisjoint(needed)]
+        supported = None
+        if 'mo2LightEligible' in fields:
             game = safe(lambda: self.o.gameFeatures().gameFeature(mobase.GamePlugins))
             supported = _native_bool(game, 'lightPluginsAreSupported')
         rows = []
@@ -374,7 +423,7 @@ class Reader(Domain):
                 value = getattr(pl, method)(n)
                 row[key] = list(value) if key == 'masters' else value
             if types:
-                flags = _plugin_type(pl, n, supported)
+                flags = _plugin_type(pl, n, supported, methods)
                 row.update((key, flags[key]) for key in types)
             rows.append(row)
         return rows
@@ -385,17 +434,7 @@ class Reader(Domain):
         return rows
 
     def plugins(self, q=None):
-        q = q or {}
-        names = q.get('name')
-        if names is not None:
-            names = set(names if isinstance(names, list) else [names])
-            if not names or '' in names:
-                raise ValueError(i18n.t('err.needName'))
-        fields = self._fields
-        if 'fields' in q:
-            fields = {key.strip() for key in one(q, 'fields', '').split(',')}
-            if not fields <= self._fields:
-                raise ValueError('Unknown plugin field')
+        names, fields = _selection(q, 'plugin', self._fields)
         _, rows = self.ctx.observe(parameters(q), lambda: self.plugin_rows(names=names, fields=fields))
         if 'loadOrder' in fields:
             self.sort_plugins(rows)
