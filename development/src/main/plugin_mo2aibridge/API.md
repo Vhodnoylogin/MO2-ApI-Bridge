@@ -517,7 +517,12 @@ A `!` route requires explicit authorization. Moving a mod changes file winners. 
 {"iUnderstandTheRisk":"yes-I-read-the-docs-and-accept-irreversible-changes"}
 ```
 
-A missing acknowledgement yields a refusal with no requested change. A removal refusal can include the pre-removal card. Pending unsaved edits may block removal. Check `otherModsPreserved`, `otherPluginsPreserved` and `removalComplete`. The archive stays unless `withArchive: true`. Recycling checks the original file identity in Downloads. A mod can be removed while recycling fails.
+A missing acknowledgement yields a refusal with no requested change. A removal refusal can include the pre-removal card. Pending unsaved edits may block removal. Check `otherModsPreserved` and `otherPluginsPreserved` for the in-memory choices.
+`profilePersisted` checks the remaining managed mod order and activation on disk
+and verifies absence of the removed name. `pluginsPersisted` checks MO2's saved
+plugin choices. If verification fails, inspect `phase`, `partial` and `removalComplete`
+before reconciling the profile. The archive stays unless `withArchive: true` and
+readback succeeded. Recycling checks the original file identity in Downloads. A mod can be removed while recycling fails.
 
 Save the original result and recovery files. Inspect any `undo.route` and `undo.body`, confirm the current target and obtain the necessary authorization before submitting with a new key. Reinstalling a retained archive can restore the recorded selection only. Edited payloads, all profile changes and external effects have no universal inverse.
 

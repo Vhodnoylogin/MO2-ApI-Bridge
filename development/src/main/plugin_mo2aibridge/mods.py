@@ -8,25 +8,22 @@ only be learned by reading the section about the consequences. The busy lock is 
 before the irreversible one.
 """
 import io
-import base64
-import json
 import os
 
 import mobase
 
-from . import i18n, nativeui, winapi
+from . import i18n, modremoval, nativeui
 from .base import Domain, flag, folder_name, path_key, safe
-from .archives import copy_selection, in_downloads, selection_mappings, valid_digest
-from .reading import mod_card_fields, mod_receipt, mod_target, read_provenance, require_mod
-from .vfsverify import file_stamp, redirected
+from .reading import require_mod
 
 
-def _modlist_states(root):
-    """Read MO2's explicit active/inactive rows in file order."""
+def _modlist_states(root, *, foreign=False):
+    """Read explicit state in file order. A foreign marker can still name a removed mod."""
+    markers = ('+', '-', '*') if foreign else ('+', '-')
     with io.open(os.path.join(root, 'modlist.txt'), encoding='utf-8-sig') as stream:
         for line in stream:
-            if line[:1] in ('+', '-'):
-                yield line.rstrip('\r\n')[1:], line[0] == '+'
+            if line[:1] in markers:
+                yield line.rstrip('\r\n')[1:], None if line[0] == '*' else line[0] == '+'
 
 
 def _saved_states(root, names):
@@ -45,76 +42,6 @@ def _read_mod_active(mod_list, name):
     return None
 
 
-def _archive_identity(path, downloads):
-    """A stale or redirected installationFile must not select another file for recycling."""
-    if not in_downloads(path, downloads):
-        raise ValueError(i18n.t('err.removeArchive'))
-    info = os.lstat(path)
-    if redirected(info) or not os.path.isfile(path):
-        raise ValueError(i18n.t('err.removeArchive'))
-    return file_stamp(info)
-
-
-def receipt_evidence(raw):
-    """Detach native receipt values into lossless JSON evidence before removal."""
-    if raw is None or isinstance(raw, str):
-        return raw
-    if isinstance(raw, (bytes, bytearray)):
-        native_type = 'bytearray' if isinstance(raw, bytearray) else 'bytes'
-    else:
-        try:
-            from PyQt6.QtCore import QByteArray
-        except ImportError:
-            QByteArray = None
-        if QByteArray is None or not isinstance(raw, QByteArray):
-            # Never stringify a foreign native wrapper or silently discard its value.
-            raise ValueError(i18n.t('err.receiptEncoding'))
-        native_type, raw = 'QByteArray', bytes(raw)
-    return {'nativeType': native_type, 'encoding': 'base64',
-            'data': base64.b64encode(raw).decode('ascii')}
-
-
-def removal_reversal(card, archive_kept=True):
-    """Describe retained evidence; a historical selection is never a payload backup."""
-    evidence = {'complete': False, 'scope': 'historical-installation',
-                'archiveOnlyUndoRestoresSelection': False,
-                'archiveHashVerified': False, 'payloadHashesVerified': False,
-                'diskAtomic': False,
-                'nativeReinstall': None, 'reasons': []}
-    record = card.get('installProvenance')
-    if not archive_kept or not card.get('archivePath'):
-        evidence['reasons'].append('archive-unavailable')
-    if card.get('installProvenanceStatus', {}).get('state') != 'metadata-match':
-        evidence['reasons'].append('historical-metadata-not-current')
-    try:
-        if (not isinstance(record, dict) or type(record.get('schemaVersion')) is not int
-                or record['schemaVersion'] != 1):
-            raise ValueError()
-        digest = record.get('archiveSha256')
-        if not valid_digest(digest):
-            raise ValueError()
-        rows = record.get('files')
-        if not isinstance(rows, list) or not rows:
-            raise ValueError()
-        files = selection_mappings([{'source': row['source'], 'destination': row['destination']}
-                                    for row in rows])
-        selection = copy_selection(record.get('selection'))
-        fomod = record.get('fomod')
-        if not isinstance(fomod, list) or (fomod and not selection):
-            raise ValueError()
-    except (ValueError, TypeError, KeyError):
-        evidence['reasons'].append('explicit-selection-inputs-incomplete')
-    if not evidence['reasons']:
-        evidence['nativeReinstall'] = {
-            'route': '/install',
-            'body': {'archive': card['archivePath'], 'name': card['mod'], 'native': True,
-                     'archiveSha256': digest.lower(), 'files': files, 'selection': selection},
-            'scope': 'recorded-selection', 'requiresRevalidation': True,
-            'restoresCurrentPayload': False}
-    # Reinstallation does not restore later payload edits, profile state or every metadata field.
-    return evidence
-
-
 class ModOps(Domain):
 
     def __init__(self, ctx, guard, refresh, plugin_snapshot):
@@ -129,13 +56,19 @@ class ModOps(Domain):
                 [(name, bool(ml.state(name) & mobase.ModState.ACTIVE))
                  for name in ml.allModsByProfilePriority()])
 
-    def _modlist_persisted(self, setup):
+    def _modlist_persisted(self, setup, *, absent=None):
         ml = self.o.modList()
         expected = [(name, active) for name, active in setup[1]
                     if not ml.getMod(name).isForeign()]
         names = {name for name, _active in expected}
-        saved = [(name, active) for name, active in _modlist_states(setup[0]) if name in names]
-        return list(reversed(saved)) == expected
+        saved = []
+        for name, active in _modlist_states(setup[0], foreign=absent is not None):
+            if name == absent:
+                return False
+            if name in names:
+                saved.append((name, active))
+        saved.reverse()
+        return saved == expected
 
     def _profile_identity(self):
         profile = self.o.profile()
@@ -186,7 +119,7 @@ class ModOps(Domain):
             if expected is not None and expected != before:
                 result['reason'] = 'modStateChanged'
             if remove:
-                result.update(card=self.removal_card(targets[names[0]], ml),
+                result.update(card=modremoval.removal_card(self, targets[names[0]], ml),
                               pluginsSaved=self.plugin_snapshot()['persisted'],
                               modlistSaved=self._modlist_persisted(self._setup()))
             disabled = {n for n in names if before[n] and not want}
@@ -205,8 +138,8 @@ class ModOps(Domain):
                                            [n for n in origins if n not in disabled])
             result.update(batch.result(files))
         if remove:
-            self.assess_removal_card(result['card'])
-            result['reversal'] = removal_reversal(result['card'], not recycle)
+            modremoval.assess_removal_card(result['card'], self.limit())
+            result['reversal'] = modremoval.removal_reversal(result['card'], not recycle)
         return dict(result, profile=profile, activationUncertain=want and bool(result['changedTargets']))
 
     def toggle(self, body):
@@ -425,206 +358,5 @@ class ModOps(Domain):
         return self.change('rename', f, prepare=prepare)
 
     def mods_remove(self, body):
-        mod = body.get('mod')
-
-        def prepare():
-            if not isinstance(mod, str) or not mod:
-                raise ValueError(i18n.t('err.needMod'))
-            state['withArchive'] = flag(body, 'withArchive')
-
-        def inspect():
-            self.ctx.expected(body)
-            stop = self.busy_refusal('remove')
-            if stop:
-                return stop
-            ml = self.o.modList()
-            m = require_mod(ml, mod)
-            # The card is taken BEFORE the removal and returned whole: afterwards there is
-            # nobody left to ask, and bringing the mod back needs everything - which archive
-            # it was built from, which version, where it stood and whether it was enabled.
-            card = self.removal_card(m, ml)
-            stop = self.danger(body, 'remove')
-            if stop:
-                stop.update({'mod': mod, 'card': card, 'withArchive': state['withArchive']})
-                return stop
-            if state['withArchive'] and card.get('archivePath'):
-                state['archive'] = _archive_identity(card['archivePath'], self.o.downloadsPath())
-            plugins = self.plugin_snapshot()
-            state.update(card=card, setup=self._setup(),
-                         plugins={'order': plugins['order'], 'states': plugins['states']},
-                         origins={name: self.o.pluginList().origin(name) for name in plugins['order']})
-            return None
-
-        state = {'touched': False, 'preservationStarted': False, 'phase': 'inspect'}
-
-        def check(*, own_confirmation=False):
-            self.ctx.expected(body)
-            if self._setup() != state['setup']:
-                raise RuntimeError(i18n.t('err.removeState'))
-            plugins = self.plugin_snapshot()
-            if {'order': plugins['order'], 'states': plugins['states']} != state['plugins']:
-                raise RuntimeError(i18n.t('err.removeState'))
-            if not plugins['persisted'] or not self._modlist_persisted(state['setup']):
-                raise RuntimeError(i18n.t('err.removePending'))
-            stop = self.guard.refusal('op.remove')
-            if stop:
-                running = stop.get('running') or {}
-                # Only nativeui's already validated exact confirmation may account
-                # for this window lock. Launch callbacks/process evidence still holds.
-                window_only = (running.get('windowLocked') is True
-                    and running.get('app', False) is None
-                    and running.get('pids') == [] and running.get('mo2Run') == []
-                    and running.get('viaMO2') is False and running.get('isGame') is False
-                    and running.get('heldByUnknown') is True)
-                if not own_confirmation or not window_only:
-                    raise RuntimeError(i18n.t('err.removeState'))
-
-        def refresh(before):
-            def preflight():
-                if before:
-                    check()
-                    winapi.check_file_replaceable(os.path.join(state['setup'][0], 'modlist.txt'))
-                else:
-                    self.ctx.expected(body)
-                    if (os.path.realpath(self.o.profile().absolutePath()) != state['setup'][0]
-                            or self.guard.refusal('op.refresh')):
-                        raise RuntimeError(i18n.t('err.removeState'))
-
-            def mark():
-                if before:
-                    state['preservationStarted'] = True
-
-            status = self.refresh_tracker.cycle(self.ctx, preflight, mark, self.timeout('modRemoveRefresh'),
-                                                'err.removeRefresh')
-            if status != 'observed':
-                raise RuntimeError(i18n.t('err.removeRefresh'))
-
-        def work():
-            if self.ctx.on_qt_thread():
-                raise RuntimeError(i18n.t('err.removeThread'))
-            stop = self.run_main(inspect)
-            card = stop.get('card') if stop else state['card']
-            if card is not None:
-                self.assess_removal_card(card)
-            if stop:
-                if card is not None:
-                    stop['reversal'] = removal_reversal(card)
-                return stop
-            out = {'applied': False, 'mod': mod, 'path': card['path'], 'card': card,
-                   'archiveKept': True, 'archiveRecycled': False,
-                   'setupBefore': {'profile': state['setup'][0], 'mods': state['setup'][1]},
-                   'pluginsBefore': state['plugins'],
-                   'removalComplete': False, 'undo': None,
-                   'reversal': removal_reversal(card)}
-            expected = [(name, active) for name, active in state['setup'][1] if name != mod]
-            try:
-                state['phase'] = 'preserve'
-                # Native removeRows cancels the pending writer and reloads modlist.txt.
-                # Save unrelated owner edits while indexes are still valid, then revalidate.
-                refresh(before=True)
-                state['phase'] = 'native-remove'
-                def remove():
-                    check()
-                    receipt = self.remove_native(self.o, mod, card['path'],
-                        timeout=self.timeout('modRemoveConfirm'),
-                        poll_ms=int(self.cfg.get('modRemovalPollMs')),
-                        before_confirm=lambda: check(own_confirmation=True))
-                    state['touched'] = bool(receipt.get('invoked'))
-                    return receipt
-                out['nativeRemoval'] = self.run_main(remove)
-                state['phase'] = 'refresh'
-                refresh(before=False)
-                state['phase'] = 'readback'
-                def verify():
-                    self.ctx.expected(body)
-                    profile, mods = self._setup()
-                    plugins = self.plugin_snapshot()
-                    others = [name for name in state['plugins']['order'] if state['origins'][name] != mod]
-                    retained = set(others)
-                    plugins_preserved = ([name for name in plugins['order'] if name in retained] == others
-                        and all(plugins['states'].get(name) == state['plugins']['states'][name]
-                                for name in others)
-                        and set(plugins['order']) <= set(state['plugins']['order']))
-                    with io.open(os.path.join(profile, 'modlist.txt'), encoding='utf-8-sig') as stream:
-                        saved = [line.rstrip('\r\n')[1:] for line in stream if line[:1] in ('+', '-', '*')]
-                    out.update(modelRemoved=self.o.modList().getMod(mod) is None,
-                               filesystemRemoved=not os.path.lexists(card['path']),
-                               profilePersisted=mod not in saved,
-                               otherModsPreserved=profile == state['setup'][0] and mods == expected,
-                               otherPluginsPreserved=plugins_preserved)
-                    return (out['nativeRemoval'].get('removed') is True and
-                            all(out[key] for key in ('modelRemoved', 'filesystemRemoved',
-                                                   'profilePersisted', 'otherModsPreserved',
-                                                   'otherPluginsPreserved')))
-                if not self.run_main(verify):
-                    raise RuntimeError(i18n.t('err.removeFailed', mod=mod))
-                out.update(applied=True, removalComplete=True)
-            except Exception as exc:
-                receipt = getattr(exc, 'receipt', None)
-                if receipt is not None:
-                    out['nativeRemoval'] = receipt
-                    state['touched'] = state['touched'] or bool(receipt.get('invoked'))
-                error = (i18n.t('err.nativeRemove', reason=exc.code)
-                         if isinstance(exc, nativeui.NativeRemovalError) else str(exc))
-                out.update(failed=True, partial=state['touched'] or state['preservationStarted'],
-                           preservationStarted=state['preservationStarted'], reason='removal',
-                           phase=state['phase'], error=error, reconciliationRequired=True)
-                return out
-            if state['withArchive'] and card.get('archivePath'):
-                # The archive is the one thing the bridge deletes itself, so only to the
-                # Recycle Bin.
-                def recycle_archive():
-                    self.ctx.expected(body)
-                    profile, mods = self._setup()
-                    if (profile != state['setup'][0] or mods != expected
-                            or self.guard.refusal('op.remove')):
-                        raise RuntimeError(i18n.t('err.removeState'))
-                    path = card['archivePath']
-                    if _archive_identity(path, self.o.downloadsPath()) != state['archive']:
-                        raise RuntimeError(i18n.t('err.removeArchive'))
-                    if not winapi.recycle(path):
-                        raise RuntimeError(i18n.t('err.removeArchive'))
-                    return True
-                try:
-                    out['archiveRecycled'] = self.run_main(recycle_archive)
-                except Exception as exc:
-                    out.update(applied=False, failed=True, partial=True, reason='removal',
-                               phase='archive', error=str(exc), reconciliationRequired=True)
-                out['archiveKept'] = not out['archiveRecycled']
-            out['reversal'] = removal_reversal(card, out['archiveKept'])
-            out['undo'] = out['reversal']['nativeReinstall']
-            return out
-        return self.change('remove', work, prepare=prepare, on_main=False)
-
-    def removal_card(self, m, ml):
-        """Snapshot native reversal evidence before removal, on the main thread."""
-        name = m.name()
-        card = mod_card_fields(name, m, mod_target(ml, name, m), self.nexus_url)
-        arc = card['installationFile']
-        arc_path = ''
-        if arc:
-            cand = os.path.join(safe(self.o.downloadsPath, '') or '', arc)
-            arc_path = cand if os.path.isfile(cand) else ''
-        raw, available = mod_receipt(m)
-        # Removal historically reports MO2 comments as notes. Keep that contract.
-        return dict(card, notes=safe(m.comments, '') or '', archivePath=arc_path,
-                    archiveOnDisk=bool(arc_path), installProvenanceRaw=receipt_evidence(raw),
-                    installProvenanceSettingAvailable=available)
-
-    def assess_removal_card(self, card):
-        """Decode receipts and read bounded disk evidence off Qt, before deleting anything."""
-        card['files'] = safe(lambda: sum(len(fs) for _, _, fs in os.walk(card['path'])), -1)
-        current = {key: card[key] for key in ('nexusId', 'gameName', 'version', 'installationFile')}
-        raw = card['installProvenanceRaw']
-        if isinstance(raw, dict):
-            raw = base64.b64decode(raw['data'])
-        card['installProvenance'], card['installProvenanceStatus'] = read_provenance(
-            raw, current, card['path'], self.limit(),
-            unavailable=not card['installProvenanceSettingAvailable'])
-        # Prove the complete pre-delete evidence survives the actual wire encoding.
-        # In particular, a foreign native value must never leave deletion successful
-        # but its operation result impossible to return or poll.
-        try:
-            json.dumps(card, ensure_ascii=False, allow_nan=False).encode('utf-8')
-        except (TypeError, ValueError, OverflowError):
-            raise ValueError(i18n.t('err.receiptEncoding')) from None
+        request = modremoval.ModRemoval(self, body)
+        return self.change('remove', request.run, prepare=request.prepare, on_main=False)

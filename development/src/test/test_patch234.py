@@ -34,7 +34,7 @@ try:
     archive = os.path.join(fx.organizer.downloadsPath(), fx.organizer.modList().getMod('Alpha Mod').installationFile())
     old_archive = open(archive, 'rb').read()
     with patch.object(fx.organizer.modList(), 'removeMod', return_value=False), \
-            patch(common.NAME + '.mods.winapi.recycle', return_value=True) as recycle:
+            patch(common.NAME + '.modremoval.winapi.recycle', return_value=True) as recycle:
         code, result = svc.ctx.operations.invoke('/mods/remove',
             {'mod': 'Alpha Mod', 'withArchive': True, base.DANGER_KEY: base.DANGER_VALUE}, svc.mods_remove)
     check('removeFailure', (code, result['failed'], result['operation']['state']), (500, True, 'failed'))
