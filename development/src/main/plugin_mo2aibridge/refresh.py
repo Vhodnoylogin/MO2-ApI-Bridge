@@ -27,8 +27,11 @@ class RefreshMonitor:
             self.on_refresh = notify
         return True
 
-    def cycle(self, ctx, prepare, before_refresh, timeout, error='err.orderCapability'):
-        """Prepare and arm on Qt. A refusal skips refresh, waiting and the request marker."""
+    def cycle(self, domain, prepare, before_refresh, timeout, error='err.orderCapability'):
+        """Use the caller's Qt dispatcher for validation and refresh in one job.
+
+        A refusal skips refresh, waiting and the request marker.
+        """
         wait = {'event': threading.Event(), 'directory': False, 'complete': False}
 
         def directory():
@@ -40,16 +43,16 @@ class RefreshMonitor:
             stop = prepare()
             if stop is not None:
                 return stop
-            self.attach(ctx.o.pluginList())
+            self.attach(domain.o.pluginList())
             with self.lock:
                 self.waits.append(wait)
-            if not ctx.o.onNextRefresh(directory, False):
+            if not domain.o.onNextRefresh(directory, False):
                 raise RuntimeError(i18n.t(error))
             before_refresh()
-            ctx.o.refresh(True)
+            domain.o.refresh(True)
 
         try:
-            stop = ctx.run_main(begin)
+            stop = domain.run_main(begin)
             if stop is not None:
                 return stop
             if not wait['event'].wait(timeout):
