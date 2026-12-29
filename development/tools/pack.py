@@ -1,26 +1,9 @@
 # -*- coding: utf-8 -*-
-r"""Build the release archive of the plugin.
+"""Build a clean MO2 plugin ZIP or 7z from the source tree.
 
-Why a separate step. The development layout is a junction, or `xcopy /E` of the whole package
-folder, and for a release neither will do: beside the code live the token file, the log and the
-settings the plugin creates on every start, plus `__pycache__` from every import. Recursive
-copying does not tell them apart, so a stranger's token, a stranger's log with the author's own
-paths, and frozen settings - including paths to a 7-Zip another person may not have - end up in
-the archive. `.gitignore` does not save you here: it is about git, not about copying files.
-
-So this script lists what SHIPS rather than what is excluded. A forgotten file then means "did
-not make it into the archive" instead of "somebody else's file did": the price of the first
-mistake is a bug report, the price of the second is a leak.
-
-The folder inside the archive is named after the name MO2 knows the plugin by (PLUGIN_ID), not
-after what it is called in the repository: Python takes the package name from the folder name,
-and `plugin_mo2aibridge` would yield a package MO2 does not look for.
-
-    python development/tools/pack.py [where] [--seven-zip <path to 7z.exe>]
-
-With no argument the archive lands in `target/release/` in the repository root. There are no machine-specific
-paths here: the root is derived from this file's location, and the version and name come from
-the plugin itself.
+Use an allowlist so a development install cannot ship local credentials,
+configuration, logs or caches. The installed directory uses MO2's PLUGIN_ID.
+Run pack.py [output] [--seven-zip path] outside the manager.
 """
 import argparse
 import hashlib
@@ -38,7 +21,6 @@ SOURCE_ROOT = os.path.join(ROOT, 'development', 'src', 'main')
 # What ships. Everything else does not, however useful it may look.
 SHIP_SUFFIX = ('.py',)
 SHIP_EXACT = ('API.md',)
-GUIDES = Path(ROOT, 'development', 'docs', 'plugin')
 LOCALE_DIR = 'locale'
 BUILD_MODULE = '_build.py'
 
@@ -67,12 +49,18 @@ def source_bytes(path):
     return path.read_bytes()
 
 
-def documents():
-    """The installed guides link to siblings instead of repository paths."""
-    result = {'LICENSE': source_bytes(Path(ROOT, 'LICENSE'))}
+def text(path):
+    """Normalize checkout line endings for deterministic archives."""
+    return source_bytes(path).replace(b'\r\n', b'\n')
+
+
+def documents(component='plugin'):
+    """Rewrite links for the installed layout shared by both packages."""
+    result = {'LICENSE': text(Path(ROOT, 'LICENSE'))}
+    api = b'](API.md' if component == 'plugin' else b'](../API.md'
     for name in ('README.md', 'README.ru.md'):
-        guide = source_bytes(GUIDES / name)
-        result[name] = (guide.replace(b'](../../src/main/plugin_mo2aibridge/API.md', b'](API.md')
+        guide = text(Path(ROOT, 'development', 'docs', component, name))
+        result[name] = (guide.replace(b'](../../src/main/plugin_mo2aibridge/API.md', api)
                         .replace(b'](../../../LICENSE)', b'](LICENSE)'))
     return result
 

@@ -1,6 +1,6 @@
 # MO2 ApI Bridge
 
-[English](README.md) · [Маршруты HTTP API](development/src/main/plugin_mo2aibridge/API.md) · [Проверки](development/docs/testing/README.ru.md)
+[English](README.md) · [Маршруты HTTP API](development/src/main/plugin_mo2aibridge/API.md) · [Проверки](development/docs/testing/README.ru.md) · [Зависимости и версии](development/docs/dependencies.md)
 
 Плагин для связи скриптов и ИИ-агентов с Mod Organizer 2 на Windows. [Скачать последнюю опубликованную версию](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest) · [Изменения в 2.6.5](development/docs/releases/2.6.5.ru.md)
 

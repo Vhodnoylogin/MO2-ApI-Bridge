@@ -37,6 +37,7 @@ def redirect(test, link, target):
 
 class BridgeHost(unittest.TestCase):
     plugin = 'plugin_mo2aibridge'
+    worker_python = ''
 
     def setUp(self):
         import fake_mo2
@@ -52,8 +53,9 @@ class BridgeHost(unittest.TestCase):
         (game/'Data').mkdir(parents=True)
         self.fx.organizer.managedGame().gameDirectory = lambda: SimpleNamespace(absolutePath=lambda: str(game))
         write(self.instance/'ModOrganizer.ini', f'[General]\ngameName=Skyrim VR\ngamePath={game.as_posix()}\n')
-        self.svc = services.Services(self.fx.organizer, lambda fn, timeout=None: fn(), '',
-                                     cfg=config.Config({'researchAccess': True, 'vfsVerifyPathLimit': 1}))
+        cfg = config.Config({'researchAccess': True, 'vfsVerifyPathLimit': 1,
+                             'researchPython': self.worker_python})
+        self.svc = services.Services(self.fx.organizer, lambda fn, timeout=None: fn(), '', cfg=cfg)
         self.addCleanup(self.svc.research.close)
         self.svc.game_exe = 'FakeSkyrimVR.exe'
         self.admin, token = runtime.new_token(), 'research-' + runtime.new_token()
@@ -85,7 +87,7 @@ def check_files(folder):
     return info
 
 
-def run(folder, plugin):
+def run(folder, plugin, worker_python=None):
     manifest = check_files(folder)
     # The embedded MO2 interpreter needs no Autotest, sqlite3 or Research imports.
     sys.path[:0] = [str(plugin.parent), str(Path(__file__).parent)]
@@ -350,7 +352,11 @@ def run(folder, plugin):
             self.assertEqual({k for k in files if k.startswith('mo2_readers/')},
                              {'mo2_readers/' + name + '.py' for name in
                               ('__init__', 'bridge_vfs', 'mo2_profile', 'pex_format')})
-            self.assertEqual(len(manifest['sharedReaders']['revision']), 40)
+            pin = json.loads((Path(__file__).resolve().parents[2] / 'tools' / 'readers.lock.json').read_bytes())
+            for key in ('source', 'revision', 'tag'):
+                self.assertEqual(manifest['sharedReaders'][key], pin[key])
+            for name, digest in pin['sha256'].items():
+                self.assertEqual(files['mo2_readers/' + name], digest)
 
         def test_no_interpreter_does_not_disable_bridge(self):
             jobs = sys.modules[self.plugin + '.research_jobs']
@@ -371,12 +377,14 @@ def run(folder, plugin):
         def test_interpreter_selected_locally_and_isolated(self):
             jobs = sys.modules[self.plugin + '.research_jobs']
             runtime = jobs.research_python
-            selected = runtime.find('')
+            selected = runtime.find(self.worker_python)
             self.assertIsNotNone(selected)
             self.svc.cfg.values['researchPython'] = str(selected[1])
             with patch.object(runtime, '_candidates', side_effect=AssertionError('Unexpected fallback')), \
                     patch.object(jobs.subprocess, 'Popen', wraps=jobs.subprocess.Popen) as launch:
-                self.assertTrue(self.api('session')['capabilities']['research']['available'])
+                caps = self.api('session')['capabilities']['research']
+                self.assertTrue(caps['available'])
+                self.assertEqual(caps['pythonVersion'], f'3.{selected[0]}')
                 for field in ('researchPython', 'python', 'executable'):
                     self.api('research/start', {'mode': 'saved', field: str(selected[1])}, code=400)
                 launch.assert_not_called()
@@ -562,6 +570,8 @@ def run(folder, plugin):
             self.assertEqual(self.api('research/status')['state'], 'idle')
 
     Portable.plugin = plugin.name
+    if worker_python:
+        Portable.worker_python = str(worker_python.resolve(strict=True))
     result = unittest.TextTestRunner().run(unittest.defaultTestLoader.loadTestsFromTestCase(Portable))
     check_files(folder)
     imports = {'mo2aibridge_research', 'mo2_readers', 'skyrim_autotest', 'compatibility', 'sqlite3'} & (set(sys.modules) - before)
@@ -574,5 +584,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('client', type=Path, help='Extracted research folder containing manifest.json')
     parser.add_argument('plugin', type=Path, help='Extracted mo2aibridge folder containing _build.py')
+    parser.add_argument('--worker-python', type=Path, help='Test a specific local CPython x64 executable')
     args = parser.parse_args()
-    raise SystemExit(0 if run(args.client.resolve(), args.plugin.resolve()) else 1)
+    raise SystemExit(0 if run(args.client.resolve(), args.plugin.resolve(), args.worker_python) else 1)
