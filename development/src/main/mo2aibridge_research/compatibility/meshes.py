@@ -3,22 +3,13 @@ from collections import Counter, defaultdict
 from struct import unpack_from
 
 from .assets import normalized
+from .binary import Cursor
 
 
 def texture_sets(data):
     """TES5 classic/SSE blocks with an explicit BSShaderTextureSet count and lengths."""
-    pos, limit = 0, len(data)
-
-    def get(count):
-        nonlocal pos
-        start = pos
-        pos += count
-        if pos > limit:
-            raise ValueError('truncated NIF header or block')
-        return data[start:pos]
-
-    def number(size=4):
-        return int.from_bytes(get(size), 'little')
+    reader = Cursor(data, 'truncated NIF header or block', width=4)
+    get, number = reader.take, reader.number
 
     def string():
         size = number()
@@ -33,7 +24,7 @@ def texture_sets(data):
     if count > 200_000 or version not in (83, 100):
         raise ValueError('unsupported NIF stream')
     for _ in range(3):
-        get(number(1))
+        reader.skip(number(1))
     types = [string() for _ in range(number(2))]
     indices = get(count * 2)
     sizes = get(count * 4)
@@ -43,35 +34,35 @@ def texture_sets(data):
         raise ValueError('oversized NIF string table')
     for _ in range(num):
         string()
-    get(number() * 4)
+    reader.skip(number() * 4)
     result, issues = [], []
     for i in range(count):
         kind, = unpack_from('<H', indices, i * 2)
         size, = unpack_from('<I', sizes, i * 4)
-        if kind >= len(types) or pos + size > len(data):
-            reason = f'invalid NIF block range at block {i}, offset {pos}, size {size}'
+        if kind >= len(types) or reader.pos + size > len(data):
+            reason = f'invalid NIF block range at block {i}, offset {reader.pos}, size {size}'
             first = next((item for item in issues if item['slot'] is None), None)
             if first:
                 reason += (f". First suspect texture block {first['block']}, "
                            f"size {first['size']}, {first['reason']}")
             raise ValueError(reason)
         if types[kind] != b'BSShaderTextureSet':
-            pos += size
+            reader.skip(size)
             continue
-        limit = pos + size
+        reader.limit = reader.pos + size
         try:
             length = number()
             if length > 64:
                 raise ValueError('unexpected texture count ' + str(length))
             # Validate the entire layout before trusting any slot in this block.
             entries = [string().rstrip(b'\0') for _ in range(length)]
-            if pos != limit:
+            if reader.pos != reader.limit:
                 raise ValueError('inconsistent texture set size')
         except ValueError as exc:
             issues.append(dict(block=i, size=size, slot=None, reason=str(exc)))
             continue
         finally:
-            pos, limit = limit, len(data)
+            reader.pos, reader.limit = reader.limit, len(data)
         for slot, raw in enumerate(entries):
             if not raw.lower().endswith(b'.dds'):
                 continue

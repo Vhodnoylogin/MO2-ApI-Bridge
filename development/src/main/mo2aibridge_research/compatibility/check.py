@@ -2,7 +2,7 @@
 from collections import Counter
 from pathlib import Path
 
-from . import archives, configuration, generation, interfaces, links, meshes, packages, records, rules
+from . import archives, configuration, declarations, generation, interfaces, links, meshes, packages, records, rules
 from .assets import Assets
 
 
@@ -193,7 +193,7 @@ def analyze(profile, index, saved, documents, root_count, assets, listings):
             if entry['size'] > 16 * 1024 * 1024:
                 emit('gap', 'oversized_script', path)
             else:
-                layout = read('pex', entry, lambda blob: records.pex_layout(blob, script))
+                layout = read('pex', entry, lambda blob: declarations.pex_layout(blob, script))
                 if layout is not None:
                     parsed += 1
                     if layout != 'standard':

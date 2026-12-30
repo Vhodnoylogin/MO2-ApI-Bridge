@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from sys import intern
 
+from .binary import Cursor
+
 
 @dataclass(frozen=True, slots=True)
 class Property:
@@ -18,22 +20,10 @@ class Binding:
     function: str = ''
 
 
-class Reader:
+class Reader(Cursor):
     def __init__(self, data, resolve):
-        self.data = data
-        self.pos = 0
+        super().__init__(data, 'truncated VMAD')
         self.resolve = resolve
-
-    def take(self, length):
-        end = self.pos + length
-        if length < 0 or end > len(self.data):
-            raise ValueError('truncated VMAD')
-        raw = self.data[self.pos:end]
-        self.pos = end
-        return raw
-
-    def number(self, n=2):
-        return int.from_bytes(self.take(n), 'little')
 
     def name(self):
         raw = self.take(self.number())
@@ -56,7 +46,7 @@ class Reader:
     def prop(self, fmt):
         name = self.name()
         kind = self.number(1)
-        self.take(1)  # status
+        self.skip(1)  # status
         if kind == 0:
             return Property(name, kind, ())
         if kind not in (1, 2, 3, 4, 5, 11, 12, 13, 14, 15):
@@ -81,7 +71,7 @@ class Reader:
         entries = []
         for _ in range(count):
             name = self.name()
-            self.take(1)
+            self.skip(1)
             properties = tuple(self.prop(fmt) for _ in range(self.number()))
             if name:
                 entries.append(Binding(scope, name, properties))
@@ -89,13 +79,13 @@ class Reader:
 
     def fragments(self, tag, fmt):
         def fragment(prefix):
-            self.take(prefix)
+            self.skip(prefix)
             script, name = self.name(), self.name()
             if script:
                 out.append(Binding('fragment', script, function=name))
 
         out = []
-        self.take(1)  # extra bind data version
+        self.skip(1)  # extra bind data version
         if tag == b'QUST':
             count = self.number()
             self.name()

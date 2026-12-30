@@ -13,8 +13,8 @@ import zlib
 from check_research_bundle import use_research_sources
 
 use_research_sources()
-from mo2aibridge_research.compatibility import archives, check, generation, links, records, rules
-from mo2_readers.pex_format import declarations
+from mo2aibridge_research.compatibility import archives, check, declarations, generation, links, records, rules
+from mo2_readers.pex_format import declarations as strict_declarations
 
 
 def field(name, data):
@@ -279,16 +279,28 @@ class CompatibilityTests(unittest.TestCase):
                     doc.recheck()
 
     def test_offline_pex_size_anomaly_never_changes_the_game_parser(self):
-        self.assertEqual(records.pex_layout(pex(), 'test'), 'standard')
+        self.assertEqual(declarations.pex_layout(pex(), 'test'), 'standard')
         data = pex(little=True)
         with self.assertRaisesRegex(ValueError, 'object size'):
-            declarations(data, 'test')
-        self.assertEqual(records.pex_layout(data, 'test'), 'little_endian_payload_only')
+            strict_declarations(data, 'test')
+        self.assertEqual(declarations.pex_layout(data, 'test'), 'little_endian_payload_only')
         with self.assertRaisesRegex(ValueError, 'object size'):
-            declarations(data, 'test')
+            strict_declarations(data, 'test')
         for malformed in (pex(little=True, body=bytes(3)), data + b'x', data[:-1]):
             with self.assertRaises(ValueError):
-                records.pex_layout(malformed, 'test')
+                declarations.pex_layout(malformed, 'test')
+
+    def test_pex_debug_lines_and_flags_precede_both_object_size_layouts(self):
+        debug = pack('>B8xH7xH2HH3x', 1, 1, 2, 20, 30, 1)
+        for little, expected in ((False, 'standard'), (True, 'little_endian_payload_only')):
+            data = pex(little=little)
+            offset = len(data) - 27  # debug flag, flags, object count and name, size, payload
+            decorated = data[:offset] + debug + data[offset + 3:]
+            self.assertEqual(declarations.pex_layout(decorated, 'test'), expected)
+            self.assertEqual(declarations.decode(decorated).name, 'test')
+            for end in range(len(decorated)):
+                with self.assertRaises(ValueError):
+                    declarations.decode(decorated[:end])
 
     def snapshot(self, *names):
         return dict(schema='mo2-bridge/saved/1', source='saved', game='Skyrim VR', complete=True,

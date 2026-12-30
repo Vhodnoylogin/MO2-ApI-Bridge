@@ -34,54 +34,6 @@ def text(raw):
     return value.decode('utf-8')
 
 
-def pex_layout(blob, script):
-    """Check declarations with the live parser. A nonstandard size is offline evidence only."""
-    from mo2_readers.pex_format import declarations
-
-    raw = blob[:]
-    try:
-        declarations(raw, script)
-        return 'standard'
-    except ValueError as failure:
-        if str(failure) != 'wrong PEX object size':
-            raise
-    # The strict reader has already qualified the header and the single class.
-    # Find its size word without guessing a byte pattern in the string table.
-    pos = 16
-
-    def count():
-        nonlocal pos
-        result = unpack_from('>H', raw, pos)[0]
-        pos += 2
-        return result
-
-    def skip_strings(n):
-        nonlocal pos
-        for _ in range(n):
-            length = count()
-            pos += length
-
-    skip_strings(3)
-    skip_strings(count())
-    debug = raw[pos]
-    pos += 1
-    if debug:
-        pos += 8
-        for _ in range(count()):
-            pos += 7
-            lines = count()
-            pos += 2 * lines
-    flags = count()
-    pos += 3 * flags + 4  # object count, then class symbol
-    remaining = len(raw) - pos - 4
-    if unpack_from('<I', raw, pos)[0] != remaining:
-        raise ValueError('wrong PEX object size')
-    # Re-run full validation over a temporary byte string. Neither the PEX on
-    # disk nor the live parser is changed. Never publish these as declarations.
-    declarations(raw[:pos] + (remaining + 4).to_bytes(4, 'big') + raw[pos + 4:], script)
-    return 'little_endian_payload_only'
-
-
 def fields(data):
     """Subrecords can carry an extended byte count in a preceding XXXX."""
     at, extended = 0, None

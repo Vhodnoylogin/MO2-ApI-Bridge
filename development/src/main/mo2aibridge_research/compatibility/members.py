@@ -1,6 +1,8 @@
 """Bounded decompression for TES5 records and archive members."""
 import zlib
 
+from .binary import Cursor
+
 
 def inflate(raw, expected, subject):
     """The caller bounds the declared size. Reject excess output and trailing streams."""
@@ -66,31 +68,24 @@ def _expand(data, history, end, floor):
 
 
 def _frame(raw, expected):
-    at = 4
-
-    def take(n):
-        nonlocal at
-        at += n
-        if at > len(raw):
-            raise ValueError('short LZ4 frame')
-        return raw[at-n:at]
-
-    flags, bd = take(2)
+    frame = Cursor(raw, 'short LZ4 frame')
+    frame.skip(4)
+    flags, bd = frame.take(2)
     if flags & 0xc3 != 0x40 or bd & 0x8f or not 4 <= bd >> 4 <= 7:
         raise ValueError('unsupported LZ4 frame')
     maximum = 1 << (8 + 2 * (bd >> 4))
-    if flags & 8 and int.from_bytes(take(8), 'little') != expected:
+    if flags & 8 and frame.number(8) != expected:
         raise ValueError('wrong LZ4 content size')
-    take(1)  # Frame checksum is not used as proof of file identity.
+    frame.skip(1)  # Frame checksum is not used as proof of file identity.
     output = bytearray()
     while True:
-        field = int.from_bytes(take(4), 'little')
+        field = frame.number(4)
         if not field:
             break
         size = field & 0x7fffffff
         if not 0 < size <= maximum:
             raise ValueError('oversized LZ4 block')
-        data = take(size)
+        data = frame.take(size)
         if field >> 31:
             if len(output) + size > expected:
                 raise ValueError('LZ4 block exceeds declared output')
@@ -99,10 +94,10 @@ def _frame(raw, expected):
             start = len(output)
             _expand(data, output, min(expected, start + maximum), start if flags & 32 else 0)
         if flags & 16:
-            take(4)
+            frame.skip(4)
     if flags & 4:
-        take(4)
-    if at != len(raw):
+        frame.skip(4)
+    if frame.pos != len(raw):
         raise ValueError('trailing LZ4 bytes')
     return output
 
