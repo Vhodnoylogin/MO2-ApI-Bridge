@@ -1,7 +1,576 @@
 {
   "dateZone": "Europe/Moscow",
-  "datePolicy": "createdOn — дата постановки цели. Для восстановленных целей dateSource указывает первый подтверждённый этап работы, если точная дата поручения неизвестна. completedOn остаётся пустой строкой до достижения цели.",
+  "datePolicy": "Даты по московскому времени из переписки. completedOn — дата подтверждённого результата или пустая строка. open — требуется работа или проверка, superseded — поручение заменено, done — выполнено. Для заменённых целей указана дата отмены supersededOn.",
   "goals": [
+    {
+      "id": "BR-004",
+      "goal": "Проверить автоматическую доставку контекста AGPK для Bridge.",
+      "createdOn": "2026-12-16",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-16",
+      "status": "done",
+      "evidence": "Диагностика 16.12. С 24.12 AGPK отключён."
+    },
+    {
+      "id": "BR-005",
+      "goal": "Сократить код и число файлов без потери ответственности классов и контрактов, измерить производительность и предложить расширение API.",
+      "createdOn": "2026-12-16",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-16",
+      "status": "done",
+      "evidence": "abf95d0, 2cc8cee, architecture/graph/bridge-contracts-20261216.md"
+    },
+    {
+      "id": "BR-006",
+      "goal": "Реализовать точечный анализ файлов мода с отдельными сведениями диска и VFS через POST /analyze/paths.",
+      "createdOn": "2026-12-16",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-16",
+      "status": "done",
+      "evidence": "8a909da"
+    },
+    {
+      "id": "BR-007",
+      "goal": "Провести аудит хронологии доказательств, контрактов, конфликтов, смены профиля и отзывчивости на изолированном MO2. Сравнить старые запросы с новым.",
+      "createdOn": "2026-12-16",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-16",
+      "status": "done",
+      "evidence": "architecture/graph/product-evidence/bridge-live-1216.md"
+    },
+    {
+      "id": "BR-008",
+      "goal": "Подготовить планы и предварительные модели для шести согласованных исправлений, согласовать регистрацию требований без самостоятельной смены общей базы.",
+      "createdOn": "2026-12-16",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-16",
+      "status": "done",
+      "evidence": "architecture/graph/functional/bridge-six-w4.md, architecture/graph/product-plans/bridge-successors-w4-review.md"
+    },
+    {
+      "id": "BR-009",
+      "goal": "Отклонять неточное имя мода до чтения поставщиков файлов.",
+      "createdOn": "2026-12-16",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-16",
+      "status": "done",
+      "evidence": "fa9bac9"
+    },
+    {
+      "id": "BR-010",
+      "goal": "Проверить границу потоков /analyze/paths. Вызовы MO2 выполнять в Qt, файловые проверки вне Qt, передавать только неизменяемые данные.",
+      "createdOn": "2026-12-16",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "",
+      "status": "open",
+      "evidence": "Нужны замеры потоков и задержки окна при медленном диске. bridge-qt-boundary"
+    },
+    {
+      "id": "BR-011",
+      "goal": "Проверять корень мода и всю цепочку каталогов при точечном чтении. Отличать отсутствующий файл от недоступного или перенаправленного пути.",
+      "createdOn": "2026-12-16",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "",
+      "status": "open",
+      "evidence": "Проверки Research не подтверждают весь набор случаев /analyze/paths. bridge-path-ancestry"
+    },
+    {
+      "id": "BR-012",
+      "goal": "Аннулировать весь пакет результатов при изменении профиля, порядка, плагинов или поколения операции Bridge во время чтения.",
+      "createdOn": "2026-12-16",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "",
+      "status": "open",
+      "evidence": "Смена профиля проверена. Требуется подтвердить отдельные изменения активности и приоритета плагинов. bridge-plugin-stability"
+    },
+    {
+      "id": "BR-013",
+      "goal": "Проверить замену одноразового мода без подтверждения и с ним, включая исходные байты, метаданные, корзину и уборку.",
+      "createdOn": "2026-12-16",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "",
+      "status": "open",
+      "evidence": "Основные сценарии замены прошли в 2.4.0. Полный набор критериев bridge-replace-oracle не подтверждён."
+    },
+    {
+      "id": "BR-014",
+      "goal": "Подтвердить полную эквивалентность 36 исходных HTTP-привязок, включая авторизацию, повторы и исключение параллельных изменений.",
+      "createdOn": "2026-12-16",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "",
+      "status": "superseded",
+      "supersededOn": "2026-12-25",
+      "evidence": "Сравнение выполнено частично. 25.12 владелец поручил объединить и удалить лишние маршруты. Восстанавливать старый API не требуется."
+    },
+    {
+      "id": "BR-015",
+      "goal": "Завершить формальную приёмку всех шести пунктов по Workflow 4.",
+      "createdOn": "2026-12-16",
+      "targetGameVersions": [],
+      "completedOn": "",
+      "status": "superseded",
+      "supersededOn": "2026-12-24",
+      "evidence": "Пройден первый пункт. 24.12 владелец отключил этот процесс. Технические цели учитываются отдельно."
+    },
+    {
+      "id": "BR-016",
+      "goal": "Реорганизовать репозиторий независимо от AGPK, сохранить архитектуру, историю, доказательства и тесты, удалить лишние инструкции и отправить изменения в GitHub.",
+      "createdOn": "2026-12-24",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-24",
+      "status": "done",
+      "evidence": "1e3c8a4, architecture/README.md"
+    },
+    {
+      "id": "BR-017",
+      "goal": "Упростить классы, диалоги Qt и запуск программ, проверить установку, замену и восстановление в двух реальных MO2. Подготовить кандидат 2.4.0.",
+      "createdOn": "2026-12-24",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-24",
+      "status": "done",
+      "evidence": "6c854ec, c3e3cfb. По 71 проверке SE и VR."
+    },
+    {
+      "id": "BR-018",
+      "goal": "Указать свободное распространение по MIT в репозитории и поставке.",
+      "createdOn": "2026-12-24",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-24",
+      "status": "done",
+      "evidence": "293fe10, LICENSE"
+    },
+    {
+      "id": "BR-019",
+      "goal": "Оценить полезность функций Bridge и ограничения автоматизации, определить приоритеты для 2.5.0.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "Обзор от 25.12 и согласованные замечания к нему."
+    },
+    {
+      "id": "BR-020",
+      "goal": "Оставить один штатный механизм установки с предварительной проверкой и проверкой результата.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "6db5fa8, /install/preview, /install, /install/verify"
+    },
+    {
+      "id": "BR-021",
+      "goal": "Дать агенту детерминированный разбор FOMOD до установки, включая варианты, требования, конфликты и итоговые пути.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "6db5fa8, /fomod/options, /fomod/validate, /fomod/plan"
+    },
+    {
+      "id": "BR-022",
+      "goal": "Копировать профиль с изменением локальных настроек и сохранений только в неактивной копии.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "/profiles/clone в v2.5.0"
+    },
+    {
+      "id": "BR-023",
+      "goal": "Обеспечить откат внесённых изменений, включая установку, удаление, замену и приоритеты.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "",
+      "status": "open",
+      "evidence": "Доступны обратные операции и восстановление отдельных состояний. API.md прямо ограничивает восстановление изменённых файлов и внешних эффектов."
+    },
+    {
+      "id": "BR-024",
+      "goal": "Показывать зависимости, проблемы мастеров и каскадные последствия переключения нескольких модов до применения.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "/dependencies, /diagnostics, /mods/preview, /plugins/state"
+    },
+    {
+      "id": "BR-025",
+      "goal": "Разделить получение снимка сборки и сравнение двух снимков.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "/snapshot и /snapshot/diff"
+    },
+    {
+      "id": "BR-026",
+      "goal": "Показывать содержимое Overwrite и конфликты файлов с учётом альтернативных поставщиков.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "v2.5.0, API.md, раздел Virtual Data and Overwrite"
+    },
+    {
+      "id": "BR-027",
+      "goal": "Дать агенту безопасный статический разбор архитектуры и импортов DLL без загрузки кода в MO2.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "/runtime/dll"
+    },
+    {
+      "id": "BR-028",
+      "goal": "Расширить диагностику DLL с учётом версии игры, SKSE, наличия зависимостей, метаданных и ошибок загрузки.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "",
+      "status": "open",
+      "evidence": "Подтверждены статические данные PE. Полная сверка с журналами SKSE не подтверждена."
+    },
+    {
+      "id": "BR-029",
+      "goal": "Проверить автоматический запуск внешнего LOOT через Bridge для анализа списка модов.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "",
+      "status": "open",
+      "evidence": "API.md описывает /run/preview и /run. Нет подтверждения сквозного получения результата LOOT."
+    },
+    {
+      "id": "BR-030",
+      "goal": "Вынести справочник маршрутов из README в API.md, разделить сложные операции на простые и проверить их реализацию.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "6db5fa8, development/src/main/plugin_mo2aibridge/API.md"
+    },
+    {
+      "id": "BR-031",
+      "goal": "Скачать и изучить исходники MO2, повторно сопоставить их с Bridge, добавить события и пакетное переключение модов, ускорить поиск поставщиков.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "Аудит MO2 2.5.2 от 25.12, /events, /toggle, /vfs/lookup"
+    },
+    {
+      "id": "BR-032",
+      "goal": "Объединить файлы и каталоги в /vfs, одиночное и групповое чтение плагинов в /plugins с выбором полей.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "v2.5.0"
+    },
+    {
+      "id": "BR-033",
+      "goal": "Показывать зарегистрированные программы MO2 и их параметры при предварительной проверке запуска.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "/programs, /run/preview. Проверено на SE и VR."
+    },
+    {
+      "id": "BR-034",
+      "goal": "Регистрировать, изменять и переименовывать программы MO2 с сохранением настроек.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "Проверки на SE и VR 25.12."
+    },
+    {
+      "id": "BR-035",
+      "goal": "Попарно проверить маршруты и внутренние функции, убрать логические и технические дубли и повторно проверить через очередь.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "Испытания кандидата 2.5.0 от 25.12."
+    },
+    {
+      "id": "BR-036",
+      "goal": "Передать набор маршрутов и готовность стендов Skyrim Autotest, получить оценку и уведомить Полигон.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "Передано 25.12, получена оценка 55 маршрутов."
+    },
+    {
+      "id": "BR-037",
+      "goal": "Закрепить постоянное разрешение на связь между чатами проекта.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "Общий AGENTS.md, Working across projects"
+    },
+    {
+      "id": "BR-038",
+      "goal": "Собрать 7z, опубликовать 2.5.0 на GitHub с описанием и списком изменений, исправить содержимое main и повторить публикацию с корневой лицензией.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "v2.5.0, 9e6b89b"
+    },
+    {
+      "id": "BR-039",
+      "goal": "Скачать опубликованный архив 2.5.0 и установить на четыре экземпляра MO2.",
+      "createdOn": "2026-12-25",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-25",
+      "status": "done",
+      "evidence": "Отчёт об установке 25.12."
+    },
+    {
+      "id": "BR-040",
+      "goal": "Проверить четыре установки и выяснить причины перезаписи файлов профилей. Повторить запуск тестовых SE и VR через очередь с сохранением штатных изменений.",
+      "createdOn": "2026-12-26",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-26",
+      "status": "done",
+      "evidence": "Два цикла на каждом тестовом экземпляре 26.12."
+    },
+    {
+      "id": "BR-041",
+      "goal": "Опубликовать архив, описание и историю изменений 2.5.0 на Nexus.",
+      "createdOn": "2026-12-26",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-26",
+      "status": "done",
+      "evidence": "Nexus 194799, публикация 26.12."
+    },
+    {
+      "id": "BR-042",
+      "goal": "Реализовать с Foundation и Autotest экспорт сохранённых профилей и проекцию Data, Root, Overwrite, приоритетов и поставщиков плагинов без повторной реализации парсеров.",
+      "createdOn": "2026-12-27",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-27",
+      "status": "done",
+      "evidence": "d986113, 6544be9"
+    },
+    {
+      "id": "BR-043",
+      "goal": "Организовать разработку через develop, dev/* и release_*, сохранять историю и удалять интегрированные рабочие ветки.",
+      "createdOn": "2026-12-27",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-27",
+      "status": "done",
+      "evidence": "Общий AGENTS.md, Branches and releases"
+    },
+    {
+      "id": "BR-044",
+      "goal": "Убирать собственные временные копии, логи и дампы после проверок, хранить рабочие данные на D.",
+      "createdOn": "2026-12-27",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-27",
+      "status": "done",
+      "evidence": "Порядок уборки принят 27.12 и применялся в последующих испытаниях."
+    },
+    {
+      "id": "BR-045",
+      "goal": "Сравнить project с фактической VFS через observe на реальных SE и VR через очередь, включая длинные пути.",
+      "createdOn": "2026-12-27",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-28",
+      "status": "done",
+      "evidence": "0ba3e0b, e41b3f7. Нет необъяснённых расхождений."
+    },
+    {
+      "id": "BR-046",
+      "goal": "Расширить совместный анализ физических слоёв, генераторов, BodySlide, OSP, Pandora, OStim, PG и архивов. Сверить входы повторно и сохранить совместимость чтения CRC.",
+      "createdOn": "2026-12-28",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-28",
+      "status": "done",
+      "evidence": "1411bf6, 9a25149. Независимая сверка Foundation и Autotest."
+    },
+    {
+      "id": "BR-047",
+      "goal": "Сравнить прежние репозитории и рабочие копии, сохранить уникальную историю, тест и модели Lean, проверить и удалить старые копии Bridge.",
+      "createdOn": "2026-12-28",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-28",
+      "status": "done",
+      "evidence": "fe66dd4, 26c35ea. Сохранены 119 коммитов, проверены 23 утверждения Lean."
+    },
+    {
+      "id": "BR-048",
+      "goal": "Закрепить в общей инструкции чтение с любых дисков и размещение своих файлов в рабочем корне на D.",
+      "createdOn": "2026-12-28",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-28",
+      "status": "done",
+      "evidence": "Общий AGENTS.md, Working across projects"
+    },
+    {
+      "id": "BR-049",
+      "goal": "Увеличить лимит VFS до 256 путей с сохранением настроенных ограничений и проверить совместимость с Autotest на реальных SE и VR.",
+      "createdOn": "2026-12-28",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-28",
+      "status": "done",
+      "evidence": "50ec323"
+    },
+    {
+      "id": "BR-050",
+      "goal": "Установить и проверить кандидат 2.6.0 на всех четырёх экземплярах через очередь.",
+      "createdOn": "2026-12-28",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-28",
+      "status": "done",
+      "evidence": "Проверки 28.12, f5960f3."
+    },
+    {
+      "id": "BR-051",
+      "goal": "Подготовить и выпустить 2.6.0 на GitHub с архивом, описанием и чейнджлогом, синхронизировать develop и удалить ветку релиза.",
+      "createdOn": "2026-12-28",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-28",
+      "status": "done",
+      "evidence": "v2.6.0"
+    },
+    {
+      "id": "BR-052",
+      "goal": "Выделить Research рядом с плагином в src/main, описать для пользователей и агентов, устранить дубли лицензии и документации, передать Autotest новый путь без старого адаптера.",
+      "createdOn": "2026-12-28",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-28",
+      "status": "done",
+      "evidence": "6468cd1, README и API.md"
+    },
+    {
+      "id": "BR-053",
+      "goal": "Поставлять Research отдельным опциональным архивом для Bridge 2.6.5 с запуском и управлением через API агента.",
+      "createdOn": "2026-12-28",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-28",
+      "status": "done",
+      "evidence": "6468cd1, af84de9"
+    },
+    {
+      "id": "BR-054",
+      "goal": "Отправить ветку кандидата 2.6.5 и установить расширение на четыре контура без публикации на этом этапе.",
+      "createdOn": "2026-12-28",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-28",
+      "status": "done",
+      "evidence": "Установка 28.12 на SE, VR и обоих тестовых экземплярах."
+    },
+    {
+      "id": "BR-055",
+      "goal": "Разделить неполноту активного профиля и недоступные ссылки отключённых модов. Проверить все профили VR Test.",
+      "createdOn": "2026-12-28",
+      "targetGameVersions": ["Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-28",
+      "status": "done",
+      "evidence": "571e032, 834419a"
+    },
+    {
+      "id": "BR-056",
+      "goal": "Запускать полный анализ совместимости через API Research без Research.cmd и дублирования движка. Сверить профили SE и VR без игры.",
+      "createdOn": "2026-12-28",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-28",
+      "status": "done",
+      "evidence": "c4b8e48, 0f21c39"
+    },
+    {
+      "id": "BR-057",
+      "goal": "Перенести движок и тесты совместимости в Research, оставить в Autotest клиент Bridge. Сравнить результаты до и после.",
+      "createdOn": "2026-12-29",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-29",
+      "status": "done",
+      "evidence": "8e2ef9a, 7e10960. Совпадение по 39 профилям."
+    },
+    {
+      "id": "BR-058",
+      "goal": "Объяснить расхождение статусов загрузок SE и VR, различать общую метку архива и фактическую установку в конкретном экземпляре.",
+      "createdOn": "2026-12-29",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-29",
+      "status": "done",
+      "evidence": "c0453f0. Режим downloads, проверено 1114 архивов."
+    },
+    {
+      "id": "BR-059",
+      "goal": "Передать Foundation исследование и установку подходящих для SE и VR версий через Bridge.",
+      "createdOn": "2026-12-29",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-29",
+      "status": "done",
+      "evidence": "Foundation подтвердил обновление RaceMenu SE, PLANCK и Physical Collision VR, отдельные Address Library. Проверены 93 файла."
+    },
+    {
+      "id": "BR-060",
+      "goal": "Закрепить частые коммиты, отправку проверенных блоков в рабочие ветки и запрет выпуска без согласия владельца.",
+      "createdOn": "2026-12-29",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-29",
+      "status": "done",
+      "evidence": "Общий AGENTS.md, Branches and releases"
+    },
+    {
+      "id": "BR-061",
+      "goal": "Добавить в MO2 отдельную кнопку анализа активного профиля с отчётом, сохранить тихий вызов агента и объяснить границы детерминированного анализа.",
+      "createdOn": "2026-12-29",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-29",
+      "status": "done",
+      "evidence": "545eb3e, bf5c3b7"
+    },
+    {
+      "id": "BR-062",
+      "goal": "Обновить четыре установки и поручить Foundation оценить полноту и полезность окна в сравнении с API.",
+      "createdOn": "2026-12-29",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-29",
+      "status": "done",
+      "evidence": "Проверены 29 постоянных профилей, 9589 строк. Получены замечания Foundation."
+    },
+    {
+      "id": "BR-063",
+      "goal": "Передавать очереди состояние загрузок, защищать MO2 от закрытия при скачивании и автоматически продолжать ожидание после завершения, включая поздние загрузки.",
+      "createdOn": "2026-12-29",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-29",
+      "status": "done",
+      "evidence": "d37b5c2, 12bd11f, 8f23242, 36cbdc4"
+    },
+    {
+      "id": "BR-064",
+      "goal": "Согласованно обновить четыре Bridge, тестовые Autotest 0.6.4 и очередь 0.5.5. Проверить связку через реальные MO2 без запуска игр со стороны Bridge.",
+      "createdOn": "2026-12-29",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-29",
+      "status": "done",
+      "evidence": "Восемь контрольных загрузок, защита закрытия и восстановление на SE и VR."
+    },
+    {
+      "id": "BR-065",
+      "goal": "Проверить автономность Research и подготовить выпуск без обязательной зависимости от очереди или Autotest.",
+      "createdOn": "2026-12-29",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "Шесть режимов работают самостоятельно. Подтверждено 30.12."
+    },
+    {
+      "id": "BR-066",
+      "goal": "Выпустить 2.6.5 с двумя архивами на GitHub, синхронизировать develop и удалить ветку релиза.",
+      "createdOn": "2026-12-29",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-29",
+      "status": "done",
+      "evidence": "v2.6.5"
+    },
     {
       "id": "BR-001",
       "goal": "Исключить смену профиля во время отложенного закрытия MO2 и сообщать клиентам о предстоящем закрытии.",
@@ -9,7 +578,8 @@
       "dateSource": "acfd5f0",
       "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
       "completedOn": "2026-12-30",
-      "evidence": "81c315c, 41e202c"
+      "evidence": "81c315c, 41e202c",
+      "status": "done"
     },
     {
       "id": "BR-002",
@@ -17,7 +587,8 @@
       "createdOn": "2026-12-30",
       "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
       "completedOn": "2026-12-30",
-      "evidence": "5e4cfd6, 6c03040, 44cd2a7"
+      "evidence": "5e4cfd6, 6c03040, 44cd2a7",
+      "status": "done"
     },
     {
       "id": "BR-003",
@@ -25,7 +596,207 @@
       "createdOn": "2026-12-30",
       "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
       "completedOn": "2026-12-30",
-      "evidence": "44cd2a7. Проверены 34 профиля. В VR Simple и Nudity подтверждены все 378 поставщиков моделей с расхождениями."
+      "evidence": "44cd2a7. Проверены 34 профиля. В VR Simple и Nudity подтверждены все 378 поставщиков моделей с расхождениями.",
+      "status": "done"
+    },
+    {
+      "id": "BR-067",
+      "goal": "Опубликовать на Nexus основной Bridge и опциональный Research 2.6.5 с описанием и чейнджлогом без упоминания очереди и Autotest.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "Nexus 194799. Исходная поставка заменена ревизией 2."
+    },
+    {
+      "id": "BR-068",
+      "goal": "Разобрать карантин Research, направить запрос в поддержку и проверить состав архива.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "Запрос отправлен 30.12. Конкретный триггер сканера площадкой не подтверждён."
+    },
+    {
+      "id": "BR-069",
+      "goal": "Убрать встроенный Python, использовать установленный CPython 3.11+ x64 и указать официальный источник в разделе установки. Сократить описание файла.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "49f36dc, 45c28dc, проверка страницы 30.12."
+    },
+    {
+      "id": "BR-070",
+      "goal": "Заменить архивы 2.6.5 на GitHub и Nexus, убрать прежние файлы в архив, вернуть 2.3.9 в Old files и оставить 2.3.8 и старше в архиве.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "v2.6.5-r2, файлы Nexus 871085 и 871086, проверка 30.12."
+    },
+    {
+      "id": "BR-071",
+      "goal": "Изучить одноимённый плагин Nexus Site 2061 и сопоставить назначение и протоколы.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "Сравнение TCP и HTTP от 30.12. Переименование не поручалось."
+    },
+    {
+      "id": "BR-072",
+      "goal": "Сопоставить настройки разрешений Nexus с MIT и совместить переключатели с полным текстом лицензии.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "Сохранены восемь разрешений и MIT, 30.12."
+    },
+    {
+      "id": "BR-073",
+      "goal": "Опубликовать снимки интерфейса Research на странице мода.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "Четыре изображения и подписи проверены в галерее Nexus 194799."
+    },
+    {
+      "id": "BR-074",
+      "goal": "Установить скачанную с Nexus ревизию 2 на все контуры после безопасного выхода из разрешённого экземпляра SE.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "376 файлов совпали, прочитаны 30 профилей."
+    },
+    {
+      "id": "BR-075",
+      "goal": "Разобрать оставшиеся ветки и очистить завершённые ветки с сохранением истории и правил разработки.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "e434dbc, синхронизация main и develop после 2.7.0."
+    },
+    {
+      "id": "BR-076",
+      "goal": "Упростить код Bridge и Research, объединить индексы, чтение ресурсов и проверки состояния, устранить повторные обходы и измерить скорость.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "41e202c. На пяти профилях VR время сократилось с 208,0 до 157,9 с."
+    },
+    {
+      "id": "BR-077",
+      "goal": "Пересмотреть сигнатуры API и интеграцию Autotest, сократить число запросов и объём ответов.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "b5bfd5e, 3a48bf3. Совместный снимок session и ping, выбор полей, причины отсрочки закрытия."
+    },
+    {
+      "id": "BR-078",
+      "goal": "Проверить и описать происхождение внешних компонентов, версии, интерфейсы и сборку поставки Bridge.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "c0eba26, 9682c23. Общие модули закреплены за исходниками. Драйвер отсутствует в Bridge."
+    },
+    {
+      "id": "BR-079",
+      "goal": "Согласовать требование DevBench 1.44.0 в API и на Nexus, проверку драйвера и пересборку зависимостей с владельцем Autotest.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "Выполнено в Skyrim Autotest 0.7.0, Nexus 194830. Проверены архивы клиента. Это не зависимости Bridge."
+    },
+    {
+      "id": "BR-080",
+      "goal": "Оставить внутреннюю инструкцию агента на английском и описать безопасный выход из блокирующего экземпляра MO2.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "12692b8"
+    },
+    {
+      "id": "BR-081",
+      "goal": "Установить первый кандидат 2.7.0 на четыре контура, проверить SE и VR через очередь и уточнить текст установки.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "c16e43e, 63a2015"
+    },
+    {
+      "id": "BR-082",
+      "goal": "Установить итоговый кандидат 2.7.0 на четыре контура и проверить с Autotest 0.7.0 в реальном MO2.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "41e202c, проверка 30.12."
+    },
+    {
+      "id": "BR-083",
+      "goal": "Описать изменения и выпустить Bridge и Research 2.7.0 на GitHub и Nexus с обоими архивами, синхронизировать ветки и убрать релизную ветку.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "v2.7.0, 41e202c, Nexus 194799"
+    },
+    {
+      "id": "BR-084",
+      "goal": "Проверить установку релизных файлов на всех стендах и исследовать задержку проверки Research на Nexus.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "408 файлов совпали. В архиве нет исполняемых библиотек. Nexus завершил проверку со статусом Safe to use."
+    },
+    {
+      "id": "BR-085",
+      "goal": "Проверить релиз на четырёх MO2 с установленными Autotest 0.7.0 и Launch Queue 0.6.0 без запуска игр.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "Проверка 30.12 по 32 профилям."
+    },
+    {
+      "id": "BR-086",
+      "goal": "Передать результаты Foundation и получить разбор проблем сборок с вариантами исправлений.",
+      "createdOn": "2026-12-30",
+      "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
+      "completedOn": "2026-12-30",
+      "status": "done",
+      "evidence": "Foundation проверил VR poison VFX, Dos-Sashwench.osp и расхождения CRC моделей. Изменять сборки не поручалось."
+    },
+    {
+      "id": "BR-087",
+      "goal": "Вести в goals.md JSON-реестр целей с датами постановки, завершения и версиями игры.",
+      "createdOn": "2026-12-31",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-31",
+      "status": "done",
+      "evidence": "7a76f6b"
+    },
+    {
+      "id": "BR-088",
+      "goal": "Восстановить цели из истории чата, включая незавершённые, с указанием подтверждений и границ проверки.",
+      "createdOn": "2026-12-31",
+      "targetGameVersions": [],
+      "completedOn": "2026-12-31",
+      "status": "done",
+      "evidence": "Сверка сообщений с 16 по 31 декабря, истории Git и результатов испытаний."
     }
-  ]
+  ],
+  "scope": "Поручения по Bridge из этого чата. Повторные запросы объединены. Версии игры обозначают целевые контуры, а не ограничение совместимости или доказательство запуска игры. Пустой список означает независимость от версии игры."
 }
