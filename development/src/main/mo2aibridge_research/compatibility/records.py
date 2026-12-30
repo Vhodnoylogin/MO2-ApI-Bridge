@@ -6,9 +6,8 @@ from pathlib import Path
 import os
 import stat
 from struct import Struct, unpack_from
-import zlib
 
-from . import vmad
+from . import members, vmad
 
 
 @contextmanager
@@ -150,14 +149,7 @@ def payload(blob, at, end, flags):
     size, = unpack_from('<I', blob, at)
     if size > _MAX_RECORD:
         raise ValueError('oversized compressed record')
-    inflate = zlib.decompressobj()
-    try:
-        raw = inflate.decompress(blob[at + 4:end], size + 1)
-    except zlib.error as exc:
-        raise ValueError('broken compressed record') from exc
-    if len(raw) != size or not inflate.eof or inflate.unused_data:
-        raise ValueError('compressed record length mismatch')
-    return raw
+    return members.inflate(blob[at + 4:end], size, 'compressed record')
 
 
 @dataclass(slots=True)

@@ -131,6 +131,38 @@ class ResourceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 members.decode(data, version, maximum)
 
+    def test_lz4_overlap_extensions_and_block_boundaries(self):
+        def frame(size, *blocks, flags=0x60):
+            raw = pack('<II3B', size, 0x184D2204, flags, 0x40, 0)
+            return raw + b''.join(pack('<I', len(block)) + block for block in blocks) + bytes(4)
+
+        # One literal sequence, a match longer than its offset, then a terminal literal.
+        seq = b'\x3fabc\x03\x00\xff\x01\x50final'
+        self.assertEqual(members.decode(frame(283, seq), 105, 300), b'abc' * 92 + b'abfinal')
+        literal = bytes(range(255)) + b'long-literal-data'
+        block = b'\xf0\xff' + bytes([len(literal)-270]) + literal
+        self.assertEqual(members.decode(frame(len(literal), block), 105, 300), literal)
+        first, second = b'\x40abcd', b'\x00\x04\x00\x50final'
+        linked = frame(13, first, second, flags=0x40)
+        self.assertEqual(members.decode(linked, 105, 20), b'abcdabcdfinal')
+        for invalid in (frame(13, first, second), frame(282, seq), frame(284, seq),
+                        frame(4, b'\x00\x00\x00'), frame(9, b'\x1fa\x01\x00\xff'),
+                        frame(15, b'\xf0'), frame(5, b'\x50abcd'), frame(6, b'\x10a\x01'),
+                        frame(65537, b'\x1fa\x01\x00' + b'\xff' * 256 + b'\xed')):
+            with self.subTest(encoded=invalid[:18]), self.assertRaises(ValueError):
+                members.decode(invalid, 105, 65537)
+
+    def test_records_and_archives_enforce_the_same_zlib_bounds(self):
+        def record(data):
+            return records.payload(data, 0, len(data), 0x40000)
+
+        data = zlib.compress(b'expected')
+        for read in (record, lambda raw: members.decode(raw, 104, 32)):
+            self.assertEqual(read(pack('<I', 8) + data), b'expected')
+            for size, raw in ((7, data), (9, data), (8, data[:-1]), (8, data + data), (1, b'x')):
+                with self.subTest(size=size, raw=raw), self.assertRaises(ValueError):
+                    read(pack('<I', size) + raw)
+
     def test_model_hints_do_not_resolve_a_literal_armor_link(self):
         from types import SimpleNamespace as Obj
         addon, armor = ('a.esp', 1), ('a.esp', 2)
