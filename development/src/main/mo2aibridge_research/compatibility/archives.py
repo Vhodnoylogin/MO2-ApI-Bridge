@@ -1,5 +1,4 @@
 """Index Skyrim BSA candidates and read bounded members into memory, never onto disk."""
-from pathlib import Path
 import re
 from struct import Struct
 
@@ -11,8 +10,8 @@ _DIRECTORY = {104: Struct('<QII'), 105: Struct('<QIIQ')}
 _FILE = Struct('<QII')
 
 
-def resources(blob):
-    return set(index(blob))
+MEMBER_EXTENSIONS = ('.nif', '.pex', '.hkx', '.dds', '.tri', '.xml', '.swf', '.wav', '.xwm')
+_SUFFIXES = tuple(ext.encode('ascii') for ext in MEMBER_EXTENSIONS)
 
 
 def index(blob):
@@ -51,7 +50,7 @@ def index(blob):
                 raise ValueError('missing BSA filename')
             raw = blob[strings:stop]
             strings = stop + 1
-            if raw.lower().endswith((b'.nif', b'.pex', b'.hkx', b'.dds', b'.tri', b'.xml', b'.swf', b'.wav', b'.xwm')):
+            if raw.lower().endswith(_SUFFIXES):
                 name = text(raw).casefold()
                 path = (folder + '/' + name).lstrip('/')
                 if ('/' in name or '\\' in name or ':' in path or '..' in path.split('/')
@@ -131,35 +130,17 @@ def primary_order(game, profile, vr, documents):
     return list(dict.fromkeys(name for items in entries.values() for name in items))
 
 
-def configured_archives(game, profile, vr, documents):
-    return set(primary_order(game, profile, vr, documents))
-
-
 def inferred_order(primary, available, active, *, vr=False, hints=()):
-    """Predict a read order. It is not a sample from the running resource manager."""
-    order = dict.fromkeys(name for name in primary if name in available)
+    """Map predicted mounts to their first evidence in load order."""
+    order = dict.fromkeys((name for name in primary if name in available), 'ini')
     extra = 'skyrim_vr - main.bsa'
     if vr and extra in hints and extra in available and 'skyrimvr.esm' in active:
-        order[extra] = None
+        order.setdefault(extra, 'vr_primary_and_archives_txt')
     for plugin in active:
-        stem = Path(plugin).stem
+        if not plugin.endswith(('.esp', '.esm', '.esl')):
+            continue
         for suffix in ('.bsa', ' - textures.bsa'):
-            if stem + suffix in available:
-                order[stem + suffix] = None
-    return list(order)
-
-
-def source(name, listed, plugins, *, vr=False, hints=()):
-    """Evidence for a candidate, never a claim about the running archive set."""
-    if name in listed:
-        return 'ini'
-    if vr and name == 'skyrim_vr - main.bsa' and name in hints and 'skyrimvr.esm' in plugins:
-        return 'vr_primary_and_archives_txt'
-    stem = Path(name).stem.removesuffix(' - textures')
-    if any(stem + ext in plugins for ext in ('.esp', '.esl', '.esm')):
-        return 'plugin_stem'
-    return None
-
-
-def enabled(name, listed, plugins, **options):
-    return source(name, listed, plugins, **options) is not None
+            name = plugin[:-4] + suffix
+            if name in available:
+                order.setdefault(name, 'plugin_stem')
+    return order

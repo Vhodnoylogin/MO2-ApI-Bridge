@@ -23,6 +23,7 @@ import time
 
 from . import i18n
 from .base import NativeOperationError, path_key as _canonical
+from .nativelists import MODS, UI_VERSIONS
 
 
 class NativeRemovalError(NativeOperationError):
@@ -48,17 +49,8 @@ def _target(organizer, name, path):
 
 
 def _source(view):
-    from PyQt6.QtCore import QAbstractProxyModel
-
-    model = view.model()
-    seen = set()
-    while isinstance(model, QAbstractProxyModel):
-        if id(model) in seen or len(seen) >= 3:
-            raise NativeRemovalError('mod-model-unavailable')
-        seen.add(id(model))
-        model = model.sourceModel()
-    if (model is None or model.metaObject().className() != 'ModList'
-            or model.columnCount() != 11):
+    model = MODS.source(view)
+    if model is None:
         raise NativeRemovalError('mod-model-unavailable')
     return model
 
@@ -101,7 +93,7 @@ def remove(organizer, name, path, *, timeout, poll_ms, before_confirm):
     try:
         from PyQt6.QtCore import (QCoreApplication, QModelIndex, QSignalBlocker,
                                  QThread, QTimer)
-        from PyQt6.QtWidgets import QApplication, QDialog, QMessageBox, QTreeView
+        from PyQt6.QtWidgets import QApplication, QDialog, QMessageBox
     except ImportError as exc:
         raise NativeRemovalError('qt-unavailable', receipt) from exc
     app = QApplication.instance()
@@ -122,18 +114,16 @@ def remove(organizer, name, path, *, timeout, poll_ms, before_confirm):
         receipt['removed'] = receipt['folderAbsent'] and receipt['modAbsent']
 
     try:
-        if organizer.appVersion().canonicalString() not in ('2.5.2', '2.5.2.0'):
+        if organizer.appVersion().canonicalString() not in UI_VERSIONS:
             raise NativeRemovalError('unsupported-mod-ui-version')
         windows = [w for w in app.topLevelWidgets()
                    if w.metaObject().className() == 'MainWindow' and w.isVisible()]
         if len(windows) != 1 or not windows[0].isEnabled():
             raise NativeRemovalError('mod-window-unavailable')
         window = windows[0]
-        views = window.findChildren(QTreeView, 'modList')
-        if (len(views) != 1 or views[0].metaObject().className() != 'ModListView'
-                or not views[0].isEnabled()):
+        view = MODS.view(window, 'modList')
+        if view is None or not view.isEnabled():
             raise NativeRemovalError('mod-view-unavailable')
-        view = views[0]
         model = _source(view)
         _target(organizer, name, path)
         row, names = _row(organizer, model, name)

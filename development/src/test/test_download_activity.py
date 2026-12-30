@@ -1,4 +1,5 @@
 """Transfer lifecycle driven by the same unfiltered Qt fixture used for installation."""
+from concurrent.futures import ThreadPoolExecutor
 from importlib import import_module
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ if not adapter.QApplication:
     raise SystemExit(77)
 
 activity = import_module(adapter.common.NAME + '.downloadactivity')
+runtime = import_module(adapter.common.NAME + '.runtime')
 Services = import_module(adapter.common.NAME + '.services').Services
 
 
@@ -27,7 +29,9 @@ class Transfers(unittest.TestCase):
         self.fx.setUp()
         self.addCleanup(self.fx.tearDown)
         self.model = self.fx.model
-        self.svc = Services(self.fx.organizer, lambda f, **_: f(), self.fx.temp.name)
+        runner = runtime.MainThreadRunner()
+        self.addCleanup(runner.close)
+        self.svc = Services(self.fx.organizer, runner.call, self.fx.temp.name)
         self.monitor = self.svc.ctx.downloads
         self.addCleanup(self.monitor.close)
         self.clock = 10000
@@ -119,8 +123,21 @@ class Transfers(unittest.TestCase):
 
     def test_translations_and_collisions(self):
         tr = {'Pending': 'Ожидание', 'Installed': 'Установлен'}
-        self.assertEqual(activity.labels(lambda _, text: tr.get(text, text))['Ожидание'], 'pending')
-        self.assertEqual(activity.labels(lambda *_: 'ambiguous')['ambiguous'], 'unknown')
+        labels = activity.download_labels(lambda _, text: tr.get(text, text))
+        self.assertEqual(labels['Ожидание'], 'pending')
+        self.assertEqual(labels['Установлен'], 'Installed')
+        self.assertEqual(activity.download_labels(lambda *_: 'ambiguous')['ambiguous'], 'unknown')
+        for conflict in ('Started', 'Uninstalled', 'Downloaded'):
+            tr[conflict] = 'Установлен'
+            with patch('PyQt6.QtCore.QCoreApplication.translate',
+                       side_effect=lambda _, text: tr.get(text, text)):
+                self.model.status = 'Установлен'
+                self.monitor.refresh()
+                self.status('unknown')
+                with self.assertRaises(adapter.native.NativeInstallError) as error:
+                    adapter.native.observe_downloads(self.fx.organizer, self.fx.archive)
+                self.assertEqual(error.exception.code, 'download-not-complete')
+            del tr[conflict]
 
     def start_with_pauses(self, *, size=0, duplicate=False, late=False, stamp_offset=0):
         from PyQt6.QtCore import QDateTime
@@ -264,6 +281,87 @@ class Transfers(unittest.TestCase):
             delayed.call_args.args[1]()
             close.assert_called_once_with()
 
+    def http_client(self):
+        get, post, fresh = self.svc.routes()
+        token = runtime.new_token()
+        srv, port = runtime.serve(0, runtime.make_handler(token, get, post, self.svc.ctx.operations, fresh))
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        pool = self.enterContext(ThreadPoolExecutor(max_workers=1))
+
+        def request(route, data=None):
+            future = pool.submit(adapter.common.ask, port, route, token, data)
+            self.assertTrue(adapter.common.drain_until(future.done))
+            status, result = future.result()
+            self.assertEqual(status, 200, result)
+            return result
+        return request
+
+    @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
+    def test_close_and_profile_handoff_share_one_reservation(self):
+        request = self.http_client()
+        body = self.close_request()
+        switch = {key: body[key] for key in ('expectedProfile', 'expectedInstance',
+                                             'expectedServerBootId', 'iUnderstandTheRisk')}
+        switch.update(profile='Incoming', operationId='handoff')
+        mutation = self.svc.ctx.mutations
+        before = mutation.observation()
+        self.assertIs(request('/session')['mo2ClosePending'], False)
+        with patch('PyQt6.QtCore.QTimer.singleShot') as timer, patch.object(self.fx.window, 'close') as close, \
+                patch.object(self.svc.profileops, 'select_native') as select:
+            accepted = request('/window', dict(body, operationId='owner-close'))
+            self.assertTrue(accepted['requested'])
+            self.assertTrue(accepted['operation']['terminal'])
+            pending = request('/session')
+            self.assertIs(pending['mo2ClosePending'], True)
+            self.assertEqual(pending['mutation'], {'op': 'mo2Close', 'serverBootId': body['expectedServerBootId']})
+            reply = request('/profiles/select', switch)
+            self.assertEqual(reply['operation']['state'], 'refused')
+            self.assertFalse(reply['applied'])
+            self.assertEqual(reply['reason'], 'mutationBusy')
+            self.assertEqual(reply['mutation'], pending['mutation'])
+            select.assert_not_called()
+            close.side_effect = lambda: self.assertTrue(self.svc.session()['mo2ClosePending'])
+            finish = timer.call_args.args[1]
+            finish()
+            finish()
+            close.assert_called_once_with()
+            self.assertFalse(request('/session')['mo2ClosePending'])
+            self.assertEqual(request('/profiles/select', switch)['operation']['id'], reply['operation']['id'])
+            select.assert_not_called()
+            self.assertEqual(mutation.observation(), dict(generation=before['generation'] + 1, active=False))
+            lease = mutation.acquire('profileSelect', self.svc.ctx.boot_id)
+            self.addCleanup(lease.release)
+            with self.assertRaises(ValueError):
+                self.svc.window(body)
+            self.assertFalse(self.svc.session()['mo2ClosePending'])
+            self.assertEqual(timer.call_count, 1)
+
+    @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
+    def test_close_rejects_intervening_write_and_releases_on_timer_error_or_stop(self):
+        body = self.close_request()
+        ctx = self.svc.ctx
+        refresh = self.monitor.refresh
+
+        def changed():
+            refresh()
+            ctx.mutations.acquire('profileSelect', ctx.boot_id).release()
+
+        with patch('PyQt6.QtCore.QTimer.singleShot') as timer, patch.object(self.fx.window, 'close') as close:
+            with patch.object(self.monitor, 'refresh', changed), self.assertRaises(ValueError):
+                self.svc.window(body)
+            timer.assert_not_called()
+            timer.side_effect = RuntimeError('timer unavailable')
+            with self.assertRaisesRegex(RuntimeError, 'timer unavailable'):
+                self.svc.window(body)
+            self.assertIsNone(ctx.mutations.snapshot())
+            timer.side_effect = None
+            self.svc.window(body)
+            self.monitor.close()
+            self.assertIsNone(ctx.mutations.snapshot())
+            timer.call_args.args[1]()
+            close.assert_not_called()
+
     @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
     def test_download_deferral_belongs_to_the_exact_window_operation(self):
         body = dict(self.close_request(), operationId='one')
@@ -283,6 +381,7 @@ class Transfers(unittest.TestCase):
             snapshot['mo2Close']['phase'] = 'changed externally'
             self.assertEqual(record.snapshot()['mo2Close']['phase'], 'beforeQtClose')
             self.assertFalse(self.monitor.closing)
+            self.assertIsNone(self.svc.session()['mutation'])
             deferred = activity.operations.Record('second', '/window', dict(body, operationId='two'))
             with patch.object(activity.operations, 'active', return_value=deferred):
                 refused = self.svc.window(dict(body, operationId='two'))
@@ -300,23 +399,22 @@ class Transfers(unittest.TestCase):
     @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
     def test_deferred_receipt_is_bound_to_original_acknowledgement(self):
         body = dict(self.close_request(), operationId='operation-31')
-        store = self.svc.ctx.operations
+        request = self.http_client()
         with patch('PyQt6.QtCore.QTimer.singleShot') as timer, patch.object(self.fx.window, 'close') as close, \
                 patch.object(self.monitor, 'refresh'):
-            code, response = store.invoke('/window', body, self.svc.window)
-            self.assertEqual(code, 200, response)
-            original = response['operation']
+            original = request('/window', body)['operation']
             self.assertTrue(original['result']['requested'])
             self.assertNotIn('mo2Close', original)
             self.change('Started')
             timer.call_args.args[1]()
-            status = self.svc.operation_status({'id': [original['id']]})
+            status = request('/operations?id=' + original['id'])
+            self.assertFalse(request('/session')['mo2ClosePending'])
             self.assertEqual(status['mo2Close']['phase'], 'beforeQtClose')
             self.assertEqual(status['mo2Close']['operationId'], body['operationId'])
             self.assertEqual(status['result'], original['result'])
             self.assertNotIn('mo2Close', original)
             self.assertEqual(status['state'], 'succeeded')
-            again = store.invoke('/window', body, self.svc.window)[1]['operation']
+            again = request('/window', body)['operation']
             self.assertEqual(again['mo2Close'], status['mo2Close'])
             self.assertEqual(timer.call_count, 1)
             close.assert_not_called()

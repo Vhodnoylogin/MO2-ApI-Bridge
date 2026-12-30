@@ -367,6 +367,18 @@ class NativeDownloadTests(unittest.TestCase):
         self.assertEqual(self.refresh_count, 1)
         self.assertFalse(self.box.isChecked())
 
+    def test_download_proxy_limit_is_checked_before_the_refresh_button(self):
+        for depth in range(2, 10):
+            proxy = QSortFilterProxyModel(self.view)
+            proxy.setSourceModel(self.view.model())
+            self.view.setModel(proxy)
+            if depth <= 8:
+                self.assertIs(native.download_model(self.organizer, self.window)[1], self.model)
+        with self.assertRaises(native.NativeInstallError) as error:
+            native.refresh_downloads(self.organizer, self.archive, require_installed=False)
+        self.assertEqual(error.exception.code, 'download-model-unavailable')
+        self.assertEqual(self.refresh_count, 0)
+
     def test_preinstall_refresh_requires_completed_exact_download(self):
         result = native.refresh_downloads(self.organizer, self.archive, require_installed=False)
         self.assertTrue(result['found'])

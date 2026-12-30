@@ -65,13 +65,16 @@ class ResourceTests(unittest.TestCase):
 
     def test_last_inferred_archive_wins_without_matching_digests(self):
         archive_names = ['p - textures.bsa', 'b.bsa', 'a.bsa', 'skyrim_vr - main.bsa', 'p.bsa']
-        order = archives.inferred_order(['b.bsa', 'a.bsa'], set(archive_names),
-                                        ['skyrimvr.esm', 'p.esp', 'b.esm'], vr=True, hints=archive_names)
+        mounts = archives.inferred_order(['b.bsa', 'a.bsa'], set(archive_names),
+                                         ['skyrimvr.esm', 'p.esp', 'b.esm'], vr=True, hints=archive_names)
+        order = list(mounts)
+        self.assertEqual(list(mounts.values()), ['ini', 'ini', 'vr_primary_and_archives_txt',
+                                                'plugin_stem', 'plugin_stem'])
         self.assertEqual(order, ['b.bsa', 'a.bsa', 'skyrim_vr - main.bsa', 'p.bsa', 'p - textures.bsa'])
         providers = {a: [dict(path=a, size=4, modifiedNs=0)] for a in order}
         with assets.Assets(providers, {}) as resource:
             for i, key in enumerate(order):
-                resource.add(key, {'test.nif': i})
+                resource.add(key, {'test.nif': i}, mounts[key])
             with patch.object(resource, '_member', side_effect=lambda a, d: a.encode()):
                 self.assertEqual(resource.archive_lookup('test.nif'), (zlib.crc32(order[-1].encode()), order[-1]))
                 self.assertIsNone(resource.archive_lookup('absent.nif'))
@@ -85,9 +88,15 @@ class ResourceTests(unittest.TestCase):
         files = {key: [dict(name='A')] for key in ('skse/plugins/one.dll', 'skse/plugins/sub/other.dll',
                  'scripts/a.pex', 'scripts/sub/b.pex', 'meshes/one.nif', 'animations/a.hkx', 'x_distr.ini')}
         with assets.Assets(files, {}) as src:
-            for archive in ('base.bsa', 'patch.bsa'):
+            for archive, origin in [('base.bsa', 'ini'), ('patch.bsa', 'plugin_stem')]:
+                files[archive] = [dict(name=archive[:-4])]
                 src.add(archive, dict.fromkeys(('scripts/a.pex', 'scripts/b.pex', 'meshes/one.nif',
-                    'meshes/other.nif', 'animations/a.hkx', 'animations/b.hkx', 'skse/plugins/two.dll')))
+                    'meshes/other.nif', 'animations/a.hkx', 'animations/b.hkx', 'skse/plugins/two.dll')), origin)
+                self.assertEqual(src.mod_source('scripts/a.pex'), ('A', None))
+                self.assertEqual(src.mod_source('meshes/one.nif'), ('A', None))
+                expected = None if origin == 'ini' else 'patch'
+                self.assertEqual(src.mod_source('scripts/b.pex'), (expected, archive))
+                self.assertEqual(src.mod_source('meshes/other.nif'), (expected, archive))
             self.assertEqual(src.scripts, ['scripts/a.pex', 'scripts/b.pex'])
             self.assertEqual(src.meshes, ['meshes/one.nif', 'meshes/other.nif'])
             self.assertEqual(src.animations, ['animations/a.hkx', 'animations/b.hkx'])
@@ -113,7 +122,7 @@ class ResourceTests(unittest.TestCase):
     def test_broken_archive_never_falls_back(self):
         with assets.Assets({k: [dict(path=k, size=1, modifiedNs=0)] for k in 'ab'}, {}) as source:
             for k in 'ab':
-                source.add(k, {'x.nif': 0})
+                source.add(k, {'x.nif': 0}, 'plugin_stem')
             with patch.object(source, '_member', side_effect=ValueError('bad member')):
                 with self.assertRaises(ValueError):
                     source.archive_lookup('x.nif')
@@ -131,14 +140,45 @@ class ResourceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 members.decode(data, version, maximum)
 
+    def test_lz4_overlap_extensions_and_block_boundaries(self):
+        def frame(size, *blocks, flags=0x60):
+            raw = pack('<II3B', size, 0x184D2204, flags, 0x40, 0)
+            return raw + b''.join(pack('<I', len(block)) + block for block in blocks) + bytes(4)
+
+        # One literal sequence, a match longer than its offset, then a terminal literal.
+        seq = b'\x3fabc\x03\x00\xff\x01\x50final'
+        self.assertEqual(members.decode(frame(283, seq), 105, 300), b'abc' * 92 + b'abfinal')
+        literal = bytes(range(255)) + b'long-literal-data'
+        block = b'\xf0\xff' + bytes([len(literal)-270]) + literal
+        self.assertEqual(members.decode(frame(len(literal), block), 105, 300), literal)
+        first, second = b'\x40abcd', b'\x00\x04\x00\x50final'
+        linked = frame(13, first, second, flags=0x40)
+        self.assertEqual(members.decode(linked, 105, 20), b'abcdabcdfinal')
+        for invalid in (frame(13, first, second), frame(282, seq), frame(284, seq),
+                        frame(4, b'\x00\x00\x00'), frame(9, b'\x1fa\x01\x00\xff'),
+                        frame(15, b'\xf0'), frame(5, b'\x50abcd'), frame(6, b'\x10a\x01'),
+                        frame(65537, b'\x1fa\x01\x00' + b'\xff' * 256 + b'\xed')):
+            with self.subTest(encoded=invalid[:18]), self.assertRaises(ValueError):
+                members.decode(invalid, 105, 65537)
+
+    def test_records_and_archives_enforce_the_same_zlib_bounds(self):
+        def record(data):
+            return records.payload(data, 0, len(data), 0x40000)
+
+        data = zlib.compress(b'expected')
+        for read in (record, lambda raw: members.decode(raw, 104, 32)):
+            self.assertEqual(read(pack('<I', 8) + data), b'expected')
+            for size, raw in ((7, data), (9, data), (8, data[:-1]), (8, data + data), (1, b'x')):
+                with self.subTest(size=size, raw=raw), self.assertRaises(ValueError):
+                    read(pack('<I', size) + raw)
+
     def test_model_hints_do_not_resolve_a_literal_armor_link(self):
-        from types import SimpleNamespace as Obj
         addon, armor = ('a.esp', 1), ('a.esp', 2)
         paths = ('meshes/b_1.nif', 'meshes/mask', 'meshes/none')
-        def entry(kind, links):
-            return Obj(kind=kind, links=links, models=[], attachments=set(), deleted=False)
-        mod = Obj(name='A.esp', entries={addon: entry('ARMA', paths), armor: entry('ARMO', [addon])})
-        rules.content({'a.esp': mod}, {'meshes/b_0.nif', 'meshes/mask.nif'}, self.emit)
+        mod = records.Plugin('A.esp', 1.7, (), False)
+        mod.entries[addon] = records.Entry('ARMA', False, links=paths)
+        mod.entries[armor] = records.Entry('ARMO', False, links=(addon,))
+        rules.content(links.Forms({'a.esp': mod}), {'meshes/b_0.nif', 'meshes/mask.nif'}, self.emit)
         row, = self.rows
         self.assertEqual((row['code'], row['count'], row['paths']), ('missing_model', 3, list(paths)))
         self.assertEqual(row['oppositeWeight'], {paths[0]: 'meshes/b_0.nif'})
@@ -168,10 +208,38 @@ class ResourceTests(unittest.TestCase):
         mesh = 'meshes/a.nif'
         with assets.Assets({mesh: [dict(name='src')]}, {}) as store:
             with patch.object(store, 'extract', return_value=(slots, issues)):
-                counts = meshes.inspect(store, {}, self.emit, {mesh: 'ref'})
+                counts = meshes.inspect(store, self.emit, {mesh: 'ref'})
         self.assertEqual((counts['partial'], counts['slots']), (1, 1))
         self.assertEqual(self.rows[0]['code'], 'invalid_texture_slot')
         self.assertEqual(self.rows[1]['paths'], ['textures/abc.dds'])
+
+    def test_repeated_texture_paths_keep_counts_and_first_linked_origin_per_provider(self):
+        mesh = ['meshes/' + letter + '.nif' for letter in 'abcde']
+        files = {'base.bsa': [dict(name='Base')], 'patch.bsa': [dict(name='Patch')],
+                 mesh[3]: [dict(name='Loose')], 'textures/present.dds': [dict(name='Loose')]}
+        slots = [('textures/' + name + '.dds') for name in ('shared', 'other', 'present')]
+        def texture_slots(name, *args, **kwargs):
+            result = [(0, 0, slots[2]), (0, 1, slots[0]), (0, 2, slots[0])]
+            if name == mesh[0]:
+                result.append((1, 0, slots[1]))
+            return result, ()
+
+        with assets.Assets(files, {}) as store:
+            store.add('base.bsa', dict.fromkeys(mesh), 'ini')
+            store.add('patch.bsa', dict.fromkeys(mesh[:4]), 'plugin_stem')
+            with patch.object(store, 'extract', side_effect=texture_slots) as extract:
+                stats = meshes.inspect(store, self.emit, {mesh[1]: 'one', mesh[2]: 'two'})
+                self.assertEqual(extract.call_count, 4)
+        self.assertEqual(stats, dict(baseArchiveOnly=1, parsed=4, slots=13))
+        patch_row, loose = self.rows
+        self.assertEqual((patch_row['archive'], patch_row['references']), ('patch.bsa', 7))
+        self.assertEqual(patch_row['providerMeshes'], dict(candidates=3, linked=2))
+        self.assertEqual(patch_row['referencedPaths'], [slots[0]])
+        self.assertEqual(patch_row['inventoryOnly'], [slots[1]])
+        self.assertEqual(patch_row['paths'], [slots[1], slots[0]])
+        self.assertEqual(patch_row['origins'][slots[0]], dict(mesh=mesh[1], block=0, slot=1, record='one'))
+        self.assertEqual(patch_row['examples'][0]['mesh'], mesh[0])
+        self.assertEqual((loose['archive'], loose['references'], loose['referencedPaths']), (None, 2, []))
 
     def test_nif_bad_layout_does_not_cross_block_or_guess_offsets(self):
         for bad in (b'', pack('<I', 0xffffffff), textures(b'a.dds') + b'x',
@@ -236,7 +304,7 @@ class ResourceTests(unittest.TestCase):
             row.bindings = (vmad.Binding('direct', 'child', (prop,)),)
             p.entries['x.esp', 2] = row
             with assets.Assets({}, {}) as src:
-                links.audit({'x.esp': p}, links.Forms({'x.esp': p}), src, self.emit)
+                links.audit(links.Forms({'x.esp': p}), src, self.emit)
             self.assertEqual([i['level'] for i in self.rows], [expected] if expected else [])
             if expected == 'review':
                 self.assertEqual(self.rows[0]['code'], 'ambiguous_player_reference')
@@ -249,7 +317,7 @@ class ResourceTests(unittest.TestCase):
         with assets.Assets({'scripts/child.pex': []}, {}) as src:
             info = declarations.Interface('child', 'missing', {}, frozenset(), frozenset(), '3.2', frozenset())
             with patch.object(src, 'extract', side_effect=lambda key, *_: info if key.endswith('child.pex') else None):
-                links.audit({'x': p}, links.Forms({'x': p}), src, self.emit)
+                links.audit(links.Forms({'x': p}), src, self.emit)
         self.assertEqual([i['code'] for i in self.rows], ['missing_pex_ancestor'])
 
     def test_inactive_oar_parent_and_disabled_variants_are_ignored(self):

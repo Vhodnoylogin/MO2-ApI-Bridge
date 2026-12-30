@@ -3,19 +3,18 @@
 
 No MO2, game or user profile is opened. Standalone PyQt6 is required.
 """
-import json
 import os
 import shutil
 import subprocess
 import sys
 import threading
 import time
-import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fake_mo2
 fake_mo2.install()
 import common
+from common import drain_until
 try:
     from PyQt6.QtCore import QCoreApplication
 except ImportError:
@@ -42,14 +41,6 @@ def error(fn):
     except Exception as exc:
         return exc
     return None
-
-
-def drain_until(test, seconds=2):
-    deadline = time.monotonic() + seconds
-    while not test() and time.monotonic() < deadline:
-        app.processEvents()
-        time.sleep(0.002)
-    return test()
 
 
 runner = runtime.MainThreadRunner()
@@ -131,13 +122,12 @@ handler = runtime.make_handler('test-token',
     {'/operations': lambda q: http_store.status(q['id'][0])},
     {'/run': http_work, '/vfs/verify': vfs_read}, http_store, ('/vfs/verify',))
 srv, port = runtime.serve(0, handler)
-port = srv.server_address[1]
+
+
 def request(method, path, body=None):
-    req = urllib.request.Request('http://127.0.0.1:%d%s' % (port, path), method=method,
-            data=None if body is None else json.dumps(body).encode(),
-            headers={'X-Token': 'test-token'})
-    with urllib.request.urlopen(req, timeout=2) as response:
-        return response.status, json.load(response)
+    return common.ask(port, path, 'test-token', body, method=method, timeout=2)
+
+
 try:
     http_body = {'idempotencyKey': 'retry', 'expectedServerBootId': 'http'}
     code, first = request('POST', '/run', http_body)

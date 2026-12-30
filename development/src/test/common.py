@@ -8,13 +8,13 @@ The checks carry no phrases of their own: their wording lives in
 development/src/test/locale\\<language>\\<section>.json and is read through T().
 """
 
+from http.client import HTTPConnection
 import io
 import json
 import os
 import sys
 import types
-import urllib.error
-import urllib.request
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SOURCE_ROOT = os.path.join(ROOT, 'src', 'main')
@@ -35,17 +35,33 @@ def token():
         return None
 
 
-def call(method, route, body=None, timeout=120):
-    """A request to the bridge. Returns (code, parsed reply)."""
+def ask(port, route, token=None, body=None, *, method=None, timeout=10):
+    """Return the HTTP status and JSON, including refusals, over loopback only."""
     data = json.dumps(body).encode('utf-8') if body is not None else None
-    req = urllib.request.Request(BASE + route, data=data, method=method,
-                                 headers={'X-Token': token() or '',
-                                          'Content-Type': 'application/json'})
+    headers = {'Content-Type': 'application/json'}
+    if token is not None:
+        headers['X-Token'] = token
+    client = HTTPConnection('127.0.0.1', port, timeout=timeout)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status, json.loads(r.read().decode('utf-8'))
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode('utf-8'))
+        client.request(method or ('POST' if data is not None else 'GET'), route, data, headers)
+        with client.getresponse() as response:
+            return response.status, json.load(response)
+    finally:
+        client.close()
+
+
+def call(method, route, body=None, timeout=120):
+    return ask(PORT, route, token() or '', body, method=method, timeout=timeout)
+
+
+def drain_until(predicate, seconds=3):
+    """Process queued Qt calls while a worker or an HTTP client is waiting."""
+    from PyQt6.QtCore import QCoreApplication
+    deadline = time.monotonic() + seconds
+    while not predicate() and time.monotonic() < deadline:
+        QCoreApplication.processEvents()
+        time.sleep(0.001)
+    return predicate()
 
 
 def alive():

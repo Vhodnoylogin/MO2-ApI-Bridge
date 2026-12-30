@@ -283,6 +283,16 @@ class ModUiTests(unittest.TestCase):
         self.failure('mod-identity-changed')
         self.assertEqual(self.calls, [])
 
+    def test_mod_proxy_limit_is_independent_of_the_download_view(self):
+        for depth in (3, 4):
+            proxy = QSortFilterProxyModel(self.view)
+            proxy.setSourceModel(self.view.model())
+            self.view.setModel(proxy)
+            if depth == 3:
+                self.assertIs(modui.MODS.source(self.view), self.model)
+        self.failure('mod-model-unavailable')
+        self.assertEqual(self.calls, [])
+
     def test_bound_path_and_regular_kind_are_required(self):
         original = self.mods['Target'].absolutePath
         self.mods['Target'].absolutePath = lambda: self.paths['First']

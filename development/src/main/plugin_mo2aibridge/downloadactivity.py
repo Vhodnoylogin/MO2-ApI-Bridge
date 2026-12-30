@@ -3,18 +3,11 @@ from collections import Counter
 import os
 import stat
 
-from . import downloadchannel as channel, nativeinstall, operations
+from . import downloadchannel as channel, operations
+from .archives import in_downloads
+from .nativelists import download_labels, download_model
 
 
-# In MO2 2.5.2 DownloadList::data has no text for DOWNLOADING (progress
-# delegate) or NOFETCH (the final rename). Both must block an automated close.
-_STATES = {
-    'active': ('Started', 'Pausing', 'Canceling', 'Fetching Info'),
-    'pending': ('Pending',),
-    'paused': ('Paused',),
-    'failed': ('Error', 'Canceled'),
-    'finished': ('Downloaded', 'Installed', 'Uninstalled'),
-}
 QUIET_MS = 1500
 STALE_MS = 5000
 
@@ -27,7 +20,7 @@ def _empty_pause(organizer, model, index, birth):
         path = organizer.downloadManager().downloadPath(index)
         partial = path + '.unfinished'
         if (len(os.path.splitdrive(partial)[0]) != 2
-                or not nativeinstall.in_downloads(partial, organizer.downloadsPath())):
+                or not in_downloads(partial, organizer.downloadsPath())):
             return None
         info = os.stat(partial, follow_symlinks=False)
         created = getattr(info, 'st_birthtime_ns', info.st_ctime_ns)
@@ -49,17 +42,6 @@ def _empty_pause(organizer, model, index, birth):
         return None
 
 
-def labels(translate):
-    result = {None: 'active', '': 'active'}
-    for category, texts in _STATES.items():
-        for text in texts:
-            label = translate('DownloadList', text)
-            previous = result.setdefault(label, category)
-            if previous != category:
-                result[label] = 'unknown'
-    return result
-
-
 class DownloadActivity:
     """Qt owns the observations. HTTP reads an immutable snapshot without waiting."""
 
@@ -68,7 +50,7 @@ class DownloadActivity:
         self.events = events
         self.publisher = self.timer = self.model = self.window = None
         self.main = None
-        self.closing = False
+        self._close_lease = None
         self.current = None
         self.quiet_since = None
         self.resetting = False
@@ -169,14 +151,14 @@ class DownloadActivity:
                     raise ValueError('No main window')
                 window, = [w for w in QApplication.topLevelWidgets()
                            if w.metaObject().className() == 'MainWindow']
-            _, model = nativeinstall.download_model(self.ctx.o, window)
+            _, model = download_model(self.ctx.o, window)
             self.main = window
             if model is not self.model:
                 self._connect(model)
                 self.resetting = False
             if self.resetting:
                 return self._observe({'unknown': 1})
-            self.states = labels(QCoreApplication.translate)
+            self.states = download_labels(QCoreApplication.translate)
             self.rows = [self._classify(i) for i in range(model.rowCount())]
             counts = self._counts()
         except Exception:
@@ -232,6 +214,15 @@ class DownloadActivity:
         return dict(schema=channel.SCHEMA, state='unknown', closeBlocked=True,
                     reason='stale' if row else 'unavailable')
 
+    @property
+    def closing(self):
+        return self._close_lease is not None
+
+    def _release_close(self):
+        if self.closing:
+            lease, self._close_lease = self._close_lease, None
+            lease.release()
+
     def request_close(self, service, body):
         """One explicit, guarded main-window close. Notifications never call this."""
         from PyQt6.QtCore import QTimer
@@ -249,10 +240,10 @@ class DownloadActivity:
         # Only this exact record can attest that close() was never called.
         record = operations.active()
 
-        def checked(original=None):
+        def permitted(phase):
             if self.ctx.stopping:
                 raise ValueError('Bridge stopping')
-            boundary = self.ctx.read_boundary(body)
+            self.ctx.expected(body)
             if not service.guard.game_exe or service.guard.busy(refresh_game=False):
                 raise ValueError('MO2 busy or game unknown')
             if service.research.running() or QApplication.activeModalWidget() is not None:
@@ -262,7 +253,6 @@ class DownloadActivity:
             self.refresh()
             row = self.snapshot()
             if (not self.main or not self.main.isEnabled() or not row.get('birth')
-                    or (original is not None and original != boundary)
                     or (row['pid'], row['birth']) != (body['expectedPid'], body['expectedBirth'])
                     or not 0 <= channel.ticks() - body['expectedTickMs'] <= STALE_MS):
                 raise ValueError('MO2 download state changed, busy or unavailable')
@@ -270,39 +260,53 @@ class DownloadActivity:
                     and record.caller_operation == body.get('operationId')
                     and 0 < body['expectedDownloadSeq'] < row['seq']
                     and (row['state'] in ('busy', 'settling', 'idle') or row.get('reason') == 'model-reset')):
-                record.defer_mo2_close(body['expectedDownloadSeq'], row,
-                                       'beforeSchedule' if original is None else 'beforeQtClose')
-                return None
+                record.defer_mo2_close(body['expectedDownloadSeq'], row, phase)
+                return False
             if row['closeBlocked'] or row['seq'] != body['expectedDownloadSeq']:
                 raise ValueError('MO2 download state changed, busy or unavailable')
-            return boundary
+            return True
 
         def schedule():
             if self.closing:
                 raise ValueError('MO2 close already pending')
-            boundary = checked()
-            result = dict(target='mo2', requested=boundary is not None, shutdownObserved=False,
+            generation = self.ctx.mutations.read_generation()
+            result = dict(target='mo2', requested=permitted('beforeSchedule'), shutdownObserved=False,
                           pid=os.getpid(), downloadSeq=body['expectedDownloadSeq'])
-            if boundary is None:
+            if not result['requested']:
                 return dict(result, applied=False, reason='downloadsChanged')
 
             def finish():
+                if self._close_lease is not lease:
+                    return  # stopped, or this callback was already consumed
                 try:
-                    if checked(boundary) is not None:
+                    if permitted('beforeQtClose') and self._close_lease is lease:
                         self.main.close()
                 except Exception:
                     self.ctx.note('MO2 close cancelled after final state check')
                 finally:
-                    self.closing = False
+                    self._release_close()
 
-            # Do not tear down HTTP while its Qt caller is waiting on this job.
-            QTimer.singleShot(150, finish)
-            self.closing = True
+            # Keep the same exclusion as /profiles/select after HTTP acknowledges
+            # the request. Research admission checks closing under this same lock.
+            with service.research.lock:
+                if self.ctx.stopping or service.research.running():
+                    raise ValueError('Research active or Bridge stopping')
+                lease = self.ctx.mutations.acquire(operations.MO2_CLOSE, self.ctx.boot_id,
+                                                   expected_generation=generation)
+                if lease is None:
+                    raise ValueError('Bridge mutation changed during close')
+                self._close_lease = lease
+            try:
+                QTimer.singleShot(150, finish)
+            except Exception:
+                self._release_close()
+                raise
             return result
 
         return self.ctx.run_main(schedule, timeout=2)
 
     def close(self):
+        self._release_close()
         if self.timer:
             self.timer.stop()
             self.timer = None

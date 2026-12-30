@@ -90,6 +90,7 @@ class Services(object):
             raise ValueError('Supported session include: ping')
         # Default discovery must not queue Qt work on an unresponsive manager.
         ping = self.reader.ping() if include else None
+        mutation = self.ctx.mutations.snapshot()
         return {'serverBootId': self.ctx.boot_id, 'instanceId': self.ctx.instance_id,
                 'mo2Pid': os.getpid(), 'bridgeVersion': __version__,
                 'bridgeBuildSha256': BUILD_SHA256,
@@ -119,7 +120,8 @@ class Services(object):
                     'modPathAnalysis': vfs_limit > 0,
                     'expectedTargets': ['expectedServerBootId', 'expectedInstance', 'expectedProfile'],
                     'snapshotAtomic': False, 'externalWritersTracked': False},
-                'mutation': self.ctx.mutations.snapshot()}
+                'mutation': mutation,
+                'mo2ClosePending': mutation is not None and mutation['op'] == operations.MO2_CLOSE}
 
     def _mods_preview(self, body):
         return self.modops.preview(body, self.reader)

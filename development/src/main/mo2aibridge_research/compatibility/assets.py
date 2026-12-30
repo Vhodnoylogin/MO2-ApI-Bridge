@@ -18,6 +18,7 @@ class Assets(ExitStack):
         super().__init__()
         self.files = files
         self.cache = cache
+        self.mounts = {}
         self.locations = defaultdict(list)
         self.opened = {}
         self.coverage = Counter()
@@ -46,12 +47,22 @@ class Assets(ExitStack):
     def __contains__(self, key):
         return key in self.files or key in self.locations
 
-    def add(self, archive, table):
+    def add(self, archive, table, origin):
+        self.mounts[archive] = origin
         for key, descriptor in table.items():
             # Include each virtual name once, but retain every ordered archive candidate.
             if key not in self:
                 self._index(key)
             self.locations[key].append((archive, descriptor))
+
+    def mod_source(self, key):
+        """Identify a loose or inferred plugin-archive winner for a known asset."""
+        if key in self.files:
+            return self.files[key][0]['name'], None
+        archive = self.locations[key][-1][0]
+        if self.mounts[archive] != 'plugin_stem':
+            return None, archive
+        return self.files[archive][0]['name'], archive
 
     def _member(self, archive, descriptor):
         if archive not in self.opened:

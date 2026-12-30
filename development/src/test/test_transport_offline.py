@@ -18,7 +18,6 @@ What is checked here, on a REAL loopback socket:
 PyQt6 is stubbed just enough for the module to import: the transport knows about Qt in one
 place only, MainThreadRunner, and that plays no part here - the routes are stand-ins.
 """
-import json
 import os
 import sys
 import types
@@ -27,6 +26,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common  # noqa: E402
+from common import ask  # noqa: E402
 
 T = common.T
 
@@ -67,22 +67,6 @@ runtime = __import__(pkg.__name__ + '.runtime', fromlist=['runtime'])
 i18n = pkg.i18n
 i18n.set_language('en')
 r = common.Report(T('transport.title'))
-
-
-def ask(port, route, token=None, body=None):
-    """A request to the raised bridge. Returns (code, parsed reply)."""
-    data = json.dumps(body).encode('utf-8') if body is not None else None
-    headers = {'Content-Type': 'application/json'}
-    if token is not None:
-        headers['X-Token'] = token
-    req = urllib.request.Request('http://127.0.0.1:%d%s' % (port, route),
-                                 data=data, method='POST' if data is not None else 'GET',
-                                 headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return resp.status, json.loads(resp.read().decode('utf-8'))
-    except urllib.error.HTTPError as exc:
-        return exc.code, json.loads(exc.read().decode('utf-8'))
 
 
 # The routes are stand-ins: the transport knows nothing of their meaning, and must not.

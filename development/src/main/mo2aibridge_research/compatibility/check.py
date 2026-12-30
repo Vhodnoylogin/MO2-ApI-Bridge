@@ -2,7 +2,7 @@
 from collections import Counter
 from pathlib import Path
 
-from . import archives, configuration, generation, interfaces, links, meshes, packages, records, rules
+from . import archives, configuration, declarations, generation, interfaces, links, meshes, packages, records, rules
 from .assets import Assets
 
 
@@ -79,8 +79,8 @@ def advice(code):
 
 
 def projection(index, profile):
-    return index.data_files(profile, ('.nif', '.pex', '.hkx', '.bsa', '.esp', '.esm', '.esl', '.dll',
-                                      '.ini', '.xml', '.json', '.dds', '.tri', '.swf', '.wav', '.xwm'))
+    return index.data_files(profile, archives.MEMBER_EXTENSIONS + ('.bsa', '.esp', '.esm', '.esl',
+                                                                 '.dll', '.ini', '.json'))
 
 
 def plugins_for_profile(active, index, profile, files, read, emit):
@@ -120,7 +120,7 @@ def plugins_for_profile(active, index, profile, files, read, emit):
     return plugins, len(projected), len(inactive), copies
 
 
-def resources(profile, saved, active, files, read, emit, documents, assets):
+def resources(profile, saved, active, assets, read, emit, documents):
     game = Path(saved['paths']['game'])
     folder = Path(saved['paths']['profiles']) / profile
     vr = saved['game'] == 'Skyrim VR'
@@ -133,23 +133,17 @@ def resources(profile, saved, active, files, read, emit, documents, assets):
         ordered, listed, hints = [], set(), set()
     if not listed:
         emit('gap', 'base_archives_unconfirmed', profile)
-    loaded = {}
-    for key in sorted(listed - files.keys()):
+    for key in sorted(listed - assets.files.keys()):
         emit('review', 'listed_archive_missing', key)
-    for key in archives.inferred_order(ordered, files, active, vr=vr, hints=hints):
-        providers = files[key]
-        source = archives.source(key, listed, active, vr=vr, hints=hints)
-        if not source:
-            continue
-        result = read('archive', providers[0], archives.index)
+    candidates = archives.inferred_order(ordered, assets.files, active, vr=vr, hints=hints)
+    for key, source in candidates.items():
+        result = read('archive', assets.files[key][0], archives.index)
         if result is not None:
-            loaded[key] = source
-            assets.add(key, result)
-    unlisted = sorted(loaded.keys() - hints)
+            assets.add(key, result, source)
+    unlisted = sorted(assets.mounts.keys() - hints)
     if unlisted and hints:
         emit('review', 'archive_list_difference', profile, count=len(unlisted),
-             archives=unlisted, extra=sorted(hints - loaded.keys()))
-    return loaded
+             archives=unlisted, extra=sorted(hints - assets.mounts.keys()))
 
 
 def review(profile, index, saved, cache, documents, listings):
@@ -180,11 +174,10 @@ def analyze(profile, index, saved, documents, root_count, assets, listings):
             emit('error', 'primary_file_missing', required)
     plugins, selected, disabled, shadowed = plugins_for_profile(active, index, name, files, read, emit)
     edges = rules.masters(active, plugins, emit, plugin_rows=profile['plugins'])
-    bsa = resources(name, saved, active, files, read, emit, documents, assets)
-    model_refs = {}
-    scripts, kinds = rules.content(plugins, assets, emit, vr=vr, model_refs=model_refs)
+    resources(name, saved, active, assets, read, emit, documents)
     forms = links.Forms(plugins)
-    bindings, classes = links.audit(plugins, forms, assets, emit, vr=vr)
+    scripts, kinds, model_refs = rules.content(forms, assets, emit, vr=vr)
+    bindings, classes = links.audit(forms, assets, emit, vr=vr)
     pegs = parsed = unusual = 0
     for script in sorted(scripts):
         path = f'scripts/{script}.pex'
@@ -194,7 +187,7 @@ def analyze(profile, index, saved, documents, root_count, assets, listings):
             if entry['size'] > 16 * 1024 * 1024:
                 emit('gap', 'oversized_script', path)
             else:
-                layout = read('pex', entry, lambda blob: records.pex_layout(blob, script))
+                layout = read('pex', entry, lambda blob: declarations.pex_layout(blob, script))
                 if layout is not None:
                     parsed += 1
                     if layout != 'standard':
@@ -212,12 +205,12 @@ def analyze(profile, index, saved, documents, root_count, assets, listings):
             continue
         assignments = read('distribution', entry, lambda b: list(rules.distributions(b))) or ()
         distributions.append((path, assignments))
-    rules.distribution_issues(distributions, active, plugins, emit, forms)
+    rules.distribution_issues(distributions, active, forms, emit)
     providers, installer_stats = packages.inspect(index, name, assets, emit, listings)
-    libraries = interfaces.inspect(assets, bsa, classes, providers, read, emit, vr=vr)
-    mesh_stats = meshes.inspect(assets, bsa, emit, model_refs)
+    libraries = interfaces.inspect(assets, classes, providers, read, emit, vr=vr)
+    mesh_stats = meshes.inspect(assets, emit, model_refs)
     configs = configuration.inspect(assets, active, forms, read, emit)
-    generated, body = generation.collect(index, profile, files, assets, emit, providers)
+    generated, body = generation.collect(index, profile, assets, emit, providers)
     generation.alternatives(index, name, findings, body)
     coverage = assets.report(emit)
     counts = Counter(item['level'] for item in findings)
@@ -225,8 +218,9 @@ def analyze(profile, index, saved, documents, root_count, assets, listings):
                                     item['rule'], item['subject'].casefold()))
     return dict(profile=name, observed=dict(active=len(active), states=profile['pluginCounts'],
                 parsed=len(plugins), masters=edges, projected=selected, inactiveLayers=disabled,
-                shadowed=shadowed, rootCandidates=root_count, archiveIndexes=len(bsa),
-                archiveCandidates=dict(sorted(bsa.items())), inferredArchiveOrder=list(bsa), records=dict(kinds), resources=coverage, vmad=bindings, configurations=configs, meshes=mesh_stats,
+                shadowed=shadowed, rootCandidates=root_count, archiveIndexes=len(assets.mounts),
+                archiveCandidates=dict(sorted(assets.mounts.items())), inferredArchiveOrder=list(assets.mounts),
+                records=dict(kinds), resources=coverage, vmad=bindings, configurations=configs, meshes=mesh_stats,
                 scriptInterfaces=libraries, installers=installer_stats,
                 scriptBindings=len(scripts), loosePex=pegs, parsedPex=parsed,
                 nonstandardPex=unusual, dlls=len(assets.dlls), spid=len(distributions)),

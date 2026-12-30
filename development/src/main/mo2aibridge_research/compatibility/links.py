@@ -8,11 +8,23 @@ from .rules import form, primaries
 
 
 class Forms:
+    """Resolve each record once, in load order, for all consumers of a profile."""
     def __init__(self, plugins):
         self.plugins = plugins
-        self.overrides = {}
-        for p in plugins.values():
-            self.overrides.update(p.overrides)
+        self.overrides, self.winners, self.lost = {}, {}, {}
+        self.chains = defaultdict(list)
+        for plugin in plugins.values():
+            # The ID index also includes types for which no record body is parsed.
+            self.overrides.update(plugin.overrides)
+            for key, item in plugin.entries.items():
+                previous = self.winners.get(key)
+                current = self.winners[key] = plugin.name, item
+                if item.kind in ('NPC_', 'ARMA') or item.bindings or key in self.chains:
+                    self.chains[key].append(current)
+                if (previous and not item.deleted and item.attachments is not None
+                        and previous[1].attachments and not previous[1].deleted):
+                    for script in previous[1].attachments - item.attachments:
+                        self.lost[key, script] = previous[0], item.kind
 
     def status(self, ref):
         if not ref or ref[0] not in self.plugins:
@@ -59,11 +71,13 @@ def audio_order(plugins, emit):
             continue
         masters = [key for key in plugin.masters if sounds.get(key)]
         for a, b in combinations(masters, 2):
+            if positions[a] <= positions[b]:
+                continue
             common = sounds[a] & sounds[b]
             linked = common & sounds[name]
-            if linked and positions[a] > positions[b]:
+            if linked:
                 emit('review', 'sound_patch_master_order', plugin.name, declared=[a, b], loaded=[b, a],
-                     shared=len(common), patchOverrides=len(linked), count=len(common - linked),
+                     shared=len(common), patchOverrides=len(linked), count=len(common) - len(linked),
                      examples=[form(k) for k in sorted(common - linked)[:4]])
 
 
@@ -117,24 +131,21 @@ def differences(chains, emit):
                 if code == 'npc_override' else {}))
 
 
-def audit(plugins, forms, assets, emit, *, vr=False):
-    chains = defaultdict(list)
+def audit(forms, assets, emit, *, vr=False):
+    plugins = forms.plugins
     base = primaries(vr)
     partial = Counter()
     for p in plugins.values():
-        for identity, item in p.entries.items():
-            if item.kind in ('NPC_', 'ARMA') or item.bindings or identity in chains:
-                chains[identity].append((p.name, item))
         for (record, reason), ids in p.partial.items():
             partial[record] += len(ids)
             emit('review', 'vmad_extension_unknown', p.name, record=record, reason=reason,
                  count=len(ids), examples=[f'{n:08X}' for n in ids[:3]])
     audio_order(plugins, emit)
-    differences(chains, emit)
+    differences(forms.chains, emit)
     scripts = Scripts(assets)
     hierarchy = lru_cache(None)(scripts.hierarchy)
     problems, counts = defaultdict(list), Counter()
-    for identity, chain in chains.items():
+    for identity, chain in forms.chains.items():
         source, entry = chain[-1]
         if entry.deleted or entry.attachments is None:
             continue

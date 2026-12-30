@@ -141,30 +141,20 @@ class VfsVerification(unittest.TestCase):
             self.assertFalse(self.analyze(self.path)['complete'])
 
     def test_fresh_read_has_no_operation_receipt(self):
-        import json
-        import urllib.request
-        from urllib.error import HTTPError
         runtime = importlib.import_module(common.NAME + '.runtime')
         get, post, fresh = self.svc.routes()
         store = self.svc.ctx.operations
-        srv, _ = runtime.serve(0, runtime.make_handler('offline', get, post, store, fresh))
-        try:
-            url = 'http://127.0.0.1:%d/analyze/paths' % srv.server_address[1]
-            def request(token):
-                raw = json.dumps(dict(name='Alpha Mod', paths=[self.path])).encode()
-                req = urllib.request.Request(url, data=raw, headers={'X-Token': token})
-                with urllib.request.urlopen(req, timeout=5) as response:
-                    return json.load(response)
-            with self.assertRaises(HTTPError) as denied:
-                request('wrong')
-            self.assertEqual(denied.exception.code, 403)
-            with patch.object(self.o, 'getFileOrigins', side_effect=[['Beta Mod'], []]):
-                self.assertEqual(request('offline')['files'][0]['winner'], 'Beta Mod')
-                self.assertIsNone(request('offline')['files'][0]['winner'])
-            self.assertFalse(store.records)
-        finally:
-            srv.shutdown()
-            srv.server_close()
+        srv, port = runtime.serve(0, runtime.make_handler('offline', get, post, store, fresh))
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        body = dict(name='Alpha Mod', paths=[self.path])
+        self.assertEqual(common.ask(port, '/analyze/paths', 'wrong', body)[0], 403)
+        with patch.object(self.o, 'getFileOrigins', side_effect=[['Beta Mod'], []]):
+            for winner in ('Beta Mod', None):
+                status, result = common.ask(port, '/analyze/paths', 'offline', body)
+                self.assertEqual(status, 200)
+                self.assertEqual(result['files'][0]['winner'], winner)
+        self.assertFalse(store.records)
 
     def test_research_token_denies_by_default_before_dispatch(self):
         from http.client import HTTPConnection

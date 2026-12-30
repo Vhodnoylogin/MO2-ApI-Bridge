@@ -13,8 +13,8 @@ import zlib
 from check_research_bundle import use_research_sources
 
 use_research_sources()
-from mo2aibridge_research.compatibility import archives, check, generation, records, rules
-from mo2_readers.pex_format import declarations
+from mo2aibridge_research.compatibility import archives, check, declarations, generation, links, records, rules
+from mo2_readers.pex_format import declarations as strict_declarations
 
 
 def field(name, data):
@@ -192,13 +192,42 @@ class CompatibilityTests(unittest.TestCase):
         self.assertTrue(mod.gaps)
         self.assertIsNone(mod.entries['a.esp', 0x800].attachments)
 
+    def test_nested_groups_contain_all_ids_and_respect_each_parent_boundary(self):
+        def group(data):
+            return pack('<4sI16x', b'GRUP', 24 + len(data)) + data
+        nested = record(b'XYZW', 0x1234, b'')
+        for _ in range(24):
+            nested = group(nested)
+        tail = record(b'ARMO', 0x800, b'')
+        plugin = records.parse(header(light=True) + nested + group(b'') + tail, 'A.esp')
+        self.assertEqual(plugin.own, {0x1234: b'XYZW', 0x800: b'ARMO'})
+        self.assertEqual(plugin.bad_ids, [0x1234])
+        for invalid in (group(nested), group(tail[:-1]) + tail[-1:], group(tail + b'x') + tail):
+            with self.assertRaises(ValueError):
+                records.parse(header() + invalid, 'A.esp')
+
+    def test_shared_index_keeps_the_final_unreadable_override_distinct_from_a_deletion(self):
+        vmad = field(b'VMAD', pack('<HHHH4sBH', 5, 2, 1, 4, b'Test', 0, 0))
+        key = 'a.esp', 0x800
+        base = records.parse(header() + record(b'ACTI', 0x800, vmad), 'A.esp')
+        changes = header(b'A.esp')
+        empty = records.parse(changes + record(b'ACTI', 0x800, b''), 'B.esp')
+        damaged = records.parse(changes + record(b'ACTI', 0x800, b'x'), 'C.esp')
+        index = links.Forms({'a.esp': base, 'b.esp': empty, 'c.esp': damaged})
+        self.assertEqual(index.status(key), 'present')
+        self.assertIs(index.chains[key][-1], index.winners[key])
+        self.assertIsNone(index.winners[key][1].attachments)
+        self.assertTrue(damaged.gaps)
+        self.assertEqual(rules.content(index, set(), self.emit), (set(), {'ACTI': 1}, {}))
+        self.assertEqual(self.findings, [])
+
     def test_vmads_for_lost_restored_and_deleted_scripts(self):
         vmad = field(b'VMAD', pack('<HHHH4sBH', 5, 2, 1, 4, b'Test', 0, 0))
         mod = records.parse(header() + record(b'ACTI', 0x800, vmad), 'A.esp')
         for flags, replacement, lost in [(0, b'', True), (0x20, b'', False), (0, vmad, False)]:
             self.findings.clear()
             override = records.parse(header(b'A.esp') + record(b'ACTI', 0x800, replacement, flags), 'B.esp')
-            rules.content({'a.esp': mod, 'b.esp': override}, {'scripts/test.pex'}, self.emit)
+            rules.content(links.Forms({'a.esp': mod, 'b.esp': override}), {'scripts/test.pex'}, self.emit)
             self.assertEqual('script_override' in self.codes(), lost)
 
     def test_inherited_model_gap_is_not_attributed_to_the_last_mod(self):
@@ -210,7 +239,7 @@ class CompatibilityTests(unittest.TestCase):
                                   (record(b'ARMA', 0x802, b'', 0x20), 'missing_arma')):
             self.findings.clear()
             override = records.parse(header(b'Skyrim.esm') + replacement, 'Patch.esp')
-            rules.content({'skyrim.esm': master, 'patch.esp': override}, set(), self.emit)
+            rules.content(links.Forms({'skyrim.esm': master, 'patch.esp': override}), set(), self.emit)
             self.assertEqual(self.codes(), [code])
 
     def test_spid_filters_comments_and_optional_targets(self):
@@ -218,7 +247,7 @@ class CompatibilityTests(unittest.TestCase):
                 b'Item=0x11~A.ESP;0x9~Comment.esp\nSpell = -0x29~Excluded.esp\n')
         rows = list(rules.distributions(data))
         self.assertEqual(rows, [(2, 'a.esp', 16), (3, 'a.esp', 17)])
-        rules.distribution_issues([('test', rows)], {}, {}, self.emit)
+        rules.distribution_issues([('test', rows)], {}, links.Forms({}), self.emit)
         self.assertEqual(self.codes(), ['distribution_inactive'])
         self.assertEqual((self.findings[0]['level'], self.findings[0]['count']), ('review', 2))
 
@@ -228,18 +257,21 @@ class CompatibilityTests(unittest.TestCase):
 
     def test_archive_whitelist_is_not_all_of_archives_txt(self):
         key = 'skyrim_vr - main.bsa'
+        files = {key, 'disabled.bsa', 'base.bsa', 'test - textures.bsa'}
         options = dict(vr=True, hints={key, 'disabled.bsa'})
-        self.assertEqual(archives.source(key, set(), {'skyrimvr.esm'}, **options), 'vr_primary_and_archives_txt')
-        self.assertFalse(archives.enabled(key, set(), set(), **options))
-        self.assertFalse(archives.enabled('disabled.bsa', set(), {'skyrimvr.esm'}, **options))
-        self.assertTrue(archives.enabled('test - textures.bsa', set(), {'test.esp'}))
-        self.assertTrue(archives.enabled('base.bsa', {'base.bsa'}, set()))
+        self.assertEqual(archives.inferred_order([], files, ['skyrimvr.esm'], **options),
+                         {key: 'vr_primary_and_archives_txt'})
+        self.assertFalse(archives.inferred_order([], files, ['disabled.txt'], **options))
+        self.assertFalse(archives.inferred_order([], files, ['skyrimvr.esm'], vr=True))
+        self.assertEqual(archives.inferred_order(['base.bsa', key], files,
+                         ['skyrimvr.esm', 'base.esl', 'test.esp'], **options),
+                         {'base.bsa': 'ini', key: 'ini', 'test - textures.bsa': 'plugin_stem'})
 
     def test_archive_resource_bounds(self):
-        self.assertEqual(archives.resources(bsa()), {'meshes/test.nif'})
+        self.assertEqual(set(archives.index(bsa())), {'meshes/test.nif'})
         for invalid in (bsa()[:-1], bsa()[:50], bsa().replace(b'test.NIF\0', b'test.NIF!')):
             with self.assertRaises(ValueError):
-                archives.resources(invalid)
+                archives.index(invalid)
 
     def test_recheck_covers_edited_deleted_or_previously_absent_ini(self):
         for before, after in [(None, b'new'), (b'old', None), (b'old', b'new')]:
@@ -250,16 +282,28 @@ class CompatibilityTests(unittest.TestCase):
                     doc.recheck()
 
     def test_offline_pex_size_anomaly_never_changes_the_game_parser(self):
-        self.assertEqual(records.pex_layout(pex(), 'test'), 'standard')
+        self.assertEqual(declarations.pex_layout(pex(), 'test'), 'standard')
         data = pex(little=True)
         with self.assertRaisesRegex(ValueError, 'object size'):
-            declarations(data, 'test')
-        self.assertEqual(records.pex_layout(data, 'test'), 'little_endian_payload_only')
+            strict_declarations(data, 'test')
+        self.assertEqual(declarations.pex_layout(data, 'test'), 'little_endian_payload_only')
         with self.assertRaisesRegex(ValueError, 'object size'):
-            declarations(data, 'test')
+            strict_declarations(data, 'test')
         for malformed in (pex(little=True, body=bytes(3)), data + b'x', data[:-1]):
             with self.assertRaises(ValueError):
-                records.pex_layout(malformed, 'test')
+                declarations.pex_layout(malformed, 'test')
+
+    def test_pex_debug_lines_and_flags_precede_both_object_size_layouts(self):
+        debug = pack('>B8xH7xH2HH3x', 1, 1, 2, 20, 30, 1)
+        for little, expected in ((False, 'standard'), (True, 'little_endian_payload_only')):
+            data = pex(little=little)
+            offset = len(data) - 27  # debug flag, flags, object count and name, size, payload
+            decorated = data[:offset] + debug + data[offset + 3:]
+            self.assertEqual(declarations.pex_layout(decorated, 'test'), expected)
+            self.assertEqual(declarations.decode(decorated).name, 'test')
+            for end in range(len(decorated)):
+                with self.assertRaises(ValueError):
+                    declarations.decode(decorated[:end])
 
     def snapshot(self, *names):
         return dict(schema='mo2-bridge/saved/1', source='saved', game='Skyrim VR', complete=True,
@@ -370,7 +414,8 @@ class CompatibilityTests(unittest.TestCase):
         with patch.dict(sys.modules, modules), \
                 patch.object(check, 'review', return_value=dict(counts={}, findings=[])):
             report = check.inspect_saved(saved)
-            summary, _ = generation.collect(index, profile, {}, assets, emit, {})
+            summary, _ = generation.collect(index, profile, assets, emit, {})
+        index.layers.assert_not_called()
         bridge.saved_profiles.export.assert_not_called()
         bridge.saved_profiles.recheck.assert_called_once_with(saved)
         bridge.profile_layers.build.assert_called_once_with(saved)
@@ -385,10 +430,23 @@ class CompatibilityTests(unittest.TestCase):
         index, emit, unrelated = Mock(), Mock(), Mock()
         index.layers.return_value = ()
         with patch.dict(sys.modules, mo2aibridge_research=SimpleNamespace(), generator_inputs=unrelated):
-            summary, _ = generation.collect(index, dict(profile='Example'), {}, Mock(), emit, {})
+            assets = Mock(animations=['meshes/actors/behaviors/archive.hkx'], files={})
+            summary, _ = generation.collect(index, dict(profile='Example'), assets, emit, {})
         unrelated.inspect.assert_not_called()
+        self.assertEqual(summary['behaviorFiles'], 0)
         self.assertEqual(emit.call_args.args, ('gap', 'generator_read', 'Example'))
         self.assertEqual(summary['freshness'], 'unverified')
+
+    def test_behavior_inventory_uses_winning_order_including_other_meshes(self):
+        layers = [dict(name=n) for n in ('Pandora', 'FNIS', 'Empty TexGen', 'Data', 'Overwrite')]
+        def row(path, *providers):
+            return dict(path=path, source=providers[0], providers=providers)
+        rows = [row('meshes/auxbones/behaviors/b.hkx', 'Overwrite', 'Pandora'),
+                row('meshes/actors/x/behaviors/a.hkx', 'Data', 'Pandora', 'FNIS'),
+                row('meshes/actors/x/behaviors/c.hkx', 'FNIS', 'Pandora')]
+        self.assertEqual(generation._inventory(layers, rows, self.emit), ['Empty TexGen', 'FNIS', 'Pandora'])
+        self.assertEqual([(f['subject'], f['winner']) for f in self.findings],
+                         [('Pandora', 'Data'), ('FNIS', 'Data'), ('Pandora', 'Overwrite')])
 
 
 if __name__ == '__main__':

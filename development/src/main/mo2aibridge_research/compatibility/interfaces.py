@@ -48,7 +48,7 @@ def _versions(assets, scripts, layers, read, emit, vr):
     return result
 
 
-def inspect(assets, origins, scripts, layers, read, emit, *, vr=False):
+def inspect(assets, scripts, layers, read, emit, *, vr=False):
     """Check static class references even in scripts not directly attached to a winning form."""
     counters, classes = Counter(), defaultdict(list)
     versions = _versions(assets, scripts, layers, read, emit, vr)
@@ -56,17 +56,13 @@ def inspect(assets, origins, scripts, layers, read, emit, *, vr=False):
     for key, entry in assets.dlls.items():
         providers[entry['name']].append(key)
     for path in sorted(assets.scripts):
-        if path in assets.files:
-            rows = assets.files[path]
-            source = rows[0]['name']
-            for lower in rows[1:]:
-                if source in providers and source != lower['name']:
+        source, archive = assets.mod_source(path)
+        if source is None:
+            continue
+        if archive is None and source in providers:
+            for lower in assets.files[path][1:]:
+                if source != lower['name']:
                     classes['native_script_overlay', source, lower['name']].append((path, ''))
-        else:
-            archive = assets.locations[path][-1][0]
-            if origins[archive] != 'plugin_stem':
-                continue
-            source = assets.files[archive][0]['name']
         info = scripts.load(path[8:-4])
         if not info:
             counters['unparsed'] += 1

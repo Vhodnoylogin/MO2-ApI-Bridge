@@ -17,7 +17,7 @@ FOLDER = 'mo2aibridge/research'
 SOURCES = ('__init__', 'worker', 'saved_profiles', 'profile_layers', 'observe', 'downloads',
            'generator_inputs', 'generator_behaviors', 'generator_builds')
 PIN = json.loads(source_bytes(Path(__file__).resolve().with_name('readers.lock.json')))
-COMPATIBILITY = ('__init__', 'archives', 'assets', 'check', 'configuration', 'declarations', 'generation',
+COMPATIBILITY = ('__init__', 'archives', 'assets', 'binary', 'check', 'configuration', 'declarations', 'generation',
                  'interfaces', 'links', 'members', 'meshes', 'packages', 'records', 'rules', 'vmad')
 
 

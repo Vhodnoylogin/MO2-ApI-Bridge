@@ -6,9 +6,8 @@ from pathlib import Path
 import os
 import stat
 from struct import Struct, unpack_from
-import zlib
 
-from . import vmad
+from . import members, vmad
 
 
 @contextmanager
@@ -35,54 +34,6 @@ def text(raw):
     return value.decode('utf-8')
 
 
-def pex_layout(blob, script):
-    """Check declarations with the live parser. A nonstandard size is offline evidence only."""
-    from mo2_readers.pex_format import declarations
-
-    raw = blob[:]
-    try:
-        declarations(raw, script)
-        return 'standard'
-    except ValueError as failure:
-        if str(failure) != 'wrong PEX object size':
-            raise
-    # The strict reader has already qualified the header and the single class.
-    # Find its size word without guessing a byte pattern in the string table.
-    pos = 16
-
-    def count():
-        nonlocal pos
-        result = unpack_from('>H', raw, pos)[0]
-        pos += 2
-        return result
-
-    def skip_strings(n):
-        nonlocal pos
-        for _ in range(n):
-            length = count()
-            pos += length
-
-    skip_strings(3)
-    skip_strings(count())
-    debug = raw[pos]
-    pos += 1
-    if debug:
-        pos += 8
-        for _ in range(count()):
-            pos += 7
-            lines = count()
-            pos += 2 * lines
-    flags = count()
-    pos += 3 * flags + 4  # object count, then class symbol
-    remaining = len(raw) - pos - 4
-    if unpack_from('<I', raw, pos)[0] != remaining:
-        raise ValueError('wrong PEX object size')
-    # Re-run full validation over a temporary byte string. Neither the PEX on
-    # disk nor the live parser is changed. Never publish these as declarations.
-    declarations(raw[:pos] + (remaining + 4).to_bytes(4, 'big') + raw[pos + 4:], script)
-    return 'little_endian_payload_only'
-
-
 def fields(data):
     """Subrecords can carry an extended byte count in a preceding XXXX."""
     at, extended = 0, None
@@ -107,24 +58,27 @@ def fields(data):
         raise ValueError('dangling XXXX size')
 
 
-def scripts(data):
-    items, _ = vmad.parse(data, b'', lambda x: x)
-    return frozenset(item.name for item in items if item.scope == 'direct')
-
-
 _HEADER = Struct('<4sIII')
 _CONTENT = {b'ARMO', b'ARMA', b'ACTI', b'QUST', b'MGEF', b'BOOK', b'WEAP', b'MISC', b'CONT',
             b'FURN', b'SPEL', b'AMMO', b'ALCH', b'INGR', b'FLOR', b'RACE', b'NPC_', b'KEYM',
             b'DOOR', b'PERK', b'ENCH', b'LIGH', b'SLGM', b'HAZD', b'PROJ', b'SCRL', b'TACT',
             b'PACK', b'SCEN', b'DIAL', b'INFO', b'REFR', b'ACHR', b'CELL', b'WRLD', b'ANIO', b'STAT', b'MSTT'}
 _SPARSE = {b'REFR', b'ACHR', b'CELL', b'WRLD', b'DIAL', b'INFO'}
+_MODEL_FIELDS = dict.fromkeys((b'ANIO', b'STAT', b'MSTT', b'WEAP', b'MISC', b'FURN', b'DOOR',
+                               b'ACTI', b'CONT', b'ALCH', b'INGR', b'AMMO', b'KEYM'), (b'MODL',))
+_MODEL_FIELDS[b'ARMO'] = (b'MOD2', b'MOD4')
+_MODEL_FIELDS[b'ARMA'] = (b'MOD2', b'MOD3', b'MOD4', b'MOD5')
 _MAX_RECORD = 64 * 1024 * 1024
 
 
-def records(blob, start, stop, *, all_ids, depth=0):
-    if depth > 24:
-        raise ValueError('nested groups exceed limit')
-    while start < stop:
+def records(blob):
+    """Scan every ID once. Each group ends inside its immediate parent."""
+    start, ends = 0, [len(blob)]
+    while ends:
+        stop = ends[-1]
+        if start == stop:
+            ends.pop()
+            continue
         if stop - start < 24:
             raise ValueError('truncated record header')
         tag, size, flags, form = _HEADER.unpack_from(blob, start)
@@ -133,11 +87,13 @@ def records(blob, start, stop, *, all_ids, depth=0):
         if end < data or end > stop:
             raise ValueError('record exceeds group')
         if tag == b'GRUP':
-            if all_ids or depth or blob[start + 8:start + 12] in _CONTENT:
-                yield from records(blob, data, end, all_ids=all_ids, depth=depth + 1)
+            if len(ends) > 24:
+                raise ValueError('nested groups exceed limit')
+            ends.append(end)
+            start = data
         else:
             yield tag, flags, form, data, end
-        start = end
+            start = end
 
 
 def payload(blob, at, end, flags):
@@ -150,14 +106,7 @@ def payload(blob, at, end, flags):
     size, = unpack_from('<I', blob, at)
     if size > _MAX_RECORD:
         raise ValueError('oversized compressed record')
-    inflate = zlib.decompressobj()
-    try:
-        raw = inflate.decompress(blob[at + 4:end], size + 1)
-    except zlib.error as exc:
-        raise ValueError('broken compressed record') from exc
-    if len(raw) != size or not inflate.eof or inflate.unused_data:
-        raise ValueError('compressed record length mismatch')
-    return raw
+    return members.inflate(blob[at + 4:end], size, 'compressed record')
 
 
 @dataclass(slots=True)
@@ -189,7 +138,8 @@ class Plugin:
 def parse(blob, name, *, content=True):
     if len(blob) < 24 or blob[:4] != b'TES4':
         raise ValueError('missing TES4 header')
-    _, flags, _, at, end = next(records(blob, 0, len(blob), all_ids=True))
+    stream = records(blob)
+    _, flags, _, at, end = next(stream)
     masters, version = [], None
     for tag, value in fields(payload(blob, at, end, flags)):
         if tag == b'MAST':
@@ -214,7 +164,7 @@ def parse(blob, name, *, content=True):
         return names[fid >> 24], fid & 0xFFFFFF
 
     tags = {}
-    for tag, flags, fid, at, end in records(blob, end, len(blob), all_ids=True):
+    for tag, flags, fid, at, end in stream:
         if plugin.light and fid >> 24 == len(masters) and fid & 0xFFFFFF > 0xFFF:
             plugin.bad_ids.append(fid)
         if not content or not fid:
@@ -239,6 +189,7 @@ def parse(blob, name, *, content=True):
             entry = Entry(tag.decode('ascii'), bool(flags & 0x20))
             if not entry.deleted:
                 links, models = [], []
+                model_fields = _MODEL_FIELDS.get(tag, ())
                 npc = {}
                 for field_name, value in fields(raw):
                     if field_name == b'VMAD':
@@ -248,12 +199,12 @@ def parse(blob, name, *, content=True):
                             plugin.partial.setdefault((entry.kind, limit), []).append(fid)
                     elif field_name == b'EDID' and tag in (b'NPC_', b'ARMA', b'ARMO', b'QUST'):
                         entry.editor = value.rstrip(b'\0').decode('utf8', 'replace')
-                    elif ((tag == b'ARMO' and field_name in (b'MOD2', b'MOD4')) or
-                          (tag in (b'ANIO', b'STAT', b'MSTT', b'WEAP', b'MISC', b'FURN', b'DOOR', b'ACTI',
-                                   b'CONT', b'ALCH', b'INGR', b'AMMO', b'KEYM') and field_name == b'MODL')):
+                    elif field_name in model_fields:
                         path = text(value).strip().replace('\\', '/').casefold().lstrip('/')
-                        if path.endswith('.nif'):
+                        if path and (tag == b'ARMA' or path.endswith('.nif')):
                             models.append((field_name.decode(), 'meshes/' + path.removeprefix('meshes/')))
+                            if tag == b'ARMA':
+                                links.append(models[-1][1])
                     elif tag == b'NPC_' and field_name in (b'RNAM', b'VTCK', b'TPLT') and len(value) == 4:
                         ref, = unpack_from('<I', value)
                         npc[field_name] = key(ref) if ref else None
@@ -263,11 +214,6 @@ def parse(blob, name, *, content=True):
                         ref, = unpack_from('<I', value)
                         if ref:
                             links.append(key(ref))
-                    elif tag == b'ARMA' and field_name in (b'MOD2', b'MOD3', b'MOD4', b'MOD5'):
-                        path = text(value).strip().replace('\\', '/').casefold().lstrip('/')
-                        if path:
-                            links.append('meshes/' + path.removeprefix('meshes/'))
-                            models.append((field_name.decode(), links[-1]))
                 entry.links = tuple(links)
                 entry.models = tuple(models)
                 if tag == b'NPC_':
