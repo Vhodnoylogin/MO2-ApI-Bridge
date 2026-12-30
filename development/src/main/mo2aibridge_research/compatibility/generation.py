@@ -1,8 +1,6 @@
 """Connect to the Bridge physical inventory without launching a generator."""
 from collections import Counter
 
-from . import rules
-
 ADVICE = {
     'generator_target_missing': 'Check the executable output assignment and restore its destination before generating.',
     'generator_target_inactive': 'Compare the assigned output target with the enabled layers of this profile.',
@@ -43,7 +41,24 @@ def layer_versions(layer, providers):
     return detail
 
 
-def collect(index, profile, files, assets, emit, providers):
+def _inventory(layers, behaviors, emit):
+    """Use the same physical provider chains as the generator report."""
+    tools = ('nemesis', 'fnis', 'pandora', 'dyndolod', 'texgen', 'synthesis', 'bodyslide')
+    candidates = {layer['name'] for layer in layers
+                  if any(t in layer['name'].casefold() for t in tools)}
+    overrides = Counter()
+    for row in sorted(behaviors, key=lambda r: r['path']):
+        winner = row['source']
+        if winner not in candidates:
+            for lower in row['providers'][1:]:
+                if lower in candidates:
+                    overrides[lower, winner] += 1
+    for (source, winner), count in overrides.items():
+        emit('review', 'behavior_output_shadowed', source, winner=winner, count=count)
+    return sorted(candidates)
+
+
+def collect(index, profile, assets, emit, providers):
     name = profile['profile']
     try:
         from mo2aibridge_research import generator_inputs
@@ -52,7 +67,13 @@ def collect(index, profile, files, assets, emit, providers):
             raise ValueError('Bridge generator evidence for wrong schema or profile')
     except (ImportError, ValueError, OSError) as exc:
         emit('gap', 'generator_read', name, reason=str(exc))
-        return rules.generators(files, index.layers(name), emit), {}
+        # Preserve loose-only coverage if the full generator report failed.
+        rows = [dict(path=key, source=chain[0]['name'], providers=[p['name'] for p in chain])
+                for key in assets.animations if key.startswith('meshes/') and '/behaviors/' in key
+                and (chain := assets.files.get(key))]
+        candidates = _inventory(index.layers(name), rows, emit)
+        return dict(candidates=candidates, behaviorFiles=len(rows), freshness='unverified',
+                    sources=dict(Counter(r['source'] for r in rows))), {}
     read_complete = evidence.get('readComplete', evidence['complete'])
     if not read_complete:
         emit('gap', 'generator_read', name, issues=evidence['issues'])
@@ -66,7 +87,8 @@ def collect(index, profile, files, assets, emit, providers):
         emit('review', 'generator_alternative_unreadable', name, count=len(alternatives), examples=alternatives[:6])
     assets.enrich(evidence['pg'])
     game = evidence['behaviors']['game']
-    candidates = rules.generators(files, index.layers(name), emit)['candidates']
+    other = evidence['behaviors'].get('otherMeshes', [])
+    candidates = _inventory(evidence['layers'], game + other, emit)
     counts = Counter(r['source'] for r in game)
     # Full layer and project lists stay accessible through Bridge. Keep actionable exceptions here.
     body = evidence['bodyslide']
@@ -75,7 +97,7 @@ def collect(index, profile, files, assets, emit, providers):
     summary = dict(complete=evidence['complete'], readComplete=read_complete, issues=evidence['issues'],
                    schema=evidence['schema'], candidates=candidates,
                    behaviorFiles=len(game), sources=dict(counts), behaviors=evidence['behaviors'],
-                   otherBehaviorFiles=len(evidence['behaviors'].get('otherMeshes', ())),
+                   otherBehaviorFiles=len(other),
                    alternativesComplete=evidence.get('alternativesComplete'), alternativeIssues=alternatives,
                    inputDocuments=len(evidence['documents']), settings=evidence['settings'],
                    layers=[layer_versions(layer, providers) for layer in evidence['layers']],

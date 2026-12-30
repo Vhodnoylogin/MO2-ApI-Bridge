@@ -399,7 +399,8 @@ class CompatibilityTests(unittest.TestCase):
         with patch.dict(sys.modules, modules), \
                 patch.object(check, 'review', return_value=dict(counts={}, findings=[])):
             report = check.inspect_saved(saved)
-            summary, _ = generation.collect(index, profile, {}, assets, emit, {})
+            summary, _ = generation.collect(index, profile, assets, emit, {})
+        index.layers.assert_not_called()
         bridge.saved_profiles.export.assert_not_called()
         bridge.saved_profiles.recheck.assert_called_once_with(saved)
         bridge.profile_layers.build.assert_called_once_with(saved)
@@ -414,10 +415,23 @@ class CompatibilityTests(unittest.TestCase):
         index, emit, unrelated = Mock(), Mock(), Mock()
         index.layers.return_value = ()
         with patch.dict(sys.modules, mo2aibridge_research=SimpleNamespace(), generator_inputs=unrelated):
-            summary, _ = generation.collect(index, dict(profile='Example'), {}, Mock(), emit, {})
+            assets = Mock(animations=['meshes/actors/behaviors/archive.hkx'], files={})
+            summary, _ = generation.collect(index, dict(profile='Example'), assets, emit, {})
         unrelated.inspect.assert_not_called()
+        self.assertEqual(summary['behaviorFiles'], 0)
         self.assertEqual(emit.call_args.args, ('gap', 'generator_read', 'Example'))
         self.assertEqual(summary['freshness'], 'unverified')
+
+    def test_behavior_inventory_uses_winning_order_including_other_meshes(self):
+        layers = [dict(name=n) for n in ('Pandora', 'FNIS', 'Empty TexGen', 'Data', 'Overwrite')]
+        def row(path, *providers):
+            return dict(path=path, source=providers[0], providers=providers)
+        rows = [row('meshes/auxbones/behaviors/b.hkx', 'Overwrite', 'Pandora'),
+                row('meshes/actors/x/behaviors/a.hkx', 'Data', 'Pandora', 'FNIS'),
+                row('meshes/actors/x/behaviors/c.hkx', 'FNIS', 'Pandora')]
+        self.assertEqual(generation._inventory(layers, rows, self.emit), ['Empty TexGen', 'FNIS', 'Pandora'])
+        self.assertEqual([(f['subject'], f['winner']) for f in self.findings],
+                         [('Pandora', 'Data'), ('FNIS', 'Data'), ('Pandora', 'Overwrite')])
 
 
 if __name__ == '__main__':

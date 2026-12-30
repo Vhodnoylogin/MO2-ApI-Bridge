@@ -216,7 +216,7 @@ def analyze(profile, index, saved, documents, root_count, assets, listings):
     libraries = interfaces.inspect(assets, bsa, classes, providers, read, emit, vr=vr)
     mesh_stats = meshes.inspect(assets, bsa, emit, model_refs)
     configs = configuration.inspect(assets, active, forms, read, emit)
-    generated, body = generation.collect(index, profile, files, assets, emit, providers)
+    generated, body = generation.collect(index, profile, assets, emit, providers)
     generation.alternatives(index, name, findings, body)
     coverage = assets.report(emit)
     counts = Counter(item['level'] for item in findings)

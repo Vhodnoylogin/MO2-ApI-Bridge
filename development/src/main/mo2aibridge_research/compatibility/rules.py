@@ -212,22 +212,3 @@ def content(forms, available, emit, *, vr=False):
         emit('review' if original else 'risk', 'base_script_unresolved' if original else 'missing_script',
              script, plugin=source, record=kind, count=len(refs), examples=refs[:5], forms=refs)
     return scripts, kinds, model_refs
-
-
-def generators(winners, layers, emit):
-    """Inventory visible behavior outputs. A folder name cannot prove generation or freshness."""
-    tools = ('nemesis', 'fnis', 'pandora', 'dyndolod', 'texgen', 'synthesis', 'bodyslide')
-    candidates = {layer['name'] for layer in layers
-                  if any(t in layer['name'].casefold() for t in tools)}
-    counts = Counter()
-    overrides = Counter()
-    for name, providers in winners.items():
-        if name.startswith('meshes/') and name.endswith('.hkx') and '/behaviors/' in name:
-            counts[providers[0]['name']] += 1
-            for lower in providers[1:]:
-                if lower['name'] in candidates and providers[0]['name'] not in candidates:
-                    overrides[lower['name'], providers[0]['name']] += 1
-    for (source, owner), count in overrides.items():
-        emit('review', 'behavior_output_shadowed', source, winner=owner, count=count)
-    return dict(candidates=sorted(candidates), behaviorFiles=sum(counts.values()), sources=dict(counts),
-                freshness='unverified')
