@@ -4,6 +4,7 @@ from functools import cached_property
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import secrets
 import subprocess
 import threading
@@ -112,13 +113,16 @@ def _send(stream, message):
 def _select(job, args):
     """Read a JSON value from an immutable report. Selectors never reach the filesystem."""
     pointer = args.get('select', '')
-    value = job.pop('result')
+    result = value = job.pop('result')
     filtering = args.keys() & {'level', 'q'}
+    group = None
     if filtering:
-        parts = pointer.split('/')
-        if (job['mode'] != 'compatibility' or len(parts) != 4 or parts[:2] != ['', 'profiles']
-                or not parts[2].isascii() or not parts[2].isdecimal() or parts[3] != 'findings'):
-            raise ValueError('Finding filters require select=/profiles/<index>/findings in compatibility')
+        if job['mode'] == 'compatibility':
+            group = re.fullmatch(r'/profiles/([0-9]+)/findings', pointer)
+        prefix = {'compatibility': r'/profiles/[0-9]+/generators', 'generators': ''}.get(job['mode'])
+        if not group and ('level' in filtering or prefix is None or
+                          not re.fullmatch(prefix + r'/pg/manifests/[0-9]+/differences', pointer)):
+            raise ValueError('Filter compatibility findings or search ParallaxGen differences with q')
     if pointer == 'summary' and not args.keys() & {'offset', 'limit'}:
         job['summary'] = dict(schema=value['schema'], fields=list(value),
                               counts={k: len(v) for k, v in value.items() if isinstance(v, list)})
@@ -144,7 +148,8 @@ def _select(job, args):
         if offset < 0 or limit < 1 or not isinstance(value, list):
             raise ValueError('Paging requires an array, offset >= 0 and limit >= 1')
         if filtering:
-            matches = findingsearch.matching(value, args.get('level'), args.get('q', ''))
+            profile = result['profiles'][int(group[1])] if group else None
+            matches = findingsearch.matching(value, args.get('level'), args.get('q', ''), profile=profile)
             indexes = matches[offset:offset + limit]
             job.update(total=len(matches), offset=offset, unfilteredTotal=len(value), sourceIndices=indexes)
             value = [value[i] for i in indexes]
@@ -179,7 +184,7 @@ class Research:
                     requiresPython=REQUIRES_PYTHON, pythonVersion=f'3.{self._python[0]}' if not reason else None,
                     version=__version__ if package else None, requiredVersion=__version__,
                     manifestSha256=package['digest'] if package else None, protocolVersion=PROTOCOL, modes=list(MODES),
-                    findingFilters=['level', 'q'],
+                    findingFilters=['level', 'q'], pgDifferenceFilters=['q'],
                     maxPaths=config.VFS_VERIFY_MAX_PATHS, maxArchives=MAX_ARCHIVES, timeoutSec=TIMEOUT,
                     compatibilityTimeoutSec=COMPATIBILITY_TIMEOUT, maxCompatibilityBytes=MAX_COMPATIBILITY,
                     history=self.jobs.maxlen, maxMessageBytes=MAX_FRAME)

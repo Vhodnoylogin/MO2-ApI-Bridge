@@ -361,6 +361,30 @@ class GeneratorInputs(unittest.TestCase):
                                                         priority=None, crc32=0, relation='disabled')])
         self.assertIn('pg_original_unresolved', self.rules(result))
 
+    def test_pg_matches_are_bound_to_their_own_manifest_and_search_scope(self):
+        key = 'meshes/nested/file.nif'
+        for layer, expected in [('Top', 'prior'), ('PG', 'different')]:
+            write(self.mods / layer / key, layer)
+            write(self.mods / layer / 'ParallaxGen_Diff.json', json.dumps({
+                key: dict(crc32original=crc32(expected.encode()), crc32patched=crc32(layer.encode()))}))
+        write(self.mods / 'Off' / key, 'prior')
+        write(self.mods / 'Off/CalienteTools/BodySlide/SliderSets/unrelated.osp', 'broken')
+        result = self.inspect()
+        self.assertFalse(result['alternativesComplete'])
+        self.assertTrue(result['pg']['matchesComplete'])
+        self.assertEqual(result['pg']['matchScope'], 'loose')
+        upper, lower = result['pg']['manifests']
+        first, second = (m['differences'][0] for m in (upper, lower))
+        self.assertEqual([first['inputProvider']['source'], second['inputProvider']['source']], ['PG', 'Top'])
+        self.assertEqual([m['source'] for m in first['originalMatches']], ['Off'])
+        self.assertEqual(second['originalMatches'], [])
+        self.assertEqual(first['winnerProvider']['source'], second['winnerProvider']['source'])
+        for finding in result['findings']:
+            if 'pgManifest' in finding:
+                m = result['pg']['manifests'][finding['pgManifest']]
+                self.assertEqual(m['source'], finding['subject'])
+                self.assertEqual(finding['modelIndices'], [0])
+
     def _archived_pg(self, order):
         from mo2aibridge_research.compatibility import archives, assets, check
         index = self.build()

@@ -201,6 +201,34 @@ def run(folder, plugin, worker_python=None):
                 issue, = result['alternativeIssues']
                 self.assertEqual((issue['mod'], issue['path'], issue['reason']), ('Delta Mod', str(link), 'redirected'))
 
+        def test_pg_sources_are_searchable_over_http_without_changing_the_report(self):
+            from zlib import crc32
+            mods = self.instance / 'mods'
+            write(mods / 'Gamma Mod/ParallaxGen_Diff.json', json.dumps({
+                'Meshes/Shared.NIF': dict(crc32original=crc32(b'old'), crc32patched=crc32(b'pg'))}))
+            for name, value in [('Alpha', 'old'), ('Beta', 'now'), ('Gamma', 'pg'), ('Delta', 'old')]:
+                write(mods / (name + ' Mod/meshes/shared.nif'), value)
+            self.assertEqual(self.api('session')['capabilities']['research']['pgDifferenceFilters'], ['q'])
+            for mode, prefix in [('generators', ''), ('compatibility', '/profiles/0/generators')]:
+                job = self.finish(self.api('research/start', dict(mode=mode, profile=self.args.profile)))
+                route = 'research/status?id=' + job['id']
+                paths = route + '&select=' + prefix + '/pg/manifests/0/differences'
+                for query in ('Delta%20Mod', 'Meshes%5Cshared.nif', f"{crc32(b'old'):08X}"):
+                    page = self.api(paths + '&q=' + query + '&limit=1')
+                    self.assertEqual(page['sourceIndices'], [0])
+                    row, = page['result']
+                    self.assertEqual(row['inputProvider']['source'], 'Beta Mod')
+                    self.assertEqual(row['winnerProvider']['source'], 'Gamma Mod')
+                    self.assertEqual([(p['source'], p['relation']) for p in row['originalMatches']],
+                                     [('Alpha Mod', 'overridden'), ('Delta Mod', 'disabled')])
+                self.assertEqual(self.api(paths + '&q=absent-mesh')['total'], 0)
+                self.api(paths + '&level=risk', code=400)
+                if mode == 'compatibility':
+                    findings = self.api(route + '&select=/profiles/0/findings&level=risk&q=delta%20mod')
+                    found, = [r for r in findings['result'] if r['rule'] == 'pg_original_changed']
+                    self.assertEqual((found['pgManifest'], found['modelIndices']), (0, [0]))
+                self.assertEqual(self.api(route)['result'], job['result'])
+
         def test_scoped_reports_and_generator_inputs(self):
             saved = self.finish(self.api('research/start', dict(mode='saved', profile=self.args.profile)))
             path = 'research/status?id=' + saved['id']

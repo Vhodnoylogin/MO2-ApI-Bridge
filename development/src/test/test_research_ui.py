@@ -172,6 +172,45 @@ class Menu(unittest.TestCase):
         self.assertFalse(dialog.copy.isEnabled())
         self.assertFalse(dialog.details.toPlainText())
 
+    def test_pg_search_narrows_the_model_selector_without_rewriting_the_report(self):
+        pkg.i18n.set_language('ru')
+        self.tool.display()
+        dialog = self.tool._dialog
+        winner = dict(source='Output', crc32=23)
+        rows = [dict(path='meshes/a.nif', expectedOriginal=0, inputProvider=None, winnerProvider=winner,
+                     originalMatches=[]),
+                dict(path='meshes/b.nif', expectedOriginal=0x123ABCD0, winnerProvider=winner,
+                     inputProvider=dict(source='Patch', archive='addon.bsa', crc32=5),
+                     originalMatches=[dict(source='Old pine', relation='disabled', crc32=0x123ABCD0)])]
+        profile = dict(counts=dict(risk=1), observed=dict(active=1),
+                       generators=dict(readComplete=True, alternativesComplete=False,
+                                       pg=dict(manifests=[dict(differences=rows)])),
+                       findings=[dict(level='risk', rule='pg_original_changed', subject='Output',
+                                      pgManifest=0, modelIndices=[0, 1])])
+        report = dict(profiles=[profile], readComplete=True, projectionIssues=[],
+                      recommendations={'pg_original_changed': 'Review'})
+        original = json.dumps(report)
+        self.svc.research_status.return_value = dict(terminal=True, state='done', result=report)
+        dialog.poll()
+        self.assertEqual(dialog.models.count(), 2)
+        self.assertIn(ui.t('research.noSource'), dialog.details.toPlainText())
+        self.assertIn(ui.t('research.partialMatches'), dialog.details.toPlainText())
+        dialog.models.setCurrentIndex(1)
+        for term in ('addon.bsa', 'Old pine', '123ABCD0', ui.t('research.disabled'), 'Output'):
+            self.assertIn(term, dialog.details.toPlainText())
+        for query in ('old PINE', '123abcd0', r'MESHES\b.nif'):
+            dialog.search.setText(query)
+            self.assertEqual(dialog.models.count(), 1)
+            self.assertIn('b.nif', dialog.models.currentText())
+        dialog.search.setText('absent')
+        self.assertTrue(dialog.models.isHidden())
+        dialog.search.setText('pg_original_changed')
+        self.assertEqual(dialog.models.count(), 2)
+        self.assertEqual(json.dumps(report), original)
+        dialog.action.click()
+        self.assertTrue(dialog.models.isHidden())
+        self.assertEqual(dialog.models.count(), 0)
+
 
 if __name__ == '__main__':
     unittest.main()
