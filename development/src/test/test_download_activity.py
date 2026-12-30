@@ -1,4 +1,5 @@
 """Transfer lifecycle driven by the same unfiltered Qt fixture used for installation."""
+from concurrent.futures import ThreadPoolExecutor
 from importlib import import_module
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ if not adapter.QApplication:
     raise SystemExit(77)
 
 activity = import_module(adapter.common.NAME + '.downloadactivity')
+runtime = import_module(adapter.common.NAME + '.runtime')
 Services = import_module(adapter.common.NAME + '.services').Services
 
 
@@ -27,7 +29,9 @@ class Transfers(unittest.TestCase):
         self.fx.setUp()
         self.addCleanup(self.fx.tearDown)
         self.model = self.fx.model
-        self.svc = Services(self.fx.organizer, lambda f, **_: f(), self.fx.temp.name)
+        runner = runtime.MainThreadRunner()
+        self.addCleanup(runner.close)
+        self.svc = Services(self.fx.organizer, runner.call, self.fx.temp.name)
         self.monitor = self.svc.ctx.downloads
         self.addCleanup(self.monitor.close)
         self.clock = 10000
@@ -264,20 +268,42 @@ class Transfers(unittest.TestCase):
             delayed.call_args.args[1]()
             close.assert_called_once_with()
 
+    def http_client(self):
+        get, post, fresh = self.svc.routes()
+        token = runtime.new_token()
+        srv, port = runtime.serve(0, runtime.make_handler(token, get, post, self.svc.ctx.operations, fresh))
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        pool = self.enterContext(ThreadPoolExecutor(max_workers=1))
+
+        def request(route, data=None):
+            future = pool.submit(adapter.common.ask, port, route, token, data)
+            self.assertTrue(adapter.common.drain_until(future.done))
+            status, result = future.result()
+            self.assertEqual(status, 200, result)
+            return result
+        return request
+
     @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
     def test_close_and_profile_handoff_share_one_reservation(self):
+        request = self.http_client()
         body = self.close_request()
-        switch = dict(body, profile='Incoming')
+        switch = {key: body[key] for key in ('expectedProfile', 'expectedInstance',
+                                             'expectedServerBootId', 'iUnderstandTheRisk')}
+        switch.update(profile='Incoming', operationId='handoff')
         mutation = self.svc.ctx.mutations
         before = mutation.observation()
-        self.assertIs(self.svc.session()['mo2ClosePending'], False)
+        self.assertIs(request('/session')['mo2ClosePending'], False)
         with patch('PyQt6.QtCore.QTimer.singleShot') as timer, patch.object(self.fx.window, 'close') as close, \
                 patch.object(self.svc.profileops, 'select_native') as select:
-            self.svc.window(body)
-            pending = self.svc.session()
+            accepted = request('/window', dict(body, operationId='owner-close'))
+            self.assertTrue(accepted['requested'])
+            self.assertTrue(accepted['operation']['terminal'])
+            pending = request('/session')
             self.assertIs(pending['mo2ClosePending'], True)
             self.assertEqual(pending['mutation'], {'op': 'mo2Close', 'serverBootId': body['expectedServerBootId']})
-            reply = self.svc.profiles_select(switch)
+            reply = request('/profiles/select', switch)
+            self.assertEqual(reply['operation']['state'], 'refused')
             self.assertFalse(reply['applied'])
             self.assertEqual(reply['reason'], 'mutationBusy')
             self.assertEqual(reply['mutation'], pending['mutation'])
@@ -287,7 +313,9 @@ class Transfers(unittest.TestCase):
             finish()
             finish()
             close.assert_called_once_with()
-            self.assertFalse(self.svc.session()['mo2ClosePending'])
+            self.assertFalse(request('/session')['mo2ClosePending'])
+            self.assertEqual(request('/profiles/select', switch)['operation']['id'], reply['operation']['id'])
+            select.assert_not_called()
             self.assertEqual(mutation.observation(), dict(generation=before['generation'] + 1, active=False))
             lease = mutation.acquire('profileSelect', self.svc.ctx.boot_id)
             self.addCleanup(lease.release)
@@ -358,23 +386,22 @@ class Transfers(unittest.TestCase):
     @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
     def test_deferred_receipt_is_bound_to_original_acknowledgement(self):
         body = dict(self.close_request(), operationId='operation-31')
-        store = self.svc.ctx.operations
+        request = self.http_client()
         with patch('PyQt6.QtCore.QTimer.singleShot') as timer, patch.object(self.fx.window, 'close') as close, \
                 patch.object(self.monitor, 'refresh'):
-            code, response = store.invoke('/window', body, self.svc.window)
-            self.assertEqual(code, 200, response)
-            original = response['operation']
+            original = request('/window', body)['operation']
             self.assertTrue(original['result']['requested'])
             self.assertNotIn('mo2Close', original)
             self.change('Started')
             timer.call_args.args[1]()
-            status = self.svc.operation_status({'id': [original['id']]})
+            status = request('/operations?id=' + original['id'])
+            self.assertFalse(request('/session')['mo2ClosePending'])
             self.assertEqual(status['mo2Close']['phase'], 'beforeQtClose')
             self.assertEqual(status['mo2Close']['operationId'], body['operationId'])
             self.assertEqual(status['result'], original['result'])
             self.assertNotIn('mo2Close', original)
             self.assertEqual(status['state'], 'succeeded')
-            again = store.invoke('/window', body, self.svc.window)[1]['operation']
+            again = request('/window', body)['operation']
             self.assertEqual(again['mo2Close'], status['mo2Close'])
             self.assertEqual(timer.call_count, 1)
             close.assert_not_called()

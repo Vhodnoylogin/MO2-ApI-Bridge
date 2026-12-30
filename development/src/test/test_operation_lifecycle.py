@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import fake_mo2
 fake_mo2.install()
 import common
+from common import drain_until as drain
 try:
     from PyQt6.QtCore import QCoreApplication, QEventLoop, QTimer
 except ImportError:
@@ -25,14 +26,6 @@ plugin = importlib.import_module(common.NAME + '.plugin')
 launch = importlib.import_module(common.NAME + '.launch')
 winapi = importlib.import_module(common.NAME + '.winapi')
 app = QCoreApplication.instance() or QCoreApplication([])
-
-
-def drain(predicate, seconds=3):
-    deadline = time.monotonic() + seconds
-    while not predicate() and time.monotonic() < deadline:
-        app.processEvents()
-        time.sleep(0.001)
-    return predicate()
 
 
 class Guard:
