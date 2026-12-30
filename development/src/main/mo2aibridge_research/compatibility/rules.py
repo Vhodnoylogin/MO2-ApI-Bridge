@@ -103,15 +103,15 @@ def distributions(blob):
             yield number, match['name'].strip().casefold(), int(match['form'], 16)
 
 
-def distribution_issues(rows, active, plugins, emit, forms=None):
+def distribution_issues(rows, active, forms, emit):
     groups = defaultdict(lambda: defaultdict(set))
     for path, assignments in rows:
         for line, name, fid in assignments:
             if name not in active:
                 rule = 'distribution_inactive'
-            elif name in plugins and plugins[name].light and fid > 0xfff:
+            elif name in forms.plugins and forms.plugins[name].light and fid > 0xfff:
                 rule = 'distribution_light_range'
-            elif forms is not None and forms.status((name, fid)) in ('missing', 'deleted'):
+            elif forms.status((name, fid)) in ('missing', 'deleted'):
                 rule = 'distribution_missing_target'
             else:
                 continue
@@ -140,21 +140,14 @@ def _model_hints(paths, available):
     return dict(oppositeWeight=weights, withNifExtension=suffixed)
 
 
-def content(plugins, available, emit, *, vr=False, model_refs=None):
-    """Resolve references in the source file's own MAST space before applying overrides."""
-    winning = {}
-    lost, missing, meshes, scripts = defaultdict(list), defaultdict(list), defaultdict(set), defaultdict(list)
-    for plugin in plugins.values():
-        for identity, item in plugin.entries.items():
-            prev = winning.get(identity)
-            if (prev and not item.deleted and item.attachments is not None
-                    and prev[1].attachments and not prev[1].deleted):
-                for script in prev[1].attachments - item.attachments:
-                    lost[identity, script] = (prev[0], item.kind)
-            winning[identity] = plugin.name, item
+def content(forms, available, emit, *, vr=False):
+    """Check the same winning records used to inspect bindings and override history."""
+    winning = forms.winners
+    missing, meshes = defaultdict(list), defaultdict(set)
+    scripts, kinds, model_refs = set(), Counter(), {}
     removed = defaultdict(list)
     absent = defaultdict(list)
-    for (identity, script), (earlier, kind) in lost.items():
+    for (identity, script), (earlier, kind) in forms.lost.items():
         winner, item = winning[identity]
         if not item.deleted and item.attachments is not None and script not in item.attachments:
             removed[winner, earlier, kind, script].append(form(identity))
@@ -164,17 +157,22 @@ def content(plugins, available, emit, *, vr=False, model_refs=None):
         emit('review' if vanilla else 'risk', 'base_script_change' if vanilla else 'script_override',
              winner, previous=earlier, record=kind, script=script,
              count=len(identities), examples=identities[:3])
-    other, referenced = defaultdict(list), set()
+    other, addons, referenced = defaultdict(list), {}, set()
     for identity, (source, item) in winning.items():
-        if item.deleted or item.attachments is None:
+        if item.deleted:
             continue
+        kinds[item.kind] += 1
+        if item.attachments is None:
+            continue
+        if item.kind == 'ARMA' and item.models and source.casefold() not in base:
+            addons[identity] = source, item
         for script in item.attachments:
-            scripts[script].append(form(identity))
+            scripts.add(script)
             if f'scripts/{script}.pex' not in available:
                 absent[script, source, item.kind, source.casefold() in base].append(form(identity))
         for field, path in item.models:
-            if model_refs is not None:
-                model_refs.setdefault(path, dict(record=item.kind, form=form(identity), field=field, source=source))
+            if path not in model_refs:
+                model_refs[path] = dict(record=item.kind, form=form(identity), field=field, source=source)
             if item.kind != 'ARMA' and source.casefold() not in base and path not in available:
                 other[source, item.kind].append((path, form(identity), field))
         if item.kind != 'ARMO':
@@ -187,13 +185,12 @@ def content(plugins, available, emit, *, vr=False, model_refs=None):
             elif entry[1].attachments is not None:
                 for path in entry[1].links:
                     if path not in available:
-                        origin = plugins.get(ref[0]) if ref[0] in base else None
+                        origin = forms.plugins.get(ref[0]) if ref[0] in base else None
                         first = origin.entries.get(ref) if origin else None
                         inherited = bool(first and first.kind == 'ARMA' and path in first.links)
                         meshes[entry[0], inherited].add((path, form(ref)))
-    for ref, (source, item) in winning.items():
-        if (item.kind == 'ARMA' and ref not in referenced and source.casefold() not in base
-                and not item.deleted and item.attachments is not None):
+    for ref, (source, item) in addons.items():
+        if ref not in referenced:
             other[source, 'ARMA'].extend((path, form(ref), field) for field, path in item.models
                                          if path not in available)
     for (source, kind), records in other.items():
@@ -214,7 +211,7 @@ def content(plugins, available, emit, *, vr=False, model_refs=None):
     for (script, source, kind, original), refs in sorted(absent.items()):
         emit('review' if original else 'risk', 'base_script_unresolved' if original else 'missing_script',
              script, plugin=source, record=kind, count=len(refs), examples=refs[:5], forms=refs)
-    return set(scripts), Counter(entry.kind for _, entry in winning.values() if not entry.deleted)
+    return scripts, kinds, model_refs
 
 
 def generators(winners, layers, emit):

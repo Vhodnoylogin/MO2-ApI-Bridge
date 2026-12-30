@@ -13,7 +13,7 @@ import zlib
 from check_research_bundle import use_research_sources
 
 use_research_sources()
-from mo2aibridge_research.compatibility import archives, check, generation, records, rules
+from mo2aibridge_research.compatibility import archives, check, generation, links, records, rules
 from mo2_readers.pex_format import declarations
 
 
@@ -192,13 +192,42 @@ class CompatibilityTests(unittest.TestCase):
         self.assertTrue(mod.gaps)
         self.assertIsNone(mod.entries['a.esp', 0x800].attachments)
 
+    def test_nested_groups_contain_all_ids_and_respect_each_parent_boundary(self):
+        def group(data):
+            return pack('<4sI16x', b'GRUP', 24 + len(data)) + data
+        nested = record(b'XYZW', 0x1234, b'')
+        for _ in range(24):
+            nested = group(nested)
+        tail = record(b'ARMO', 0x800, b'')
+        plugin = records.parse(header(light=True) + nested + group(b'') + tail, 'A.esp')
+        self.assertEqual(plugin.own, {0x1234: b'XYZW', 0x800: b'ARMO'})
+        self.assertEqual(plugin.bad_ids, [0x1234])
+        for invalid in (group(nested), group(tail[:-1]) + tail[-1:], group(tail + b'x') + tail):
+            with self.assertRaises(ValueError):
+                records.parse(header() + invalid, 'A.esp')
+
+    def test_shared_index_keeps_the_final_unreadable_override_distinct_from_a_deletion(self):
+        vmad = field(b'VMAD', pack('<HHHH4sBH', 5, 2, 1, 4, b'Test', 0, 0))
+        key = 'a.esp', 0x800
+        base = records.parse(header() + record(b'ACTI', 0x800, vmad), 'A.esp')
+        changes = header(b'A.esp')
+        empty = records.parse(changes + record(b'ACTI', 0x800, b''), 'B.esp')
+        damaged = records.parse(changes + record(b'ACTI', 0x800, b'x'), 'C.esp')
+        index = links.Forms({'a.esp': base, 'b.esp': empty, 'c.esp': damaged})
+        self.assertEqual(index.status(key), 'present')
+        self.assertIs(index.chains[key][-1], index.winners[key])
+        self.assertIsNone(index.winners[key][1].attachments)
+        self.assertTrue(damaged.gaps)
+        self.assertEqual(rules.content(index, set(), self.emit), (set(), {'ACTI': 1}, {}))
+        self.assertEqual(self.findings, [])
+
     def test_vmads_for_lost_restored_and_deleted_scripts(self):
         vmad = field(b'VMAD', pack('<HHHH4sBH', 5, 2, 1, 4, b'Test', 0, 0))
         mod = records.parse(header() + record(b'ACTI', 0x800, vmad), 'A.esp')
         for flags, replacement, lost in [(0, b'', True), (0x20, b'', False), (0, vmad, False)]:
             self.findings.clear()
             override = records.parse(header(b'A.esp') + record(b'ACTI', 0x800, replacement, flags), 'B.esp')
-            rules.content({'a.esp': mod, 'b.esp': override}, {'scripts/test.pex'}, self.emit)
+            rules.content(links.Forms({'a.esp': mod, 'b.esp': override}), {'scripts/test.pex'}, self.emit)
             self.assertEqual('script_override' in self.codes(), lost)
 
     def test_inherited_model_gap_is_not_attributed_to_the_last_mod(self):
@@ -210,7 +239,7 @@ class CompatibilityTests(unittest.TestCase):
                                   (record(b'ARMA', 0x802, b'', 0x20), 'missing_arma')):
             self.findings.clear()
             override = records.parse(header(b'Skyrim.esm') + replacement, 'Patch.esp')
-            rules.content({'skyrim.esm': master, 'patch.esp': override}, set(), self.emit)
+            rules.content(links.Forms({'skyrim.esm': master, 'patch.esp': override}), set(), self.emit)
             self.assertEqual(self.codes(), [code])
 
     def test_spid_filters_comments_and_optional_targets(self):
@@ -218,7 +247,7 @@ class CompatibilityTests(unittest.TestCase):
                 b'Item=0x11~A.ESP;0x9~Comment.esp\nSpell = -0x29~Excluded.esp\n')
         rows = list(rules.distributions(data))
         self.assertEqual(rows, [(2, 'a.esp', 16), (3, 'a.esp', 17)])
-        rules.distribution_issues([('test', rows)], {}, {}, self.emit)
+        rules.distribution_issues([('test', rows)], {}, links.Forms({}), self.emit)
         self.assertEqual(self.codes(), ['distribution_inactive'])
         self.assertEqual((self.findings[0]['level'], self.findings[0]['count']), ('review', 2))
 

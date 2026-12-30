@@ -106,24 +106,27 @@ def fields(data):
         raise ValueError('dangling XXXX size')
 
 
-def scripts(data):
-    items, _ = vmad.parse(data, b'', lambda x: x)
-    return frozenset(item.name for item in items if item.scope == 'direct')
-
-
 _HEADER = Struct('<4sIII')
 _CONTENT = {b'ARMO', b'ARMA', b'ACTI', b'QUST', b'MGEF', b'BOOK', b'WEAP', b'MISC', b'CONT',
             b'FURN', b'SPEL', b'AMMO', b'ALCH', b'INGR', b'FLOR', b'RACE', b'NPC_', b'KEYM',
             b'DOOR', b'PERK', b'ENCH', b'LIGH', b'SLGM', b'HAZD', b'PROJ', b'SCRL', b'TACT',
             b'PACK', b'SCEN', b'DIAL', b'INFO', b'REFR', b'ACHR', b'CELL', b'WRLD', b'ANIO', b'STAT', b'MSTT'}
 _SPARSE = {b'REFR', b'ACHR', b'CELL', b'WRLD', b'DIAL', b'INFO'}
+_MODEL_FIELDS = dict.fromkeys((b'ANIO', b'STAT', b'MSTT', b'WEAP', b'MISC', b'FURN', b'DOOR',
+                               b'ACTI', b'CONT', b'ALCH', b'INGR', b'AMMO', b'KEYM'), (b'MODL',))
+_MODEL_FIELDS[b'ARMO'] = (b'MOD2', b'MOD4')
+_MODEL_FIELDS[b'ARMA'] = (b'MOD2', b'MOD3', b'MOD4', b'MOD5')
 _MAX_RECORD = 64 * 1024 * 1024
 
 
-def records(blob, start, stop, *, all_ids, depth=0):
-    if depth > 24:
-        raise ValueError('nested groups exceed limit')
-    while start < stop:
+def records(blob):
+    """Scan every ID once. Each group ends inside its immediate parent."""
+    start, ends = 0, [len(blob)]
+    while ends:
+        stop = ends[-1]
+        if start == stop:
+            ends.pop()
+            continue
         if stop - start < 24:
             raise ValueError('truncated record header')
         tag, size, flags, form = _HEADER.unpack_from(blob, start)
@@ -132,11 +135,13 @@ def records(blob, start, stop, *, all_ids, depth=0):
         if end < data or end > stop:
             raise ValueError('record exceeds group')
         if tag == b'GRUP':
-            if all_ids or depth or blob[start + 8:start + 12] in _CONTENT:
-                yield from records(blob, data, end, all_ids=all_ids, depth=depth + 1)
+            if len(ends) > 24:
+                raise ValueError('nested groups exceed limit')
+            ends.append(end)
+            start = data
         else:
             yield tag, flags, form, data, end
-        start = end
+            start = end
 
 
 def payload(blob, at, end, flags):
@@ -181,7 +186,8 @@ class Plugin:
 def parse(blob, name, *, content=True):
     if len(blob) < 24 or blob[:4] != b'TES4':
         raise ValueError('missing TES4 header')
-    _, flags, _, at, end = next(records(blob, 0, len(blob), all_ids=True))
+    stream = records(blob)
+    _, flags, _, at, end = next(stream)
     masters, version = [], None
     for tag, value in fields(payload(blob, at, end, flags)):
         if tag == b'MAST':
@@ -206,7 +212,7 @@ def parse(blob, name, *, content=True):
         return names[fid >> 24], fid & 0xFFFFFF
 
     tags = {}
-    for tag, flags, fid, at, end in records(blob, end, len(blob), all_ids=True):
+    for tag, flags, fid, at, end in stream:
         if plugin.light and fid >> 24 == len(masters) and fid & 0xFFFFFF > 0xFFF:
             plugin.bad_ids.append(fid)
         if not content or not fid:
@@ -231,6 +237,7 @@ def parse(blob, name, *, content=True):
             entry = Entry(tag.decode('ascii'), bool(flags & 0x20))
             if not entry.deleted:
                 links, models = [], []
+                model_fields = _MODEL_FIELDS.get(tag, ())
                 npc = {}
                 for field_name, value in fields(raw):
                     if field_name == b'VMAD':
@@ -240,12 +247,12 @@ def parse(blob, name, *, content=True):
                             plugin.partial.setdefault((entry.kind, limit), []).append(fid)
                     elif field_name == b'EDID' and tag in (b'NPC_', b'ARMA', b'ARMO', b'QUST'):
                         entry.editor = value.rstrip(b'\0').decode('utf8', 'replace')
-                    elif ((tag == b'ARMO' and field_name in (b'MOD2', b'MOD4')) or
-                          (tag in (b'ANIO', b'STAT', b'MSTT', b'WEAP', b'MISC', b'FURN', b'DOOR', b'ACTI',
-                                   b'CONT', b'ALCH', b'INGR', b'AMMO', b'KEYM') and field_name == b'MODL')):
+                    elif field_name in model_fields:
                         path = text(value).strip().replace('\\', '/').casefold().lstrip('/')
-                        if path.endswith('.nif'):
+                        if path and (tag == b'ARMA' or path.endswith('.nif')):
                             models.append((field_name.decode(), 'meshes/' + path.removeprefix('meshes/')))
+                            if tag == b'ARMA':
+                                links.append(models[-1][1])
                     elif tag == b'NPC_' and field_name in (b'RNAM', b'VTCK', b'TPLT') and len(value) == 4:
                         ref, = unpack_from('<I', value)
                         npc[field_name] = key(ref) if ref else None
@@ -255,11 +262,6 @@ def parse(blob, name, *, content=True):
                         ref, = unpack_from('<I', value)
                         if ref:
                             links.append(key(ref))
-                    elif tag == b'ARMA' and field_name in (b'MOD2', b'MOD3', b'MOD4', b'MOD5'):
-                        path = text(value).strip().replace('\\', '/').casefold().lstrip('/')
-                        if path:
-                            links.append('meshes/' + path.removeprefix('meshes/'))
-                            models.append((field_name.decode(), links[-1]))
                 entry.links = tuple(links)
                 entry.models = tuple(models)
                 if tag == b'NPC_':

@@ -181,10 +181,9 @@ def analyze(profile, index, saved, documents, root_count, assets, listings):
     plugins, selected, disabled, shadowed = plugins_for_profile(active, index, name, files, read, emit)
     edges = rules.masters(active, plugins, emit, plugin_rows=profile['plugins'])
     bsa = resources(name, saved, active, files, read, emit, documents, assets)
-    model_refs = {}
-    scripts, kinds = rules.content(plugins, assets, emit, vr=vr, model_refs=model_refs)
     forms = links.Forms(plugins)
-    bindings, classes = links.audit(plugins, forms, assets, emit, vr=vr)
+    scripts, kinds, model_refs = rules.content(forms, assets, emit, vr=vr)
+    bindings, classes = links.audit(forms, assets, emit, vr=vr)
     pegs = parsed = unusual = 0
     for script in sorted(scripts):
         path = f'scripts/{script}.pex'
@@ -212,7 +211,7 @@ def analyze(profile, index, saved, documents, root_count, assets, listings):
             continue
         assignments = read('distribution', entry, lambda b: list(rules.distributions(b))) or ()
         distributions.append((path, assignments))
-    rules.distribution_issues(distributions, active, plugins, emit, forms)
+    rules.distribution_issues(distributions, active, forms, emit)
     providers, installer_stats = packages.inspect(index, name, assets, emit, listings)
     libraries = interfaces.inspect(assets, bsa, classes, providers, read, emit, vr=vr)
     mesh_stats = meshes.inspect(assets, bsa, emit, model_refs)

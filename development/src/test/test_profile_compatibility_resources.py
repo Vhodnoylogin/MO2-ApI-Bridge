@@ -164,13 +164,12 @@ class ResourceTests(unittest.TestCase):
                     read(pack('<I', size) + raw)
 
     def test_model_hints_do_not_resolve_a_literal_armor_link(self):
-        from types import SimpleNamespace as Obj
         addon, armor = ('a.esp', 1), ('a.esp', 2)
         paths = ('meshes/b_1.nif', 'meshes/mask', 'meshes/none')
-        def entry(kind, links):
-            return Obj(kind=kind, links=links, models=[], attachments=set(), deleted=False)
-        mod = Obj(name='A.esp', entries={addon: entry('ARMA', paths), armor: entry('ARMO', [addon])})
-        rules.content({'a.esp': mod}, {'meshes/b_0.nif', 'meshes/mask.nif'}, self.emit)
+        mod = records.Plugin('A.esp', 1.7, (), False)
+        mod.entries[addon] = records.Entry('ARMA', False, links=paths)
+        mod.entries[armor] = records.Entry('ARMO', False, links=(addon,))
+        rules.content(links.Forms({'a.esp': mod}), {'meshes/b_0.nif', 'meshes/mask.nif'}, self.emit)
         row, = self.rows
         self.assertEqual((row['code'], row['count'], row['paths']), ('missing_model', 3, list(paths)))
         self.assertEqual(row['oppositeWeight'], {paths[0]: 'meshes/b_0.nif'})
@@ -268,7 +267,7 @@ class ResourceTests(unittest.TestCase):
             row.bindings = (vmad.Binding('direct', 'child', (prop,)),)
             p.entries['x.esp', 2] = row
             with assets.Assets({}, {}) as src:
-                links.audit({'x.esp': p}, links.Forms({'x.esp': p}), src, self.emit)
+                links.audit(links.Forms({'x.esp': p}), src, self.emit)
             self.assertEqual([i['level'] for i in self.rows], [expected] if expected else [])
             if expected == 'review':
                 self.assertEqual(self.rows[0]['code'], 'ambiguous_player_reference')
@@ -281,7 +280,7 @@ class ResourceTests(unittest.TestCase):
         with assets.Assets({'scripts/child.pex': []}, {}) as src:
             info = declarations.Interface('child', 'missing', {}, frozenset(), frozenset(), '3.2', frozenset())
             with patch.object(src, 'extract', side_effect=lambda key, *_: info if key.endswith('child.pex') else None):
-                links.audit({'x': p}, links.Forms({'x': p}), src, self.emit)
+                links.audit(links.Forms({'x': p}), src, self.emit)
         self.assertEqual([i['code'] for i in self.rows], ['missing_pex_ancestor'])
 
     def test_inactive_oar_parent_and_disabled_variants_are_ignored(self):
