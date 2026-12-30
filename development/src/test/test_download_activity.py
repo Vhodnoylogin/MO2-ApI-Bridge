@@ -134,8 +134,8 @@ class Transfers(unittest.TestCase):
                 self.model.status = 'Установлен'
                 self.monitor.refresh()
                 self.status('unknown')
-                with self.assertRaises(activity.nativeinstall.NativeInstallError) as error:
-                    activity.nativeinstall.observe_downloads(self.fx.organizer, self.fx.archive)
+                with self.assertRaises(adapter.native.NativeInstallError) as error:
+                    adapter.native.observe_downloads(self.fx.organizer, self.fx.archive)
                 self.assertEqual(error.exception.code, 'download-not-complete')
             del tr[conflict]
 

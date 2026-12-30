@@ -45,6 +45,25 @@ _STATES = {
 }
 
 
+def download_model(organizer, window, *, error=ValueError):
+    """Resolve only the exact native MO2 2.5.2 download controls/model.
+
+    The source row indexes IDownloadManager.downloadPath. Display names may
+    come from metadata and do not identify an archive.
+    """
+    if organizer.appVersion().canonicalString() not in UI_VERSIONS:
+        raise error('unsupported-download-ui-version')
+    if window is None or window.metaObject().className() != 'MainWindow':
+        raise error('download-window-unavailable')
+    view = DOWNLOADS.view(window, 'downloadView')
+    if view is None:
+        raise error('download-controls-unavailable')
+    model = DOWNLOADS.source(view)
+    if model is None:
+        raise error('download-model-unavailable')
+    return view, model
+
+
 def download_labels(translate):
     result = {None: 'active', '': 'active'}
     for category, texts in _STATES.items():

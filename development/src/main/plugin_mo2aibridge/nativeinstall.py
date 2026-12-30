@@ -22,7 +22,7 @@ import os
 from . import AUTHOR, i18n, version_info
 from .archives import in_downloads, selection_mappings
 from .base import NativeOperationError, folder_name, path_key as _canonical
-from .nativelists import COMPLETE, DOWNLOADS, UI_VERSIONS, download_labels
+from .nativelists import COMPLETE, DOWNLOADS, download_labels, download_model
 
 
 INSTALLER_NAME = 'MO2 ApI Bridge Native Installer'
@@ -186,32 +186,12 @@ def check_available(organizer):
     return True
 
 
-def download_model(organizer, window):
-    """Resolve only the exact native MO2 2.5.2 download controls/model.
-
-    Source: downloadstab.cpp 7-28, 78-80; downloadlist.h EColumn;
-    downloadmanager.cpp getFilePath()/downloadPath(). Display names can be
-    metadata-derived, so they are NEVER used as archive identity.
-    """
-    if organizer.appVersion().canonicalString() not in UI_VERSIONS:
-        raise NativeInstallError('unsupported-download-ui-version')
-    if window is None or window.metaObject().className() != 'MainWindow':
-        raise NativeInstallError('download-window-unavailable')
-    view = DOWNLOADS.view(window, 'downloadView')
-    if view is None:
-        raise NativeInstallError('download-controls-unavailable')
-    model = DOWNLOADS.source(view)
-    if model is None:
-        raise NativeInstallError('download-model-unavailable')
-    return view, model
-
-
 def _download_ui(organizer):
     from PyQt6.QtWidgets import QCheckBox, QPushButton
 
     check_available(organizer)
     window = _controller.plugin._parentWidget()
-    view, model = download_model(organizer, window)
+    view, model = download_model(organizer, window, error=NativeInstallError)
     if not window.isEnabled():
         raise NativeInstallError('download-window-unavailable')
     buttons = window.findChildren(QPushButton, 'btnRefreshDownloads')

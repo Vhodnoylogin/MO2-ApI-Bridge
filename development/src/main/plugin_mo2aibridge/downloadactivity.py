@@ -3,9 +3,9 @@ from collections import Counter
 import os
 import stat
 
-from . import downloadchannel as channel, nativeinstall, operations
+from . import downloadchannel as channel, operations
 from .archives import in_downloads
-from .nativelists import download_labels
+from .nativelists import download_labels, download_model
 
 
 QUIET_MS = 1500
@@ -151,7 +151,7 @@ class DownloadActivity:
                     raise ValueError('No main window')
                 window, = [w for w in QApplication.topLevelWidgets()
                            if w.metaObject().className() == 'MainWindow']
-            _, model = nativeinstall.download_model(self.ctx.o, window)
+            _, model = download_model(self.ctx.o, window)
             self.main = window
             if model is not self.model:
                 self._connect(model)
