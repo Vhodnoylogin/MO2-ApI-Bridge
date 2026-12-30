@@ -110,20 +110,55 @@ def bodyslide(ev, settings):
                 outputs=dict(outputs), targets=[r for r in settings['targets'] if 'bodyslide' in r['tool'].casefold()])
 
 
+MESH_LIMIT = 256 * 1024**2
+
+
+def mesh_provider(layer, crc, *, archive=None, relation=None):
+    """Identify a physical source independently of an archive's predicted load order."""
+    priority = layer.get('priority')
+    info = dict(source=layer.get('name'), layer=layer.get('kind'), priority=priority,
+                enabled=True if priority is not None else layer.get('enabled'), crc32=crc)
+    if archive is not None:
+        info['archive'] = archive
+    if relation is not None:
+        info['relation'] = relation
+    return info
+
+
+def alternative_relation(provider, *, archive=False):
+    if provider['enabled'] is False:
+        return 'disabled'
+    if provider['enabled'] is None:
+        return 'unlisted'
+    return 'overriddenArchive' if archive else 'overridden'
+
+
 def _mesh_sources(ev, keys, priority):
-    rows = {}
+    rows, alternatives = {}, {}
     for key, providers in ev.index.file_sources(ev.name, keys).items():
         chain = [p for p in providers if p['priority'] is not None]
         pg = next((p for p in chain if p['priority'] == priority), None)
         other = next((p for p in chain if p is not pg), None)
+        alternatives[key] = [p for p in providers if p is not pg and p is not other]
         rows[key] = pg, other, chain[0] if chain else None
     paths = (p['path'] for pg, other, _ in rows.values() for p in (pg, other) if p)
     checksums = {}
-    for path, digest, crc, error in ev.index.checksums(paths, limit=256 * 1024**2):
+    for path, digest, crc, error in ev.index.checksums(paths, limit=MESH_LIMIT):
         if digest is None:
             ev.issue(path, error or 'Missing indexed file', kind='read')
         checksums[path] = crc, digest
-    return rows, checksums
+    return rows, checksums, alternatives
+
+
+def _loose_matches(ev, alternatives, differences):
+    """Only hash alternatives for reported paths. Keep the original decision intact."""
+    wanted = {p['path']: (row, p) for row in differences for p in alternatives[row['path']]}
+    for path, digest, crc, error in ev.index.checksums(wanted, limit=MESH_LIMIT):
+        row, provider = wanted[path]
+        if digest is None:
+            ev.issue(path, error or 'Missing indexed file', kind='read', alternative=True)
+        elif crc == row['expectedOriginal']:
+            row['originalMatches'].append(mesh_provider(provider, crc, relation=alternative_relation(provider)))
 
 
 def _crc(value):
@@ -151,7 +186,7 @@ def _compare(actual, expected):
     return 'unresolved' if actual is None else 'matched' if actual == expected else 'changed'
 
 
-def _manifest(ev, layer, archive_lookup):
+def _manifest(ev, layer, archive_lookup, position):
     raw = ev.json(layer['path'])
     original, patched, final, origins = Counter(), Counter(), Counter(), Counter()
     differences, checks, seen, proof = [], {}, set(), sha256()
@@ -173,7 +208,8 @@ def _manifest(ev, layer, archive_lookup):
             checks[key] = before, after
         except ValueError as exc:
             ev.issue(layer['path'], f'{relative}: {exc}')
-    rows, checksums = _mesh_sources(ev, checks, layer['priority'])
+    rows, checksums, alternatives = _mesh_sources(ev, checks, layer['priority'])
+    groups = defaultdict(list)
     for key, (pg, other, winner) in rows.items():
         before, after = checks[key]
         kind, (current, source, sha) = _input(ev, key, other, archive_lookup, checksums)
@@ -185,29 +221,55 @@ def _manifest(ev, layer, archive_lookup):
         original[old] += 1
         patched[built] += 1
         final[last] += 1
-        if pg is not None and winner is not pg:
+        overridden = pg is not None and winner is not pg
+        if overridden:
             final['overridden'] += 1
         for value in (key, kind, source, sha, current, output_sha, output):
             proof.update((str(value) + '\0').encode('utf-8'))
-        if old != 'matched' or built != 'matched' or winner is not pg:
+        if old != 'matched' or built != 'matched' or overridden:
+            if old != 'matched':
+                groups['pg_original_' + old].append(len(differences))
+            if built != 'matched':
+                groups['pg_patched_mismatch'].append(len(differences))
+            if overridden:
+                groups['pg_output_overridden'].append(len(differences))
+            provider = (mesh_provider(other, current) if other else
+                        mesh_provider({}, current, archive=source) if kind == 'archive' else None)
             differences.append(dict(path=key, original=old, patched=built, winner=last,
                                     origin=kind, originalSource=source, expectedOriginal=before,
                                     actualOriginal=current, expectedPatched=after, actualPatched=output,
-                                    actualWinner=actual, winnerSource=winner['name'] if winner else source))
+                                    actualWinner=actual, winnerSource=winner['name'] if winner else source,
+                                    inputProvider=provider, originalMatches=[],
+                                    winnerProvider=mesh_provider(winner, actual) if winner else provider))
+    _loose_matches(ev, alternatives, differences)
     if original['unresolved']:
         ev.issue(layer['path'], 'Original source not established for one or more meshes', kind='coverage')
-    for rule, count in [('pg_original_changed', original['changed']),
-                        ('pg_original_unresolved', original['unresolved']),
-                        ('pg_patched_mismatch', len(checks) - patched['matched']),
-                        ('pg_output_overridden', final['overridden'])]:
-        if count:
-            ev.finding(rule, layer['name'], f'{count} of {len(checks)} validated manifest paths')
-    return dict(source=layer['name'], path=layer['path'], total=len(raw), checked=len(checks),
+    for rule, indices in groups.items():
+        ev.finding(rule, layer['name'], f'{len(indices)} of {len(checks)} validated manifest paths',
+                   pgManifest=position, modelIndices=indices)
+    return dict(source=layer['name'], priority=layer['priority'], path=layer['path'], total=len(raw), checked=len(checks),
                 original=dict(original), patched=dict(patched), winner=dict(final),
                 origins=dict(origins), differences=differences, evidenceSha256=proof.hexdigest())
 
 
-def parallax(ev, archive_lookup):
+def parallax(ev, archive_lookup, archive_enrich=None):
     """Do not follow manifest paths. Only compare files from known sources or the archive callback."""
-    return dict(archiveLookup=archive_lookup is not None,
-                manifests=[_manifest(ev, p, archive_lookup) for p in ev.files.get(PG, ())])
+    issue_start, alternative_start = len(ev.issues), len(ev.alternatives)
+    pg = dict(archiveLookup=archive_lookup is not None,
+              matchScope='looseAndBsa' if archive_enrich is not None else 'loose',
+              manifests=[_manifest(ev, p, archive_lookup, i) for i, p in enumerate(ev.files.get(PG, ()))])
+    if archive_enrich is not None:
+        archive_enrich(pg, ev)
+    # An invalid disabled BodySlide project does not limit the mesh search.
+    # Missing originals are search outcomes, not failures to read alternatives.
+    pg['matchesComplete'] = (ev.projection_complete and ev.alternative_projection_complete
+                             and len(ev.alternatives) == alternative_start
+                             and all(i['kind'] == 'coverage' for i in ev.issues[issue_start:]))
+    for manifest in pg['manifests']:
+        rows = manifest['differences']
+        counts = Counter()
+        for row in rows:
+            counts.update(sorted({item['relation'] for item in row['originalMatches']}))
+        manifest['matchSummary'] = dict(paths=len(rows), withMatches=sum(bool(row['originalMatches']) for row in rows),
+                                        byRelation=dict(counts))
+    return pg

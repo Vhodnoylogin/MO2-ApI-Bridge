@@ -19,8 +19,8 @@ ADVICE = {
     'generator_read': 'Check Bridge generator input access, versions and projection issues before using the output.',
     'bodyslide_invalid_xml': 'Check the reported project or configuration with an XML parser.',
     'bodyslide_unconfigured': 'Check the BodySlide destination and active projects for this profile.',
-    'pg_original_changed': 'Inspect the changed source after excluding the patch output. Check if the output needs regeneration.',
-    'pg_original_unresolved': 'Identify the original input or establish its archive priority before comparing checksums.',
+    'pg_original_changed': 'Compare the current input with the saved CRC and other copies at that path. A match alone does not establish which mod was used.',
+    'pg_original_unresolved': 'Check the active sources and inferred archive order. A matching alternative is a clue, not a reason to enable a mod.',
     'pg_patched_mismatch': 'Compare the patched file in its own output layer against the manifest.',
     'pg_output_overridden': 'Check whether the winning provider intentionally replaces generated output.',
 }
@@ -62,7 +62,8 @@ def collect(index, profile, assets, emit, providers):
     name = profile['profile']
     try:
         from mo2aibridge_research import generator_inputs
-        evidence = generator_inputs.inspect(index, profile, archive_lookup=assets.archive_lookup)
+        evidence = generator_inputs.inspect(index, profile, archive_lookup=assets.archive_lookup,
+                                            archive_enrich=assets.enrich)
         if evidence['schema'] != 'mo2-bridge/generators/1' or evidence['profile'] != name:
             raise ValueError('Bridge generator evidence for wrong schema or profile')
     except (ImportError, ValueError, OSError) as exc:
@@ -80,12 +81,11 @@ def collect(index, profile, assets, emit, providers):
     elif not evidence['complete']:
         emit('review', 'generator_coverage', name, count=len(evidence['issues']), examples=evidence['issues'][:4])
     for row in evidence['findings']:
-        rule = row['rule']
-        emit('risk' if rule in _RISKS else 'review', rule, row['subject'], detail=row['detail'])
+        detail = {k: v for k, v in row.items() if k not in ('rule', 'subject')}
+        emit('risk' if row['rule'] in _RISKS else 'review', row['rule'], row['subject'], **detail)
     alternatives = evidence.get('alternativeIssues', [])
     if alternatives:
         emit('review', 'generator_alternative_unreadable', name, count=len(alternatives), examples=alternatives[:6])
-    assets.enrich(evidence['pg'])
     game = evidence['behaviors']['game']
     other = evidence['behaviors'].get('otherMeshes', [])
     candidates = _inventory(evidence['layers'], game + other, emit)

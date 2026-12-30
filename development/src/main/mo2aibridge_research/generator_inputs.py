@@ -58,14 +58,16 @@ class _Evidence:
         self.name = record['profile']
         coverage = index.coverage(self.name)
         self.projection_complete = coverage['complete']
+        self.alternative_projection_complete = coverage['alternativesComplete']
         self.issues = [dict(issue, kind='read') for issue in coverage['issues']]
         self.alternatives = [dict(issue, kind='read') for issue in coverage['alternativeIssues']]
         self.findings, self.docs = [], {}
         self.files, self.inactive = defaultdict(list), defaultdict(list)
         self.layers, self.disabled = [], []
+        self.archive_names = set()
 
-    def finding(self, rule, subject, detail):
-        self.findings.append(dict(rule=rule, subject=subject, detail=detail))
+    def finding(self, rule, subject, detail, **evidence):
+        self.findings.append(dict(rule=rule, subject=subject, detail=detail, **evidence))
 
     def issue(self, path, reason, *, kind='invalid', alternative=False):
         issues = self.alternatives if alternative else self.issues
@@ -113,6 +115,8 @@ class _Evidence:
             overridden = Counter()
             for identity, relative in self.index.entries(source):
                 namespace, key = identity
+                if namespace == 'Data' and key.endswith('.bsa') and '/' not in key:
+                    self.archive_names.add(key)
                 if active:
                     winner = winners.setdefault(identity, source)
                     if winner is source:
@@ -221,7 +225,7 @@ def report(saved, name):
     return dict(result, source='physical', archiveMembers='not-inspected')
 
 
-def inspect(index, profile, *, archive_lookup=None):
+def inspect(index, profile, *, archive_lookup=None, archive_enrich=None):
     """Inspect saved inputs and physical winners. Call index.recheck() before reporting."""
     from .generator_builds import bodyslide, parallax
     from .generator_behaviors import behaviors
@@ -238,7 +242,7 @@ def inspect(index, profile, *, archive_lookup=None):
     bindings = evidence.bindings()
     game, pandora = behaviors(evidence, bindings)
     body = bodyslide(evidence, settings)
-    pg = parallax(evidence, archive_lookup)
+    pg = parallax(evidence, archive_lookup, archive_enrich)
     issues = evidence.issues
     read_complete = evidence.projection_complete and not any(issue['kind'] == 'read' for issue in issues)
     return dict(schema=SCHEMA, profile=name, atomic=False, complete=read_complete and not issues,

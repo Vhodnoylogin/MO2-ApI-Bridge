@@ -40,12 +40,12 @@ def pex(*, little=False, body=None):
     return head + (pack('<I', len(payload)) if little else pack('>I', len(payload) + 4)) + payload
 
 
-def bsa():
+def bsa(payload=b'xx'):
     folder, name = b'Meshes\0', b'test.NIF\0'
     header = pack('<4s8I', b'BSA\0', 105, 36, 3, 1, 1, len(folder), len(name), 0)
     directory = pack('<QIIQ', 1, 1, 0, 60 + len(name))
     return (header + directory + bytes([len(folder)]) + folder
-            + pack('<QII', 1, 2, 84 + len(name)) + name + b'xx')
+            + pack('<QII', 1, len(payload), 84 + len(name)) + name + payload)
 
 
 class CompatibilityTests(unittest.TestCase):
@@ -420,7 +420,8 @@ class CompatibilityTests(unittest.TestCase):
         bridge.saved_profiles.recheck.assert_called_once_with(saved)
         bridge.profile_layers.build.assert_called_once_with(saved)
         index.recheck.assert_called_once_with()
-        bridge.generator_inputs.inspect.assert_called_once_with(index, profile, archive_lookup=assets.archive_lookup)
+        bridge.generator_inputs.inspect.assert_called_once_with(index, profile, archive_lookup=assets.archive_lookup,
+                                                                archive_enrich=assets.enrich)
         emit.assert_not_called()
         self.assertEqual(summary['schema'], 'mo2-bridge/generators/1')
         self.assertTrue(report['readComplete'])

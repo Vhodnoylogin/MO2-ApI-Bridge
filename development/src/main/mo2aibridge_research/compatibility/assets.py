@@ -4,6 +4,7 @@ from contextlib import ExitStack
 from zlib import crc32
 
 from . import archives, records
+from ..generator_builds import alternative_relation, mesh_provider
 
 
 def normalized(name):
@@ -133,13 +134,81 @@ class Assets(ExitStack):
             raise ValueError('Cannot read inferred archive member: ' + winner + ' / ' + name)
         return value, winner
 
-    def enrich(self, pg):
+    def _mounted_matches(self, row, priority, evidence):
+        """Keep the winning input even if an earlier archive has the expected checksum."""
+        path = row['path']
+        candidates = self.locations.get(path, ())
+        if not candidates:
+            return
+        if row['origin'] == 'loose':
+            relation = 'underLoose'
+        else:
+            archive = candidates[-1][0]
+            provider = mesh_provider(self.files[archive][0], row['actualOriginal'], archive=archive)
+            row['inputProvider'] = provider
+            if not row['winnerProvider'] or 'archive' in row['winnerProvider']:
+                row['winnerProvider'] = provider
+            candidates = candidates[:-1]
+            relation = 'earlierArchive'
+        for archive, descriptor in reversed(candidates):
+            provider = self.files[archive][0]
+            if provider['priority'] == priority:
+                continue
+            crc = self.decode('crc', provider, crc32, name=path, archive=archive,
+                              descriptor=descriptor, limit=64 << 20)
+            if isinstance(crc, Exception):
+                evidence.issue(provider['path'], f'{path}: {crc}', kind='read', alternative=True)
+            elif crc == row['expectedOriginal']:
+                row['originalMatches'].append(mesh_provider(provider, crc, archive=archive, relation=relation))
+
+    @staticmethod
+    def _matching_members(provider, wanted, evidence):
+        """Read one archive at a time, retaining only matches for indexed differences."""
+        found = []
+        with records.mapped(provider) as blob:
+            table = archives.index(blob)
+            for path in sorted(wanted.keys() & table.keys()):
+                rows = [row for priority, row in wanted[path] if provider['priority'] != priority]
+                if not rows:
+                    continue
+                try:
+                    crc = crc32(archives.member(blob, table[path]))
+                except (ValueError, IndexError, OverflowError) as exc:
+                    evidence.issue(provider['path'], f'{path}: {exc}', kind='read', alternative=True)
+                    continue
+                found.extend(row for row in rows if crc == row['expectedOriginal'])
+        return found
+
+    def _other_archives(self, evidence, wanted):
+        """Inspect physical BSA alternatives without adding them to the predicted mounts."""
+        if not wanted:
+            return
+        sources = evidence.index.file_sources(evidence.name, sorted(evidence.archive_names))
+        for archive, providers in sources.items():
+            visible = self.files.get(archive)
+            for provider in providers:
+                selected = visible and visible[0]['path'] == provider['path']
+                if selected and archive in self.mounts:
+                    continue
+                relation = 'unmounted' if selected else alternative_relation(provider, archive=True)
+                try:
+                    for row in self._matching_members(provider, wanted, evidence):
+                        match = mesh_provider(provider, row['expectedOriginal'], archive=archive, relation=relation)
+                        row['originalMatches'].append(match)
+                except (OSError, ValueError, IndexError, OverflowError) as exc:
+                    evidence.issue(provider['path'], exc, kind='read', alternative=True)
+
+    def enrich(self, pg, evidence=None):
+        wanted = defaultdict(list)
         for manifest in pg.get('manifests', ()):
             for row in manifest['differences']:
                 name = row['path'].casefold().replace('\\', '/')
-                if name not in self.queries:
+                if evidence is not None:
+                    self._mounted_matches(row, manifest['priority'], evidence)
+                    wanted[name].append((manifest['priority'], row))
+                if name not in self.queries or row.get('origin') == 'loose':
                     continue
-                choice = self.queries[name]
+                choice = self.queries[name].copy()
                 row['archiveEvidence'] = choice
                 if choice['status'] == 'inferred' and row['original'] == 'changed':
                     others = {}
@@ -147,6 +216,10 @@ class Assets(ExitStack):
                         others[source] = dict(crc32=other, matches=other == row['expectedOriginal'] if other is not None else None)
                     row['lowerArchives'] = others
                     choice['matchesAlternative'] = any(x['matches'] for x in others.values())
+                    # Preserve the historical aggregate. The per-manifest comparison lives on the row.
+                    self.queries[name]['matchesAlternative'] = (choice['matchesAlternative']
+                                                                 or self.queries[name].get('matchesAlternative', False))
+        self._other_archives(evidence, wanted)
         pg['archiveStatus'] = dict(Counter(v['status'] for v in self.queries.values()))
         pg['archiveResolution'] = 'inferred from INI, edition and active plugin order'
         pg['multipleArchives'] = {path: info for path, info in self.queries.items() if 'candidates' in info}

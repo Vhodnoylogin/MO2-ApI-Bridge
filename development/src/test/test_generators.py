@@ -315,6 +315,113 @@ class GeneratorInputs(unittest.TestCase):
         self.assertNotIn('overridden', pg['winner'])
         self.assertEqual(pg['differences'][0]['winnerSource'], 'Selected.bsa')
 
+    def test_pg_exact_path_and_crc_keep_current_and_all_distinct_sources(self):
+        key = 'meshes/test.nif'
+        write(self.mods / 'PG/ParallaxGen_Diff.json', json.dumps({
+            r'MESHES\Test.NIF': dict(crc32original=crc32(b'old'), crc32patched=crc32(b'old'))}))
+        for name in ('Base', 'PG', 'Off', 'Other'):
+            write(self.mods / name / key, 'old')
+        write(self.mods / 'Top' / key, 'now')
+        write(self.data / key, 'different')
+        write(self.mods / 'Off/meshes/other/test.nif', 'old')
+        write(self.mods / 'Empty-output/Root' / key, 'old')
+        write(self.mods / 'Empty-output/meshes/test.nif.mohidden', 'old')
+        result = self.inspect()
+        manifest, = result['pg']['manifests']
+        row, = manifest['differences']
+        self.assertEqual((row['original'], row['inputProvider']['source'], row['winnerProvider']['source']),
+                         ('changed', 'Top', 'Top'))
+        self.assertEqual(row['inputProvider']['crc32'], crc32(b'now'))
+        self.assertEqual([(x['source'], x['enabled'], x['relation']) for x in row['originalMatches']],
+                         [('Base', True, 'overridden'), ('Off', False, 'disabled'), ('Other', None, 'unlisted')])
+        self.assertTrue(all(x['crc32'] == row['expectedOriginal'] for x in row['originalMatches']))
+        self.assertEqual(manifest['matchSummary']['withMatches'], 1)
+        self.assertEqual([(f['rule'], f['pgManifest'], f['modelIndices']) for f in result['findings']
+                          if f['rule'].startswith('pg_')],
+                         [('pg_original_changed', 0, [0]), ('pg_output_overridden', 0, [0])])
+        # Matching metadata must not hide a change in a disabled candidate.
+        path = self.mods / 'Off' / key
+        before = path.stat()
+        write(path, 'new')
+        os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+        with self.assertRaisesRegex(ValueError, 'Evidence changed'):
+            self.index.recheck()
+
+    def test_pg_unknown_input_stays_unresolved_with_a_disabled_crc_zero_match(self):
+        write(self.mods / 'PG/ParallaxGen_Diff.json', json.dumps({
+            'meshes/test.nif': dict(crc32original=0, crc32patched=crc32(b'pg'))}))
+        write(self.mods / 'Off/meshes/test.nif', '')
+        write(self.mods / 'PG/meshes/test.nif', 'pg')
+        result = self.inspect()
+        row, = result['pg']['manifests'][0]['differences']
+        self.assertEqual(row['original'], 'unresolved')
+        self.assertIsNone(row['inputProvider'])
+        self.assertEqual(row['winnerProvider']['source'], 'PG')
+        self.assertEqual(row['originalMatches'], [dict(source='Off', layer='mod', enabled=False,
+                                                        priority=None, crc32=0, relation='disabled')])
+        self.assertIn('pg_original_unresolved', self.rules(result))
+
+    def _archived_pg(self, order):
+        from mo2aibridge_research.compatibility import archives, assets, check
+        index = self.build()
+        files, _ = check.projection(index, 'Case')
+        with assets.Assets(files, {}) as store:
+            for archive in order:
+                table = archives.index(Path(files[archive][0]['path']).read_bytes())
+                store.add(archive, table, 'ini')
+            result = generator_inputs.inspect(index, 'Case', archive_lookup=store.archive_lookup,
+                                              archive_enrich=store.enrich)
+            self.assertEqual(list(store.mounts), list(order))
+        index.recheck()
+        return result
+
+    def test_pg_loose_archive_and_inactive_matches_do_not_change_mounts_or_priority(self):
+        from test_profile_compatibility import bsa
+        write(self.mods / 'PG/ParallaxGen_Diff.json', json.dumps({
+            'meshes/test.nif': dict(crc32original=crc32(b'xx'), crc32patched=crc32(b'pg'))}))
+        write(self.mods / 'PG/meshes/test.nif', 'pg')
+        for path in ('Base/a.bsa', 'Base/b.bsa', 'Off/alt.bsa', 'Top/unused.bsa', 'PG/generated.bsa'):
+            (self.mods / path).write_bytes(bsa())
+        (self.mods / 'Top/b.bsa').write_bytes(bsa(b'new'))
+        order = ['a.bsa', 'b.bsa']
+        for loose in (False, True):
+            if loose:
+                write(self.mods / 'Base/meshes/test.nif', 'loose')
+            result = self._archived_pg(order)
+            row, = result['pg']['manifests'][0]['differences']
+            self.assertEqual(row['original'], 'changed')
+            self.assertEqual(row['winnerProvider']['source'], 'PG')
+            self.assertEqual(row['inputProvider']['source'], 'Base' if loose else 'Top')
+            self.assertIs(row['inputProvider']['enabled'], True)
+            self.assertTrue(all(m['enabled'] is (m['relation'] != 'disabled') for m in row['originalMatches']))
+            self.assertEqual(row['inputProvider'].get('archive'), None if loose else 'b.bsa')
+            self.assertCountEqual([(m['relation'], m['source'], m['archive']) for m in row['originalMatches']],
+                                  [('underLoose' if loose else 'earlierArchive', 'Base', 'a.bsa'),
+                                   ('overriddenArchive', 'Base', 'b.bsa'), ('disabled', 'Off', 'alt.bsa'),
+                                   ('unmounted', 'Top', 'unused.bsa')])
+            if loose:
+                self.assertEqual(result['pg']['archiveStatus'], {})
+                self.assertNotIn('archiveEvidence', row)
+            else:
+                self.assertTrue(row['lowerArchives']['a.bsa']['matches'])
+                self.assertEqual(row['archiveEvidence']['status'], 'inferred')
+
+    def test_pg_broken_disabled_archive_only_limits_alternatives(self):
+        (self.mods / 'Off/broken.bsa').write_bytes(b'not a BSA')
+        write(self.mods / 'Base/meshes/test.nif', 'original')
+        write(self.mods / 'PG/meshes/test.nif', 'built')
+        for changed in (False, True):
+            write(self.mods / 'PG/ParallaxGen_Diff.json', json.dumps({
+                'meshes/test.nif': dict(crc32original=1 if changed else crc32(b'original'),
+                                        crc32patched=crc32(b'built'))}))
+            result = self._archived_pg([])
+            self.assertTrue(result['readComplete'] and result['complete'])
+            self.assertEqual(result['alternativesComplete'], not changed)
+            self.assertEqual(result['pg']['matchesComplete'], not changed)
+            self.assertEqual(result['pg']['matchScope'], 'looseAndBsa')
+            if changed:
+                self.assertTrue(result['alternativeIssues'][0]['path'].endswith('broken.bsa'))
+
     def test_recheck_detects_a_same_size_same_timestamp_mesh_change(self):
         path = self.mods / 'PG/meshes/file.nif'
         write(path, 'x')
