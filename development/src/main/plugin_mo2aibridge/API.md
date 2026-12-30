@@ -83,6 +83,19 @@ identity and sets `ping.ok=false`. Both credentials keep their existing scopes.
 The readings share one server boot. They are sequential observations and can
 change before an action.
 
+`mo2ClosePending` and `mutation` come from one observation. A guarded MO2
+close holds `mutation.op="mo2Close"` from scheduling through the final Qt
+check and the call to `close()`. This also covers a pending timer after the
+HTTP response. Cancellation releases the reservation. A missing flag means
+the server cannot report this state. A false flag does not establish exit.
+
+Before handing off an open instance, require `mo2ClosePending=false`,
+`mutation=null` and the usual ownership and idle checks. Pass all three
+expected target fields to `POST /profiles/select`. A concurrent close and
+switch exclude each other even if both clients observed an idle session.
+On `reason="mutationBusy"`, reread the session and verify the actual profile
+before continuing. Never treat a status read as a reservation.
+
 Treat the manager as available only when `/ping` reports `ok: true`, `busyKnown: true` and `busy: null`. An incomplete process scan or an unknown game executable can leave the busy state uncertain. A queued setup change checks again when the main thread executes it. An earlier successful ping never reserves the manager.
 
 Use the `capabilities` object in `/session` to discover `profiles`, `vfsBatchPathLimit` and `modToggleBatchLimit` before planning requests.
@@ -132,9 +145,10 @@ acknowledgement, `expectedInstance`, `expectedServerBootId`, `expectedProfile`,
 (the last four from `pid`, `birth`, `seq` and `updatedTickMs`). Omit `hwnd`
 and `key`. The full control token is required. A Research token cannot close MO2.
 
-`requested=true` only schedules a graceful main-window close. Bridge rechecks the
-live download model, identity, mutation generation, launched applications and UI on
-the Qt thread immediately before closing. A new transfer can veto a scheduled
+`requested=true` only schedules a graceful main-window close. Bridge checks
+the mutation generation before reserving the window. It rechecks the live
+download model, identity, launched applications and UI on the Qt thread
+immediately before closing. A new transfer can veto a scheduled
 request. Verify actual exit independently. On timeout or uncertainty preserve the
 process and recovery state. Never dismiss a confirmation or issue a fallback kill.
 

@@ -12,6 +12,7 @@ from .jsonio import fingerprint
 from . import i18n
 
 MO2_CLOSE_DEFERRAL = 'mo2-close-deferral/1'
+MO2_CLOSE = 'mo2Close'
 _local = threading.local()
 
 
@@ -45,9 +46,10 @@ class MutationOwner:
         self._current = None
         self._generation = 0
 
-    def acquire(self, operation, boot_id):
+    def acquire(self, operation, boot_id, *, expected_generation=None):
         with self.lock:
-            if self._current is not None:
+            if self._current is not None or (expected_generation is not None
+                                             and expected_generation != self._generation):
                 return None
             self._current = MutationLease(self, operation, boot_id)
             self._generation += 1

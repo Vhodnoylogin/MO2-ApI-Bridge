@@ -265,6 +265,63 @@ class Transfers(unittest.TestCase):
             close.assert_called_once_with()
 
     @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
+    def test_close_and_profile_handoff_share_one_reservation(self):
+        body = self.close_request()
+        switch = dict(body, profile='Incoming')
+        mutation = self.svc.ctx.mutations
+        before = mutation.observation()
+        self.assertIs(self.svc.session()['mo2ClosePending'], False)
+        with patch('PyQt6.QtCore.QTimer.singleShot') as timer, patch.object(self.fx.window, 'close') as close, \
+                patch.object(self.svc.profileops, 'select_native') as select:
+            self.svc.window(body)
+            pending = self.svc.session()
+            self.assertIs(pending['mo2ClosePending'], True)
+            self.assertEqual(pending['mutation'], {'op': 'mo2Close', 'serverBootId': body['expectedServerBootId']})
+            reply = self.svc.profiles_select(switch)
+            self.assertFalse(reply['applied'])
+            self.assertEqual(reply['reason'], 'mutationBusy')
+            self.assertEqual(reply['mutation'], pending['mutation'])
+            select.assert_not_called()
+            close.side_effect = lambda: self.assertTrue(self.svc.session()['mo2ClosePending'])
+            finish = timer.call_args.args[1]
+            finish()
+            finish()
+            close.assert_called_once_with()
+            self.assertFalse(self.svc.session()['mo2ClosePending'])
+            self.assertEqual(mutation.observation(), dict(generation=before['generation'] + 1, active=False))
+            lease = mutation.acquire('profileSelect', self.svc.ctx.boot_id)
+            self.addCleanup(lease.release)
+            with self.assertRaises(ValueError):
+                self.svc.window(body)
+            self.assertFalse(self.svc.session()['mo2ClosePending'])
+            self.assertEqual(timer.call_count, 1)
+
+    @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
+    def test_close_rejects_intervening_write_and_releases_on_timer_error_or_stop(self):
+        body = self.close_request()
+        ctx = self.svc.ctx
+        refresh = self.monitor.refresh
+
+        def changed():
+            refresh()
+            ctx.mutations.acquire('profileSelect', ctx.boot_id).release()
+
+        with patch('PyQt6.QtCore.QTimer.singleShot') as timer, patch.object(self.fx.window, 'close') as close:
+            with patch.object(self.monitor, 'refresh', changed), self.assertRaises(ValueError):
+                self.svc.window(body)
+            timer.assert_not_called()
+            timer.side_effect = RuntimeError('timer unavailable')
+            with self.assertRaisesRegex(RuntimeError, 'timer unavailable'):
+                self.svc.window(body)
+            self.assertIsNone(ctx.mutations.snapshot())
+            timer.side_effect = None
+            self.svc.window(body)
+            self.monitor.close()
+            self.assertIsNone(ctx.mutations.snapshot())
+            timer.call_args.args[1]()
+            close.assert_not_called()
+
+    @unittest.skipUnless(os.name == 'nt', 'Local Windows session')
     def test_download_deferral_belongs_to_the_exact_window_operation(self):
         body = dict(self.close_request(), operationId='one')
         record = activity.operations.Record('tracked', '/window', body)
@@ -283,6 +340,7 @@ class Transfers(unittest.TestCase):
             snapshot['mo2Close']['phase'] = 'changed externally'
             self.assertEqual(record.snapshot()['mo2Close']['phase'], 'beforeQtClose')
             self.assertFalse(self.monitor.closing)
+            self.assertIsNone(self.svc.session()['mutation'])
             deferred = activity.operations.Record('second', '/window', dict(body, operationId='two'))
             with patch.object(activity.operations, 'active', return_value=deferred):
                 refused = self.svc.window(dict(body, operationId='two'))
