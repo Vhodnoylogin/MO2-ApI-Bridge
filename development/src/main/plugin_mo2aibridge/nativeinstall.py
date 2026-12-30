@@ -22,6 +22,7 @@ import os
 from . import AUTHOR, i18n, version_info
 from .archives import in_downloads, selection_mappings
 from .base import NativeOperationError, folder_name, path_key as _canonical
+from .nativelists import COMPLETE, DOWNLOADS, UI_VERSIONS, download_labels
 
 
 INSTALLER_NAME = 'MO2 ApI Bridge Native Installer'
@@ -192,28 +193,17 @@ def download_model(organizer, window):
     downloadmanager.cpp getFilePath()/downloadPath(). Display names can be
     metadata-derived, so they are NEVER used as archive identity.
     """
-    from PyQt6.QtCore import QAbstractProxyModel
-    from PyQt6.QtWidgets import QTreeView
-
-    version = organizer.appVersion().canonicalString()
-    if version not in ('2.5.2', '2.5.2.0'):
+    if organizer.appVersion().canonicalString() not in UI_VERSIONS:
         raise NativeInstallError('unsupported-download-ui-version')
     if window is None or window.metaObject().className() != 'MainWindow':
         raise NativeInstallError('download-window-unavailable')
-    views = window.findChildren(QTreeView, 'downloadView')
-    if len(views) != 1 or views[0].metaObject().className() != 'DownloadListView':
+    view = DOWNLOADS.view(window, 'downloadView')
+    if view is None:
         raise NativeInstallError('download-controls-unavailable')
-    model = views[0].model()
-    seen = set()
-    while isinstance(model, QAbstractProxyModel):
-        if id(model) in seen or len(seen) >= 8:
-            raise NativeInstallError('download-model-unavailable')
-        seen.add(id(model))
-        model = model.sourceModel()
-    if (model is None or model.metaObject().className() != 'DownloadList'
-            or model.columnCount() != 8):
+    model = DOWNLOADS.source(view)
+    if model is None:
         raise NativeInstallError('download-model-unavailable')
-    return views[0], model
+    return view, model
 
 
 def _download_ui(organizer):
@@ -272,9 +262,8 @@ def _inspect_downloads(organizer, archive, require_installed, *, refresh):
             raise NativeInstallError('invalid-download-verification', receipt)
         if not os.path.isfile(archive) or not in_downloads(archive, organizer.downloadsPath()):
             raise NativeInstallError('archive-outside-downloads', receipt)
-        button, _view, box, _model = _download_ui(organizer)
+        button, _view, box, model = _download_ui(organizer)
         was_hidden = box.isChecked()
-        model = _model
         if refresh:
             receipt['nativeRefreshInvoked'] = True
             button.click()
@@ -282,6 +271,7 @@ def _inspect_downloads(organizer, archive, require_installed, *, refresh):
         if box.isChecked() != was_hidden:
             raise NativeInstallError('download-preference-changed', receipt)
         manager = organizer.downloadManager()
+        archive_key = _canonical(archive)
         matches = []
         for row in range(model.rowCount()):
             try:
@@ -290,23 +280,25 @@ def _inspect_downloads(organizer, archive, require_installed, *, refresh):
                 # The model may append pending Nexus requests after actual
                 # downloads. They have no file path and cannot match an archive.
                 continue
-            if path and _canonical(path) == _canonical(archive):
+            if path and _canonical(path) == archive_key:
                 matches.append((row, path))
+                if len(matches) > 1:
+                    break
         if len(matches) != 1:
             raise NativeInstallError('download-row-not-unique', receipt)
         row, path = matches[0]
         status = model.data(model.index(row, 1), Qt.ItemDataRole.DisplayRole)
-        expected = QCoreApplication.translate('DownloadList', 'Installed')
-        completed = {QCoreApplication.translate('DownloadList', source)
-                     for source in ('Downloaded', 'Installed', 'Uninstalled')}
+        expected = QCoreApplication.translate(DOWNLOADS.name, 'Installed')
+        states = download_labels(QCoreApplication.translate)
+        state = states.get(status) if isinstance(status, str) else None
         receipt.update(archive=path, sourceRow=row, status=status, found=True,
-                       expectedStatus=expected, model='DownloadList',
+                       expectedStatus=expected, model=DOWNLOADS.name,
                        identity='IDownloadManager.downloadPath(sourceRow)')
-        if not isinstance(status, str) or status not in completed:
+        if state not in COMPLETE:
             raise NativeInstallError('download-not-complete', receipt)
-        if require_installed and status != expected:
+        if require_installed and state != 'Installed':
             raise NativeInstallError('download-not-installed', receipt)
-        receipt.update(verified=True, installed=status == expected)
+        receipt.update(verified=True, installed=state == 'Installed')
         return receipt
     except NativeInstallError as exc:
         merged = dict(receipt)

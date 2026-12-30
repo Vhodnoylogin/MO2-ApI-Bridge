@@ -123,8 +123,21 @@ class Transfers(unittest.TestCase):
 
     def test_translations_and_collisions(self):
         tr = {'Pending': 'Ожидание', 'Installed': 'Установлен'}
-        self.assertEqual(activity.labels(lambda _, text: tr.get(text, text))['Ожидание'], 'pending')
-        self.assertEqual(activity.labels(lambda *_: 'ambiguous')['ambiguous'], 'unknown')
+        labels = activity.download_labels(lambda _, text: tr.get(text, text))
+        self.assertEqual(labels['Ожидание'], 'pending')
+        self.assertEqual(labels['Установлен'], 'Installed')
+        self.assertEqual(activity.download_labels(lambda *_: 'ambiguous')['ambiguous'], 'unknown')
+        for conflict in ('Started', 'Uninstalled', 'Downloaded'):
+            tr[conflict] = 'Установлен'
+            with patch('PyQt6.QtCore.QCoreApplication.translate',
+                       side_effect=lambda _, text: tr.get(text, text)):
+                self.model.status = 'Установлен'
+                self.monitor.refresh()
+                self.status('unknown')
+                with self.assertRaises(activity.nativeinstall.NativeInstallError) as error:
+                    activity.nativeinstall.observe_downloads(self.fx.organizer, self.fx.archive)
+                self.assertEqual(error.exception.code, 'download-not-complete')
+            del tr[conflict]
 
     def start_with_pauses(self, *, size=0, duplicate=False, late=False, stamp_offset=0):
         from PyQt6.QtCore import QDateTime

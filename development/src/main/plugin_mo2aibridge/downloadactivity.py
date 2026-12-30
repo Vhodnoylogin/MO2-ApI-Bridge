@@ -4,17 +4,10 @@ import os
 import stat
 
 from . import downloadchannel as channel, nativeinstall, operations
+from .archives import in_downloads
+from .nativelists import download_labels
 
 
-# In MO2 2.5.2 DownloadList::data has no text for DOWNLOADING (progress
-# delegate) or NOFETCH (the final rename). Both must block an automated close.
-_STATES = {
-    'active': ('Started', 'Pausing', 'Canceling', 'Fetching Info'),
-    'pending': ('Pending',),
-    'paused': ('Paused',),
-    'failed': ('Error', 'Canceled'),
-    'finished': ('Downloaded', 'Installed', 'Uninstalled'),
-}
 QUIET_MS = 1500
 STALE_MS = 5000
 
@@ -27,7 +20,7 @@ def _empty_pause(organizer, model, index, birth):
         path = organizer.downloadManager().downloadPath(index)
         partial = path + '.unfinished'
         if (len(os.path.splitdrive(partial)[0]) != 2
-                or not nativeinstall.in_downloads(partial, organizer.downloadsPath())):
+                or not in_downloads(partial, organizer.downloadsPath())):
             return None
         info = os.stat(partial, follow_symlinks=False)
         created = getattr(info, 'st_birthtime_ns', info.st_ctime_ns)
@@ -47,17 +40,6 @@ def _empty_pause(organizer, model, index, birth):
         return os.path.normcase(partial), info.st_dev, info.st_ino, created, info.st_mtime_ns
     except (OSError, RuntimeError, ValueError, TypeError, AttributeError, IndexError):
         return None
-
-
-def labels(translate):
-    result = {None: 'active', '': 'active'}
-    for category, texts in _STATES.items():
-        for text in texts:
-            label = translate('DownloadList', text)
-            previous = result.setdefault(label, category)
-            if previous != category:
-                result[label] = 'unknown'
-    return result
 
 
 class DownloadActivity:
@@ -176,7 +158,7 @@ class DownloadActivity:
                 self.resetting = False
             if self.resetting:
                 return self._observe({'unknown': 1})
-            self.states = labels(QCoreApplication.translate)
+            self.states = download_labels(QCoreApplication.translate)
             self.rows = [self._classify(i) for i in range(model.rowCount())]
             counts = self._counts()
         except Exception:
