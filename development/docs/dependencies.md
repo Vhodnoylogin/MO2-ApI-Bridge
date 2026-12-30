@@ -36,6 +36,23 @@ then rerun the [package checks](testing/README.md#package-check) and compare
 compatibility results. Keep the analyzer in Research. External clients can
 request `mode=compatibility` on the authenticated Bridge API.
 
+For the 2.7.0 build, the three reader files in Autotest candidate
+`1aa99018f547b2e2d6a22840fe0b3a324436102e` matched the released lock byte for
+byte. Building Research needs only the published revision in the lock.
+
+## Static file readers
+
+Research reads BSA members in memory. [members.py](../src/main/mo2aibridge_research/compatibility/members.py)
+uses the standard library [zlib API](https://docs.python.org/3/library/zlib.html)
+for compressed records and older archives. It decodes the
+[LZ4 block format](https://github.com/lz4/lz4/blob/dev/doc/lz4_Block_format.md)
+and the supported [frame layout](https://github.com/lz4/lz4/blob/dev/doc/lz4_Frame_format.md)
+in Python. No external decoder or DLL is bundled. The readers bound the
+decoded output and reject invalid back-references. [binary.py](../src/main/mo2aibridge_research/compatibility/binary.py)
+checks byte ranges for LZ4, NIF, PEX and VMAD data. The
+[resource tests](../src/test/test_profile_compatibility_resources.py) cover
+truncation, overlapping matches, block boundaries and competing providers.
+
 ## What the user supplies
 
 | Component | Where to obtain it | Interface and scope |
@@ -68,3 +85,6 @@ request `mode=compatibility` on the authenticated Bridge API.
   separate call for older servers. A missing or failed promised observation
   cannot establish that the manager is idle. Match the manager process, boot,
   profile and operation before interpreting any download deferral.
+  For open-instance handoff, also check `mo2ClosePending` and `mutation`
+  as described in the [session contract](../src/main/plugin_mo2aibridge/API.md).
+  An acknowledged `/window` request can still be waiting for Qt.

@@ -30,6 +30,14 @@ unfiltered rows, resets, translations, staleness, independent listeners and
 late cancellation. Use [the API contract](../../src/main/plugin_mo2aibridge/API.md#live-download-activity)
 for the target fields and the difference between a scheduled and an observed exit.
 
+The HTTP handoff test holds the Qt timer after `POST /window`. Check that the
+operation is acknowledged while `GET /session` still reports `mo2ClosePending`
+and `mutation.op=mo2Close`. A competing `POST /profiles/select` must return
+`mutationBusy` without invoking the native selector. Run the callback and check
+the reservation is released. Replaying the refused operation ID must return
+the original refusal. A late download must cancel the close before it reaches
+the native window.
+
 For an end-to-end check, reserve one existing test instance at a time.
 Preserve the installation, INI, settings and profile files. Use a temporary
 profile, a private empty download directory and a loopback HTTP server.

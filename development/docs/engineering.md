@@ -117,6 +117,7 @@ The table describes the intended boundaries between the host, transport and doma
 | File | Knows about | Knows nothing about |
 |---|---|---|
 | `winapi.py` | Windows processes and windows | MO2, networking |
+| `nativelists.py` | supported Qt list shapes, proxy traversal and translated state labels | archive identity, changes and shutdown |
 | `downloadactivity.py` | Qt download model, quiet interval, guarded close | queue storage, archive contents |
 | `downloadchannel.py` | Windows notification and current process lifetime | Qt, launch rights, files on disk |
 | `operations.py` | retry keys and worker outcomes | MO2, Qt widgets |

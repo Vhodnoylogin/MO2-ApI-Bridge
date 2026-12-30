@@ -65,6 +65,7 @@
 | Интеграция | `__init__.py`, `plugin.py`, `services.py`, `base.py`, `busy.py` |
 | Подтверждение обновления каталогов и плагинов | `refresh.py` |
 | Транспорт | `runtime.py`, `operations.py`, `winapi.py` |
+| Списки модов и загрузок MO2, распознавание переведённых статусов | `nativelists.py` |
 | Активные загрузки и уведомления Launch Queue | `downloadactivity.py`, `downloadchannel.py` |
 | Состояние и файлы | `reading.py`, `inspection.py`, `vfsverify.py`, `peinfo.py` |
 | Установка | `archives.py`, `fomod.py`, `install.py`, `installationaudit.py`, `nativeinstall.py`, `provenance.py` |
