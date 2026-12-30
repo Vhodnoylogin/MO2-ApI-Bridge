@@ -53,6 +53,17 @@ the full report, which can contain local paths. Nothing is exported automaticall
 An agent can read the same job using the displayed ID and the API while Bridge retains it.
 The analyzer runs locally without a language model. Risks and review items need interpretation.
 
+### Trace a ParallaxGen model
+
+Select a finding such as `pg_original_changed` or `pg_original_unresolved`, then choose a
+model in the list above its details. Search for a path, mod, archive or eight-digit CRC32
+to narrow the list. The input is the predicted provider with the inspected PG output layer
+excluded. The current winner includes that layer. Another copy appears only when its
+Data-relative path and CRC32 match the original recorded in `ParallaxGen_Diff.json`.
+Check the label beside each copy. A disabled mod can explain a missing input without
+being part of the active profile. These matches do not prove which copy the generator
+used. Check the intended setup before changing mods or priorities.
+
 ## Check a build via the API
 
 Send `POST /research/start` with a JSON body. This checks every saved profile of the connected instance.
