@@ -257,18 +257,21 @@ class CompatibilityTests(unittest.TestCase):
 
     def test_archive_whitelist_is_not_all_of_archives_txt(self):
         key = 'skyrim_vr - main.bsa'
+        files = {key, 'disabled.bsa', 'base.bsa', 'test - textures.bsa'}
         options = dict(vr=True, hints={key, 'disabled.bsa'})
-        self.assertEqual(archives.source(key, set(), {'skyrimvr.esm'}, **options), 'vr_primary_and_archives_txt')
-        self.assertFalse(archives.enabled(key, set(), set(), **options))
-        self.assertFalse(archives.enabled('disabled.bsa', set(), {'skyrimvr.esm'}, **options))
-        self.assertTrue(archives.enabled('test - textures.bsa', set(), {'test.esp'}))
-        self.assertTrue(archives.enabled('base.bsa', {'base.bsa'}, set()))
+        self.assertEqual(archives.inferred_order([], files, ['skyrimvr.esm'], **options),
+                         {key: 'vr_primary_and_archives_txt'})
+        self.assertFalse(archives.inferred_order([], files, ['disabled.txt'], **options))
+        self.assertFalse(archives.inferred_order([], files, ['skyrimvr.esm'], vr=True))
+        self.assertEqual(archives.inferred_order(['base.bsa', key], files,
+                         ['skyrimvr.esm', 'base.esl', 'test.esp'], **options),
+                         {'base.bsa': 'ini', key: 'ini', 'test - textures.bsa': 'plugin_stem'})
 
     def test_archive_resource_bounds(self):
-        self.assertEqual(archives.resources(bsa()), {'meshes/test.nif'})
+        self.assertEqual(set(archives.index(bsa())), {'meshes/test.nif'})
         for invalid in (bsa()[:-1], bsa()[:50], bsa().replace(b'test.NIF\0', b'test.NIF!')):
             with self.assertRaises(ValueError):
-                archives.resources(invalid)
+                archives.index(invalid)
 
     def test_recheck_covers_edited_deleted_or_previously_absent_ini(self):
         for before, after in [(None, b'new'), (b'old', None), (b'old', b'new')]:
