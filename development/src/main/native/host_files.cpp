@@ -27,7 +27,7 @@ int integer(const QJsonObject& object, const char* key, int fallback) {
 }
 }
 
-ReadLock::ReadLock(const QString& file)
+ReadLock::ReadLock(const QString& file, Names names)
     : parent(localPath(QFileInfo(file).absolutePath())), handle(INVALID_HANDLE_VALUE) {
     if (!parent.exists()) return;
     const auto name = "\\\\?\\" + QDir::toNativeSeparators(file);
@@ -38,7 +38,8 @@ ReadLock::ReadLock(const QString& file)
         bad("Unreadable input file");
     }
     BY_HANDLE_FILE_INFORMATION info{};
-    if (!GetFileInformationByHandle(handle, &info) || info.nNumberOfLinks != 1 ||
+    if (!GetFileInformationByHandle(handle, &info) || GetFileType(handle) != FILE_TYPE_DISK ||
+        (names == Names::Unique && info.nNumberOfLinks != 1) ||
         (info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY))) {
         CloseHandle(handle);
         bad("Unsafe input file path");

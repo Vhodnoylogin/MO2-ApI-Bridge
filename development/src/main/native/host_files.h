@@ -10,7 +10,8 @@ class ReadLock {
     research::LocalFolder parent;
     void* handle;
 public:
-    explicit ReadLock(const QString& file);
+    enum class Names { Unique, SharedReadOnlyArchive };
+    explicit ReadLock(const QString& file, Names names = Names::Unique);
     ~ReadLock();
     Q_DISABLE_COPY_MOVE(ReadLock)
     bool missing() const;

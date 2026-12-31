@@ -171,7 +171,10 @@ Archive ArchiveCache::inspect(const QJsonObject& body, bool discover, const QJso
     const auto expected = body.value("archiveSha256").toString().toLower();
     const bool requireHash = !discover || body.contains("archiveSha256");
     if (requireHash && !digestValid(expected)) invalid(messages("err.archiveHash"));
-    result.pin = std::make_shared<disk::ReadLock>(result.path);
+    // Downloads shared across instances may have several NTFS names.
+    // No writes or deletes on the archive. FILE_SHARE_READ excludes writes
+    // through all aliases while digest, selection and installation are bound.
+    result.pin = std::make_shared<disk::ReadLock>(result.path,disk::ReadLock::Names::SharedReadOnlyArchive);
     if (result.pin->missing()) invalid(messages("err.noArchive",{{"archive",result.path}}));
     result.stamp = files::stamp(result.path);
     result.digest = verifiedDigest(result.path,result.stamp,timer);

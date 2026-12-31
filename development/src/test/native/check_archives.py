@@ -65,6 +65,9 @@ def archive_tests(read, path):
             z.writestr('not selected.txt','no')
         return digest(path.read_bytes())
     initial = make(payload)
+    # Downloads can be shared between installations by NTFS name.
+    alias = path.with_name('other-name.zip')
+    alias.hardlink_to(path)
     request = dict(archive=str(path))
     options = read(**request,discover=True,route='/fomod/options')
     assert options.get('extracted') == 1 and options['archiveSha256'] == initial, options
@@ -86,6 +89,7 @@ def archive_tests(read, path):
     assert extended.get('extracted') == 1 and extended['files'][1]['sha256'] == digest(b'other'),extended
     before = path.stat()
     new = make(b'other')
+    assert digest(alias.read_bytes()) == new
     os.utime(path,ns=(before.st_atime_ns,before.st_mtime_ns))
     assert path.stat().st_size == before.st_size
     assert read(**request,**selection) == {'rejected':True}
