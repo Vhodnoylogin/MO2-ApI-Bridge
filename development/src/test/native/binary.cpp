@@ -1,5 +1,6 @@
 // Differential test entry point only. Input is a single verified local file.
 #include "archives.h"
+#include "records.h"
 #include "crc32.h"
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -8,6 +9,58 @@
 using namespace research;
 using namespace research::compat;
 namespace {
+QJsonObject summarize(const Plugin& plugin) {
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    auto bytes = [&](QByteArrayView data) {
+        const auto n = qToLittleEndian<quint32>(quint32(data.size()));
+        hash.addData(QByteArrayView(reinterpret_cast<const char*>(&n), 4));
+        hash.addData(data);
+    };
+    auto name = [&](const QString& s) { bytes(s.toUtf8()); };
+    auto number = [&](qint64 v) { bytes(QByteArray::number(v)); };
+    auto ref = [&](const Form& id) { name(id.first); number(id.second); };
+    auto own = plugin.own.keys();
+    auto overrides = plugin.overrides.keys();
+    std::sort(own.begin(), own.end());
+    std::sort(overrides.begin(), overrides.end());
+    for (auto id : std::as_const(own)) { number(id); number(plugin.own.value(id)); }
+    for (const auto& id : std::as_const(overrides)) { ref(id); number(plugin.overrides.value(id)); }
+    const auto ids = QString::fromLatin1(hash.result().toHex());
+    hash.reset();
+    qint64 scripts = 0, properties = 0;
+    for (const auto& id : plugin.entries.keys) {
+        const auto& entry = plugin.entries.at(id);
+        ref(id); name(entry.kind); number(entry.deleted); number(entry.parsed); name(entry.editor);
+        if (entry.npc) {
+            for (const auto& target : entry.npc->refs) ref(target);
+            number(entry.npc->traits ? int(*entry.npc->traits) : -1);
+        }
+        number(entry.models.size());
+        for (const auto& [field, path] : entry.models) { name(field); name(path); }
+        number(entry.links.size());
+        for (const auto& target : entry.links) ref(target);
+        number(entry.bindings.size());
+        for (const auto& binding : entry.bindings) {
+            ++scripts;
+            name(binding.scope); name(binding.name); name(binding.function);
+            number(binding.properties.size());
+            for (const auto& property : binding.properties) {
+                ++properties;
+                name(property.name); number(property.kind);
+                number(property.references.size() + property.values.size());
+                for (const auto& [target, alias] : property.references) { ref(target); number(alias); }
+                for (const auto& value : property.values) bytes(value);
+            }
+        }
+    }
+    QJsonArray bad;
+    for (auto n : plugin.badIds) bad.append(qint64(n));
+    return {{"version", plugin.version}, {"masters", QJsonArray::fromStringList(plugin.masters)},
+            {"light", plugin.light}, {"bad", bad}, {"entries", plugin.entries.size()},
+            {"gaps", plugin.gaps.size()}, {"partial", plugin.partial.size()}, {"scripts", scripts},
+            {"properties", properties}, {"ids", ids}, {"data", QString::fromLatin1(hash.result().toHex())}};
+}
+
 QJsonObject analyze(const QJsonObject& request) {
     auto command = request.value("kind").toString();
     if (command == "zlib" || command == "deflate" || command == "member") {
@@ -18,6 +71,11 @@ QJsonObject analyze(const QJsonObject& request) {
     }
     const auto path = request.value("path").toString();
     LocalMapping view(path, request.value("size").toInteger(), request.value("time").toInteger());
+    if (command == "plugin") {
+        const auto report = summarize(Plugin(view.bytes(), path.section('\\', -1), true));
+        view.verify();
+        return report;
+    }
     if (command == "archive") {
         const Archive table(view.bytes());
         QCryptographicHash proof(QCryptographicHash::Sha256);

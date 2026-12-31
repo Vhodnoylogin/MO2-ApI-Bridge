@@ -1,4 +1,5 @@
 #include "observation.h"
+#include "reader_version.h"
 #include "local_input.h"
 #include "text.h"
 #include <QElapsedTimer>
@@ -13,7 +14,7 @@ QJsonArray selection(const QJsonObject& request) {
     if (!pins && !paths) return {};
     if (pins && paths) throw std::runtime_error("Select paths or pins");
     const auto items = request.value(pins ? "pins" : "paths").toArray();
-    if (items.isEmpty() || items.size() > 256) throw std::runtime_error("Expected 1 to 256 paths");
+    if (items.isEmpty() || items.size() > pathCountLimit) throw std::runtime_error("Expected 1 to 256 paths");
     QSet<QString> seen;
     QJsonArray rows;
     for (const auto& item : items) {
@@ -102,7 +103,7 @@ QJsonObject observe(const QJsonObject& saved, const QJsonObject& request, const 
         throw std::runtime_error("Unexpected snapshot identity");
     const auto caps = session.value("capabilities").toObject();
     const auto limit = caps.contains("vfsBatchPathLimit") ? caps.value("vfsBatchPathLimit").toInt() : 128;
-    if (!rows.isEmpty() && (caps.value("vfsBatchVerification") != true || limit < 1 || limit > 256))
+    if (!rows.isEmpty() && (caps.value("vfsBatchVerification") != true || limit < 1 || limit > pathCountLimit))
         throw std::runtime_error("Invalid Bridge VFS batch path limit or capability");
     bool complete = record.value("complete").toBool();
     auto size = qMin(32, limit);

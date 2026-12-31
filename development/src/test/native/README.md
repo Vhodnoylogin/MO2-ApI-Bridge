@@ -38,7 +38,11 @@ progress update in a 1,200-row list.
 ## Native Research worker
 
 Build separately. Use the reference CPython (tested with 3.12) to generate
-the Unicode case-folding table at build time. The x64 worker links Qt Core
+the Unicode case-folding table at build time. The script uses the sibling
+skyrim-autotest Git repository or an explicit -Autotest path for the verified
+blobs in readers.lock.json. It reads the primary masters, VFS limits and
+PEX operand counts as data without executing upstream code. No live client
+or Autotest installation is needed. The x64 worker links Qt Core
 and the MSVC runtime. It does not import Python, Qt Widgets or UIBase.
 
     ./development/tools/native_research.ps1 -Sdk 'D:\path\sdk' -Python 'D:\path\python.exe'
@@ -48,7 +52,7 @@ and the MSVC runtime. It does not import Python, Qt Widgets or UIBase.
     python -B -I development/src/test/native/compare_observe.py target/native-research/research_worker.exe 'D:\path\MO2'
     python -B -I development/src/test/native/compare_generators.py target/native-research/research_worker.exe 'D:\path\MO2' --fixtures
     python -B -I development/src/test/native/compare_generators.py target/native-research/research_worker.exe 'D:\path\MO2'
-    python -B -I development/src/test/native/compare_binary.py target/native-research/binary.exe 'D:\path\MO2' --archives
+    python -B -I development/src/test/native/compare_binary.py target/native-research/binary.exe 'D:\path\MO2' --archives --plugins
     ./development/src/test/native/reparse.ps1 -Mo2 'D:\path\MO2'
 
 The first two tests check plugin state and raw order bytes against installed
@@ -78,6 +82,9 @@ sampled member hashes against the installed reader. DEFLATE uses the bounded
 zlib stream exported by the matching Qt6Core.dll via QtZlib/zlib.h, with
 no separate library to deploy. The LZ4 frame reader bounds each block by
 its remaining output budget. No archive is extracted to disk.
+The plugins option compares file-local identities (including deletions),
+overrides, models, NPC traits and raw VMAD values with the Python parser
+using length-prefixed SHA-256 streams. It includes inactive providers.
 
 The last test creates and removes junctions on NTFS for profiles, active and
 disabled mods, nested directories and a download. No test writes

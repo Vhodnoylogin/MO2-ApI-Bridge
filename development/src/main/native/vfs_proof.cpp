@@ -1,4 +1,5 @@
 #include "observation.h"
+#include "reader_version.h"
 #include "local_input.h"
 #include <QJsonDocument>
 #include <stdexcept>
@@ -126,7 +127,7 @@ void checkMapping(const QJsonObject& reply, const QJsonObject& origin, qsizetype
 
 QString dataPath(const QJsonValue& value) {
     auto path = value.toString().replace('\\', '/');
-    if (path.isEmpty() || path.toUtf8().size() > 1024) invalid("Expected a Data-relative path");
+    if (path.isEmpty() || path.toUtf8().size() > pathByteLimit) invalid("Expected a Data-relative path");
     for (const auto& part : path.split('/'))
         if (!validPart(part)) invalid("Expected a Data-relative path");
     return path;

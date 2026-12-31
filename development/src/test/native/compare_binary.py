@@ -11,7 +11,7 @@ import zlib
 
 exe, instance = map(lambda p: Path(p).resolve(), sys.argv[1:3])
 sys.path.insert(0, str(instance / "plugins/mo2aibridge/research"))
-from mo2aibridge_research import saved_profiles
+from mo2aibridge_research import saved_profiles, profile_layers
 from mo2aibridge_research.compatibility import archives, members, records
 
 
@@ -86,9 +86,102 @@ def compare_archive(ask, path):
     return len(table), len(expected)
 
 
+def summarize(plugin):
+    h = sha256()
+
+    def token(value):
+        data = value if isinstance(value, bytes) else str(value).encode()
+        h.update(pack("<I", len(data)))
+        h.update(data)
+
+    def ref(key):
+        name, local = key or ("", 0)
+        token(name)
+        token(local)
+
+    for key, tag in sorted(plugin.own.items()):
+        token(key)
+        token(int.from_bytes(tag or b"", "little"))
+    for key, tag in sorted(plugin.overrides.items()):
+        ref(key)
+        token(int.from_bytes(tag or b"", "little"))
+    ids = h.hexdigest()
+    h = sha256()
+    scripts = properties = 0
+    for key, entry in plugin.entries.items():
+        ref(key)
+        token(entry.kind)
+        token(int(entry.deleted))
+        token(int(entry.attachments is not None))
+        token(entry.editor)
+        if entry.npc:
+            for target in entry.npc[:3]:
+                ref(target)
+            token(-1 if entry.npc[3] is None else int(entry.npc[3]))
+        token(len(entry.models))
+        for field, path in entry.models:
+            token(field)
+            token(path)
+        links = entry.links if entry.kind == "ARMO" else ()
+        token(len(links))
+        for target in links:
+            ref(target)
+        token(len(entry.bindings))
+        for binding in entry.bindings:
+            scripts += 1
+            token(binding.scope)
+            token(binding.name)
+            token(binding.function)
+            token(len(binding.properties))
+            for prop in binding.properties:
+                properties += 1
+                token(prop.name)
+                token(prop.kind)
+                token(len(prop.values))
+                if prop.kind in (1, 11):
+                    for target, alias in prop.values:
+                        ref(target)
+                        token(alias)
+                else:
+                    for raw in prop.values:
+                        token(raw)
+    return dict(version=plugin.version, masters=list(plugin.masters), light=plugin.light, bad=plugin.bad_ids,
+                entries=len(plugin.entries), gaps=len(plugin.gaps), partial=len(plugin.partial), scripts=scripts,
+                properties=properties, ids=ids, data=h.hexdigest())
+
+
+def plugins(ask):
+    saved = saved_profiles.export(instance)
+    index = profile_layers.build(saved)
+    inputs = list(index.plugin_sources(saved["profiles"][0]["profile"]))
+    entries = scripts = properties = invalid = 0
+    for row in inputs:
+        args = file_request(Path(row["path"]))
+        actual = ask(kind="plugin", **args)
+        try:
+            with records.mapped(row) as blob:
+                expected = summarize(records.parse(blob, row["plugin"]))
+        except ValueError as exc:
+            expected = {"error": str(exc)}
+            invalid += 1
+        if actual != expected:
+            raise AssertionError((row["plugin"], {k: (v, actual.get(k)) for k, v in expected.items()
+                                                  if v != actual.get(k)}))
+        if actual.get("bad"):
+            print(row["plugin"], "overflow", len(actual["bad"]), flush=True)
+        entries += actual.get("entries", 0)
+        scripts += actual.get("scripts", 0)
+        properties += actual.get("properties", 0)
+    index.recheck()
+    print(instance.name, len(inputs), "plugins", invalid, "refusals", entries, "entries", scripts,
+          "bindings", properties, "properties", flush=True)
+
+
 if __name__ == "__main__":
     with session() as ask:
         compression(ask)
+        if "--plugins" in sys.argv:
+            plugins(ask)
         if "--archives" in sys.argv:
             data = Path(saved_profiles.layout(instance)["paths"]["game"]) / "Data"
             total = names = samples = 0

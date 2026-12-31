@@ -1,4 +1,5 @@
 #include "saved_plugins.h"
+#include "reader_version.h"
 #include "text.h"
 #include <QHash>
 #include <QSet>
@@ -7,8 +8,6 @@ namespace research {
 QJsonArray savedPlugins(const QJsonObject& documents, const QString& game) {
     const bool se = game == "Skyrim Special Edition";
     const bool vr = game == "Skyrim VR";
-    static const QSet<QString> masters{"skyrim.esm", "update.esm", "dawnguard.esm",
-                                       "hearthfires.esm", "dragonborn.esm"};
     QSet<QString> creations;
     const QString prefix = "Creation Club: ";
     const auto mods = documents["modlist.txt"].toObject()["rows"].toArray();
@@ -47,7 +46,7 @@ QJsonArray savedPlugins(const QJsonObject& documents, const QString& game) {
         const auto marker = row.value("marker");
         const auto dot = key.lastIndexOf('.');
         const auto stem = dot > 0 && dot + 1 < key.size() ? key.left(dot) : key;
-        const bool implicit = ((se || vr) && masters.contains(key)) ||
+        const bool implicit = ((se || vr) && primaryMasters.contains(key)) ||
                               (vr && key == "skyrimvr.esm") || (se && creations.contains(stem));
         QString state = "unknown";
         if (marker == "*") state = "starred";
