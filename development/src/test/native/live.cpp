@@ -36,6 +36,7 @@ class Session final : public QObject {
     bridge::DownloadMonitor* monitor;
     QTimer timer;
     int step = 0;
+    bool populated = false;
     QJsonObject result;
 
     void poll() {
@@ -54,6 +55,13 @@ class Session final : public QObject {
             if (step && !window->property("Bridge Probe").isValid()) return;
             auto action = window->findChild<QAction*>("actionTool");
             if (!action || !action->menu()) return;
+            // MO2 builds the tool menu lazily. Ask its own slot to populate
+            // the actions without focusing a window or sending user input.
+            if (!populated) {
+                populated = true;
+                QMetaObject::invokeMethod(action->menu(), "aboutToShow", Qt::DirectConnection);
+                return;
+            }
             QList<QAction*> matches;
             for (auto* candidate : action->menu()->actions())
                 if (candidate->text() == names[step] && candidate->isEnabled())

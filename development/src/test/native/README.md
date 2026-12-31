@@ -84,9 +84,9 @@ overwrite. Only Disabled has `BridgeNative/removed.txt`. Set resolveMaster
 true for Bridge Probe and false for Bridge Research Probe. Pass the absolute
 private base as MO2_BRIDGE_PROBE_ROOT **only to this MO2 process**.
 
-Open Tools → Tool Plugins and collapse the menu once the two probe names are
-visible. MO2 creates actions lazily when the submenu opens. The test driver
-invokes both actual tool menu actions in Qt. The tools send
+MO2 creates actions lazily when the submenu opens. The test driver emits
+the menu's aboutToShow once and invokes both actual tool menu actions in
+Qt without requiring foreground input. The tools send
 their observations to the driver in place of modal message boxes. It records
 the installer manager binding, both settings, profile, master, resolved paths
 and ordered origins in result.json. Check the Qt version, IDs, queue status
@@ -124,7 +124,7 @@ process cases passed, including cancellation, timeout, bad digest, invalid
 replies and disallowed callbacks. The separate observe comparison matched
 34 reference conversations. The installed Python plugin remains unchanged.
 
-The extended live check is still pending on both editions. In the isolated
+In the isolated
 fixture above, stage the separately built research_worker.exe directly in
 the private base, with its expected SHA-256 in MO2_BRIDGE_PROBE_SHA256
 on the owned MO2 process. The Research action will start saved, project,
@@ -136,3 +136,23 @@ VFS lookups use the SDK. Before closing, run the following comparison:
 
 The comparison replays the recorded native reads against installed Research.
 The BR-091 results above apply to the earlier probes only.
+
+### Extended host check, 2026-12-31
+
+Both SE and VR passed on private portable copies of the 2.5.2 test hosts
+through the shared 0.6.0 queue, with Qt 6.7.1, no Python proxy and no Python
+modules loaded in either MO2. Python ran the independent comparison only.
+The five jobs on each edition matched the reference, including 18 parent reads,
+4/4 projected paths, both batches of the split proof and both rechecks.
+The 10 ms Qt timer advanced 27 times on SE and 41 times on VR. Both processes
+reported idle sequence 2 and exited normally. Both reservations closed.
+This exercised the private pipe, not HTTP or the production shutdown route.
+Portable copies can register themselves in nxmhandler.ini. Preserve the file
+before launch, then verify and undo only the temporary registration after exit.
+
+| Test image | SHA-256 |
+| --- | --- |
+| probe_BRIDGE.dll | 97b42f5101deaea5bb054e5bfab22de2e33d68f23fc463f7ce3e2576322d26cb |
+| probe_INSTALLER.dll | bfaf85549fc801af1a04d5fd13b02d15a2b8da9d01a477baff19da584ec415ed |
+| probe_RESEARCH.dll | e4443e4c56c793d44aabfdaa1a4b9b3a08e2442a45f70d4e156321d0fc84fb21 |
+| research_worker.exe | b93cfc075d517802116ef08d2bd7abb14f0248f34b2714a4ec1309367a36cdee |
