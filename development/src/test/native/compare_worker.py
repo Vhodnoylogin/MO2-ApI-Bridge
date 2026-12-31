@@ -275,8 +275,9 @@ def project():
 
 
 if __name__ == "__main__":
-    saved()
-    if "--fixtures" in sys.argv:
+    if "--fixtures-only" not in sys.argv:
+        saved()
+    if "--fixtures" in sys.argv or "--fixtures-only" in sys.argv:
         synthetic()
         project_fixtures()
         downloads_fixtures()

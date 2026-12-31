@@ -2,6 +2,20 @@
 
 [Build and test](testing/README.md) · [Reader lock](../tools/readers.lock.json) · [Host API](../src/main/plugin_mo2aibridge/API.md)
 
+## Native development build
+
+The [native packages](native/README.md) contain the Bridge and installer DLLs,
+with the Research DLL and a worker executable as a separate option. All four
+images build from [C++ source](../src/main/native/). Use the host's UIBase
+2.5.2 and Qt 6.7.1 DLLs on Windows x64. [Build instructions and checks](../src/test/native/README.md)
+list the SDK sources, pinned inputs, compiler and tests. [Notices](native/NOTICE.md)
+cover the libraries and shared reader data. Python remains a build and test
+tool. An external 7-Zip installation supplies archive operations. No driver,
+testing client, queue, Python runtime, game or game-specific development kit
+is bundled.
+
+## Python release 2.7.0
+
 Bridge and Research ship Python source, documentation and data. Neither packager
 compiles native components. Neither archive contains CPython, Qt, an archiver,
 a virtual controller driver, DevBench, a game runner or a queue service.

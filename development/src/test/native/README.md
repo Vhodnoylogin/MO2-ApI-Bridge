@@ -1,17 +1,39 @@
 # Native Bridge development and compatibility tests
 
-Build these apart from the Python distribution. The two prototype tools
-read the selected profile and resolve Skyrim.esm when invoked. The installer
-declines every archive. The loader tests plugin discovery, casts, invalid host
-rejection, metadata and unloading without launching MO2. Real menu registration,
-organizer access and shutdown require a separate test in MO2.
+## Build both archives
 
-The same build now produces the native host (mo2aibridge-native.dll), the
-optional menu (mo2aibridge-research.dll), and a separate test-only
-witness.dll. Build the worker with native_research.ps1. Neither plugin needs
-Python at runtime. Only the host owns the listener and starts the worker.
-Do not deploy this partial implementation over an active Python installation.
-Never distribute the witness, ABI probes, fixture clients or server doubles.
+Run the following command in an x64 Visual Studio Developer PowerShell after
+preparing the SDK described below. It builds the worker, host and tests with
+optimizations, runs the offline suite, stages the packages from an allowlist,
+rebuilds both archives, compares every file after extraction and tests adding
+and removing Research. Use a local NTFS build directory with hard link support.
+No installed Bridge, user profile, game or running manager is needed.
+
+    ./development/tools/native_bundle.ps1 -Sdk 'D:\path\sdk' -Mo2 'D:\path\MO2' -Autotest 'D:\path\skyrim-autotest' -SevenZip 'C:\Program Files\7-Zip\7z.exe' -Python 'C:\path\python.exe'
+
+The test reads the original Python Research source from commit
+[44cd2a7](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/commit/44cd2a7dcf9e2b7cfab93cfedc1c55c18efe38f5)
+with the PG model evidence and the shared readers from [the lock file](../../../tools/readers.lock.json).
+Both Git repositories must contain those objects locally. The test extracts only
+the listed reference files into a temporary directory. The build uses Python
+for tools and tests only. Supply `-Previous 'D:\path\2.7.0'` to test an upgrade
+and rollback against both original archives. Only the two hard-coded release
+hashes in [check_package.py](check_package.py) are accepted for this test.
+
+The directory `target/native-packages` contains the main 7z (Bridge and its
+companion installer, shared catalogs and HTTP manual) and the optional 7z
+(Research menu, worker and manifest). The host owns the listener and starts
+the worker. [Installation](../../../docs/native/README.md) covers replacement,
+settings and rollback. The default version 0.0.0-native identifies development
+builds. Never copy the build directories into MO2 or ship the probes or
+the witness. Run the live checks separately using the **extracted archives**.
+
+## ABI probes and developer prerequisites
+
+The three standalone ABI probes only test plugin discovery, casts, invalid
+host rejection, metadata and unloading. Their installer declines every
+archive. The production companion handles only the selected Bridge operation.
+Real menu registration, organizer access and shutdown require a private MO2.
 
 Run host_config_check.exe with the MO2 and dlls directories on PATH and a
 writable local temporary directory that supports hard links. It tests module
@@ -27,7 +49,7 @@ In a dedicated SDK directory place these dependencies:
 * Extract [Qt Base 6.7.1 MSVC x64](https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_671/qt.qt6.671.win64_msvc2019_64/6.7.1-0-202405161205qtbase-Windows-Windows_10_22H2-MSVC2019-Windows-Windows_10_22H2-X86_64.7z)
   directly into the SDK directory. SHA-256
   35727e2f8836e5e2c6b060e1b8a6f2cf107ada1355a18645e62674633a27c6dd.
-  Use Core, Gui, Widgets and Concurrent dynamically (LGPL-3.0 option). Runtime DLLs
+  Use Core, Gui, Widgets, Network and Concurrent dynamically (LGPL-3.0 option). Runtime DLLs
   come from the target MO2. No Qt binaries are copied to the output.
 
 Run from repository root in a clean target/native directory:
@@ -263,9 +285,14 @@ produced the expected gaps in both implementations and was excluded.
 Use a private, offline, portable copy of MO2 in a shared queue reservation.
 The fixture is named native-test-se or native-test-vr and selects Bridge Native.
 Use the same order, providers and fake files as check_live.py. Disable the
-Python loader. Put the two native tools, witness and installer probe under
-plugins, locale under plugins/mo2aibridge and the worker and manifest under
-plugins/mo2aibridge/research. The manifest fields follow compare_session.py.
+Python loader. Extract both verified archives under plugins. Add only the
+test witness (witness.dll) there, with bridge-probe.exe in the portable MO2
+directory. For the PG case run model_fixture.seed on the private mods directory
+before launching MO2. It writes two empty NIF headers to each of the Lower
+and Disabled layers and a PG manifest to Lower. Both original CRCs are present
+only in the disabled layer. The test checks the details after switching
+between two searches with the same group still selected. To test the main
+archive alone, omit Research and call check_host.check_base_only.
 Set researchAccess to true in the fixture, reserve the first TCP port, set
 MO2_BRIDGE_PROBE_ROOT to that portable directory only and start the full
 ModOrganizer.exe without arguments. The witness refuses external launches.
@@ -274,7 +301,7 @@ identity. Run this from the repository with a separate Python interpreter.
 
     python -B -I development/src/test/native/check_host.py <portable> <Autotest-parent> <Research-reference-parent> <pid> <port> <full-key-path>
 
-The test reads only the observation credential. The test owner handles the
+The test uses separate credentials and checks access boundaries. The test owner handles the
 guarded close independently, checks exit, restores host registrations, then
 releases the original ticket. Do not copy the witness into a user installation.
 
