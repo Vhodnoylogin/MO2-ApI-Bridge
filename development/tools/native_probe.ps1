@@ -32,7 +32,7 @@ try {
                  'research_api','research_selection','session','guarded_close','text',
                  'host_signals','host_controller','host_config','module_context','research_window','organizer_lists','plugin_graph','host_files',
                  'mod_observation','mod_analysis','provenance','image_info','programs','request_values','window_info',
-                 'profile_actions','change','order_evidence','plugin_markers','native_refresh','mod_actions',
+                 'profile_actions','change','order_evidence','plugin_markers','plugin_transitions','native_refresh','mod_actions',
                  'environment_input','environment_links','manager_bindings','environment_plan','managed_profile',
                  'environment_host','environment_service','process_tree','launch_registry')
     $main = $sources.ForEach({"$native\$_.cpp"})

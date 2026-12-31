@@ -1,5 +1,6 @@
 #include "order_evidence.h"
 #include "plugin_markers.h"
+#include "plugin_transitions.h"
 #include <QJsonDocument>
 #include <iostream>
 #include <string>
@@ -17,7 +18,13 @@ int main() {
         const auto request = QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();
         const auto names = strings(request.value("order"));
         QJsonObject out;
-        if (request.contains("raw")) {
+        if (request.contains("rows")) {
+            const Dependencies graph(request.value("rows").toArray());
+            const Projection plan(graph, request.value("body").toObject(), {}, request.value("disk"),
+                                  "digest", "profile", "root");
+            out = plan.result;
+            out.insert("approved", plan.approved);
+        } else if (request.contains("raw")) {
             const Markers sample(QByteArray::fromHex(request.value("raw").toString().toLatin1()));
             const auto result = sample.update(request.value("wanted").toObject());
             out = {{"raw", QString::fromLatin1(result.bytes.toHex())},
