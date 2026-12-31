@@ -8,6 +8,7 @@
 #include "mod_removal.h"
 #include "fomod_live.h"
 #include "installation.h"
+#include "local_input.h"
 #include "plugin_actions.h"
 #include <QtConcurrent/QtConcurrentRun>
 #include <imoinfo.h>
@@ -18,6 +19,19 @@
 #include <QPushButton>
 
 namespace bridge {
+namespace {
+QJsonObject interfaces(MOBase::IOrganizer& host) {
+    // The ABI is static. Availability of these objects depends on the live session.
+    QJsonObject methods{
+#include "native_interfaces.inc"
+    };
+    if (!host.modList()) methods.insert("IModList",QJsonArray{});
+    if (!host.pluginList()) methods.insert("IPluginList",QJsonArray{});
+    if (!host.profile()) methods.insert("IProfile",QJsonArray{});
+    return methods;
+}
+}
+
 HostController::HostController(MOBase::IOrganizer& organizer, Catalog catalog, QObject* parent)
     : QObject(parent), host(organizer), messages(std::move(catalog)), hooks(host, this) {
     QPointer<HostController> self(this);
@@ -92,7 +106,7 @@ Host HostController::bind(const HostConfig& config) {
             return reply.status == 200 ? reply.payload.toObject() : QJsonObject{};
         }};
     using enum http::Access;
-    bindings.queries = {{"/mods", Research}, {"/plugins", Research}, {"/dependencies", Research},
+    bindings.queries = {{"/help", Research}, {"/api", Full}, {"/mods", Research}, {"/plugins", Research}, {"/dependencies", Research},
                         {"/diagnostics", Research}, {"/profiles", Research}, {"/profile", Full}, {"/profiles/capabilities", Full},
                         {"/mod/files", Research}, {"/overwrite", Research}, {"/mod", Full},
                         {"/mod/conflicts", Full}, {"/analyze", Full},
@@ -152,6 +166,16 @@ Host HostController::bind(const HostConfig& config) {
     };
     bindings.closeWindow = [this] { if (window && !quitting) window->close(); };
     bindings.read = [this, archives, installer, boot=config.options.boot, budget=config.verifyBytes, timeout=config.verifyMs, values=config.values](const QString& path, const QJsonObject& args) {
+        if (path == "/api") return QtFuture::makeReadyValueFuture(interfaces(host));
+        if (path == "/help") {
+            const auto file = research::childPath(research::localPath(dataDirectory()),"API.md");
+            return QtConcurrent::run([file] {
+                const auto doc = research::readRequired(file,1 << 20);
+                if (!doc.isValidUtf8() || !doc.startsWith("# MO2 API Bridge " + QByteArray(NativeVersion) + "\n"))
+                    throw std::runtime_error("Missing or incompatible Bridge API manual");
+                return QJsonObject{{"version",NativeVersion},{"markdown",QString::fromUtf8(doc)}};
+            });
+        }
         if (path == "/environment") return environmentService->read();
         if (path.startsWith("/install/")) return installer.audit(path,args);
         if (path.startsWith("/fomod/")) return fomod::review(host,this,archives,path,args,messages);
@@ -217,7 +241,7 @@ void HostController::start() {
     auto& options = config.options;
     auto modFields = inventory::modFields.values();
     modFields.sort();
-    options.capabilities = {{"modToggleBatchLimit", config.values.value("listLimit").toInt(200)},
+    options.capabilities = {{"apiHelp","/help"},{"modToggleBatchLimit", config.values.value("listLimit").toInt(200)},
                             {"modListFields", QJsonArray::fromStringList(modFields)},
                             {"installBackends",QJsonArray{"native"}},{"currentInstallVerification",true},
                             {"selectedInstallPreview",true},{"selectedSourcesUnderFomod",true},

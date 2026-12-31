@@ -1,0 +1,73 @@
+## Native host and managed test environments
+
+The full-token `GET /api` reports the C++ virtual methods in the UIBase headers
+used for this build. A missing live interface has an empty list. This identifies
+the native surface of the loaded adapter. Use the routes and capabilities in
+`/session` to decide which HTTP calls the current server accepts.
+
+| Method | Effect | Inputs | Result |
+|---|---|---|---|
+| GET /environment | R | none | live state, profile, lease and evidence for this server boot |
+| POST /environment/prepare | W! | bound request, sourceProfile, testProfile, runtime, vfsPins?, orderSha256? | create a disposable profile and verify the requested environment |
+| POST /environment/restore | W! | bound request | return to the original profile and remove only the verified temporary copy |
+
+Use these routes only when `capabilities.environment` is `mo2-environment/1`
+and `environmentScope` is `profile-vfs-deployment/1`. Hold exclusive permission
+to use this instance. A lease identifies work within a single server boot.
+It cannot replace permission, a queue reservation or a durable recovery record.
+
+1. Resolve the instance, current boot and active profile as above. Check the
+   environment for `idle` or a completed `restored` state. Do not take over another lease.
+2. Save a fresh random `leaseId` of 32 lowercase hexadecimal digits before the
+   first request. Both environment writes require this value, `expectedInstance`,
+   `expectedServerBootId`, the *currently active* `expectedProfile`, a distinct
+   `operationId` per change and the [acknowledgement](#irreversible-operations).
+   Keep the same lease for prepare, each authorized launch and restore.
+   If a reply is lost, look up the operation and read back the environment.
+   Do not repeat a launch or create a second test profile to resolve uncertainty.
+3. Prepare with an existing `sourceProfile`, an unused `testProfile` of the form
+   `Autotest-YYYYMMDD-HHMMSS-xxxxxx` (six lowercase hex digits), and `runtime`
+   equal to `se`, `vr-hardware` or `vr-virtual`. The source and originally
+   selected profile may differ. The temporary copy has local settings and
+   local saves. No saved games are imported. Unsupported options are refused.
+4. To pin the source order, send `orderSha256` with three SHA-256 strings keyed
+   by `modlist.txt`, `plugins.txt` and `loadorder.txt`. Each entry of `vfsPins`
+   specifies either `{"path":"Data-relative/name","absent":true}` or a
+   Data-relative `path`, an expected absolute provider file `real` and its
+   `sha256`. Bridge resolves providers itself. Virtual VR also requires
+   `SKSE/Plugins/OpenCompositeInput.dll` and `Root/openvr_api.dll` to be absent
+   in those VFS locations. All pins together must fit `vfsBatchPathLimit`.
+5. Require a successful terminal operation. Its `result` must match the instance,
+   boot, lease, runtime and test profile. Require `state="prepared"`,
+   `ready=true`, `evidence.profileReady=true`, `evidence.vfsReady=true` and
+   zero `evidence.vfs.mismatches`. Inspect `checked` and `items`. Only the
+   specified paths and mandatory runtime checks were verified. Preparation
+   starts no game. Any separately authorized launch must use the registered
+   `SKSE` entry, a fresh operation, this lease and current session bindings,
+   with no extra arguments or working directory. The server rechecks readiness.
+6. Wait for all owned processes to exit. Where deployment has to be returned,
+   `state="restoring"`, `ready=false`, `reason="deploymentReturnPending"`
+   and `recoveryRequired=false` mean to wait and poll within a deadline.
+   Recheck the same lease before any further action. During this phase another
+   launch, a change of profile and a close are unsafe.
+7. Restore once the post-run checks have completed. Require `state="restored"`,
+   `ready=true`, the original active profile and `evidence.profileRestored=true`.
+   Only then can a client release the session or arrange a handoff. A refused
+   prepare can return `blocked` after rollback. If `recoveryRequired` is
+   true, preserve the lease, operation IDs and observed state for recovery.
+   Never delete unverified files or close a manager to clear a refusal.
+
+### Native installation evidence
+
+Use `/fomod/plan` to re-evaluate choices on the active profile. Review the
+actual mappings before installation. Missing and unknown dependencies have
+different meanings. In particular a plugin omitted from the active list may
+be visible to a FOMOD installer configured to search disabled mods.
+
+`extractedMembers` counts new archive members read into temporary storage
+by Bridge for evidence. It excludes MO2's actual installation. Repeated calls
+may reuse verified source hashes. The service still checks the archive identity
+and reads the installed payload again on verification. A zero count says
+nothing about whether MO2 extracted the selected files into the new mod.
+A matching payload can have `verified=false` when original download IDs
+are unknown. Preserve partial receipts and investigate before retrying.

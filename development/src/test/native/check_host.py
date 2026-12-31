@@ -66,6 +66,7 @@ def run(base, client_root, reference, pid, port, key_path):
     def api(route, body=None, expected=200):
         return call(port, token, route, body, expected)
 
+    full = key_path.read_text('ascii')
     first = api('session?include=ping')
     assert first['mo2Pid'] == pid and Path(first['profilesPath']) == base / 'profiles'
     assert first['instanceId'] == sha256(str(base / 'profiles').lower().encode()).hexdigest()
@@ -76,6 +77,17 @@ def run(base, client_root, reference, pid, port, key_path):
     assert caps['research']['available'] and caps['research']['requiresPython'] is None
     manifest = key_path.parent / 'research/manifest.json'
     assert caps['research']['manifestSha256'] == sha256(manifest.read_bytes()).hexdigest()
+    assert caps['apiHelp'] == '/help' and 'GET /help' in caps['researchRoutes']
+    api('api', expected=403)
+    manual = api('help')
+    assert manual['version'] == first['bridgeVersion']
+    assert manual['markdown'] == (key_path.parent/'API.md').read_text('utf-8')
+    assert manual['markdown'].split('\n## ',1)[1].splitlines()[0] == 'Another MO2 instance blocks launch'
+    assert not re.search(r'[\u0400-\u04ff]|pythonUnavailable|researchPython',manual['markdown'])
+    methods = call(port, full, 'api')
+    assert {k:len(v) for k,v in methods.items()} == {'IOrganizer':44,'IModList':14,'IPluginList':18,'IProfile':6}
+    assert all(v == sorted(set(v)) for v in methods.values())
+    assert 'installMod' in methods['IOrganizer'] and 'localSavesEnabled' in methods['IProfile']
     api('window', {}, 403)
     api('operations', expected=403)
     call(port, 'wrong-key', 'session', status=403)
@@ -91,7 +103,6 @@ def run(base, client_root, reference, pid, port, key_path):
     profiles = api('profiles')
     assert profiles['current'] == profile and profile in profiles['profiles']
     assert Path(profiles['path']) == base / 'profiles'
-    full = key_path.read_text('ascii')
     api('profile', expected=403)
     for route in ('programs', 'procs', 'windows/modals', 'windows?pid=' + str(pid)):
         api(route, expected=403)

@@ -15,6 +15,8 @@ try {
     if ($LASTEXITCODE) { throw 'Case folding table generation failed' }
     & $Python -I -B "$PSScriptRoot/native_defaults.py" native_defaults.inc
     if ($LASTEXITCODE) { throw 'Default configuration generation failed' }
+    & $Python -I -B "$PSScriptRoot/native_api.py" $ui $out.FullName
+    if ($LASTEXITCODE) { throw 'API documentation and native interface generation failed' }
     $exports = dumpbin /nologo /exports $dll | ForEach-Object {
         if ($_ -match '^\s*\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\?\S+)') { $Matches[1] }
     }
