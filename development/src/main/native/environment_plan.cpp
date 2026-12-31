@@ -104,12 +104,14 @@ struct Winners {
 Winners rootFiles(const Layout& host, const Lease& lease) {
     Winners result;
     const auto mods = active(host, host.profile);
+    const QSet<QString> enabled(host.enabled.cbegin(), host.enabled.cend());
+    const research::LocalFolder base(host.mods);
     for (const auto& name : mods) {
-        const auto root = join(join(host.mods, name), "Root");
-        if (!folder(root)) continue;
+        const auto root = base.child(name).child("Root");
+        if (!root.exists()) continue;
         require(lease.vr(), "Passive SE forbids enabled Root folders");
-        require(host.enabled.contains(name), "Root provider is not enabled in the running MO2");
-        result.add(name, root, scan(root, Kind::Root));
+        require(enabled.contains(name), "Root provider is not enabled in the running MO2");
+        result.add(name, root.path(), scan(root.path(), Kind::Root));
     }
     const auto root = join(host.overwrite, "Root");
     if (folder(root)) {

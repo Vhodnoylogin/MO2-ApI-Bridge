@@ -18,7 +18,7 @@ class TestProfile {
     std::optional<DirectoryId> identity, saves;
     QSet<QString> files;
     std::optional<QMap<QString, research::FileStamp>> remainingDocuments;
-    QJsonObject projected;
+    QMap<QString, QList<QByteArray>> projected;
     QJsonArray wandInputs;
     QStringList originalMods;
     QString localSavePath;

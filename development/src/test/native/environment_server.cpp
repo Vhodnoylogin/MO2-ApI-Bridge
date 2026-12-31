@@ -85,7 +85,7 @@ struct Model {
                 {"autobuild",current.gameId == "SkyrimVR"}, {"redirect",false},
                 {"backup",true}, {"cache",true}, {"hash",true},
                 {"exclusions","Data,Data Files,Morrowind.ini,Saves"}});
-        current.enabled = QJsonArray::fromStringList(active(current, current.profile));
+        current.enabled = active(current, current.profile);
         current.menu.profile = current.profile;
         current.menu.settings = join(profilePath(current, current.profile), "settings.ini");
         return current;

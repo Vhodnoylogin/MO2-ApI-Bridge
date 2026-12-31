@@ -103,7 +103,10 @@ QJsonObject orderFiles(const Layout& host, const QString& profile) {
     return hashes;
 }
 QStringList active(const Layout& host, const QString& profile) {
-    const auto raw = readFile(join(profilePath(host, profile), "modlist.txt"));
+    return activeMods(readFile(join(profilePath(host, profile), "modlist.txt")));
+}
+
+QStringList activeMods(QByteArrayView raw) {
     auto decoded = research::utf8(raw);
     require(decoded.has_value(), "Invalid UTF-8 mod list");
     QSet<QString> seen;

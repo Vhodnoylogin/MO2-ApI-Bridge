@@ -15,7 +15,7 @@ struct Layout {
     QString instance, boot, profile, profiles, game, gameId, version;
     QString plugins, hostExe, mods, overwrite;
     QJsonObject managers;
-    QJsonArray enabled;
+    QStringList enabled; // preserve the organizer priority order in sameHost()
     programs::Sample menu;
     bool sameHost(const Layout& other) const;
 };
@@ -53,6 +53,7 @@ enum class Kind { Plain, Plugin, Game, Root };
 Inventory scan(const QString& path, Kind kind, const QSet<QString>& bound = {});
 QJsonObject pin(const QString& path);
 QJsonObject orderFiles(const Layout& host, const QString& profile);
+QStringList activeMods(QByteArrayView raw);
 QStringList active(const Layout& host, const QString& profile);
 
 struct Bindings {

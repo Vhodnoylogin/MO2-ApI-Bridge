@@ -278,6 +278,29 @@ autobuild, user interface events, callbacks and game behavior are outside
 this check. Use the separate live protocol below to verify those parts
 of MO2 that do not require a game launch.
 
+### Time to recheck a prepared profile
+
+```powershell
+python -I -B -X utf8 development/src/test/native/measure_profile.py target/native/environment_server.exe
+```
+
+Each measurement below is the median of nine full `GET /environment`
+responses with identical evidence. The fixture uses a synthetic SE mod
+list, an in-process organizer adapter and loopback HTTP. It performs
+the normal file and order checks with no Root Builder, no game assets
+and no VFS pins. The test measures the cost of a recheck in this harness.
+It does not measure the frame rate of MO2 or an actual game deployment.
+
+| Active rows | Before (ca57ed5) | Indexed, first run | Indexed, repeat |
+|---:|---:|---:|---:|
+| 500 | 90.92 ms | 60.31 ms | 54.45 ms |
+| 2,000 | 352.90 ms | 77.99 ms | 77.12 ms |
+| 5,000 | 1,799.22 ms | 90.20 ms | 107.44 ms |
+
+The ordered list is still compared in full. A temporary set answers
+membership queries. The checked bytes of each mod list also supply
+the active names, avoiding a second disk read for that observation.
+
 ### Saved profile copies
 
 Use `compare_profile_copies.py` to check the complete profile writer on

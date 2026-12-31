@@ -254,6 +254,38 @@ def preferences(api, first, profiles, edition):
     print(edition, 'private save paths, legacy comments and autosave overrides,', len(cases), 'late changes refused')
 
 
+def registration_order(api, first, profiles, edition):
+    source, target = 'Priority', 'Autotest-20261231-200501-01beae'
+    donor, folder = profiles/source, profiles/target
+    donor.mkdir()
+    rows = '\ufeff# test\r\n+Выбрано\n-Лишний\r+Основа'.encode()
+    (donor/'modlist.txt').write_bytes(rows)
+    for name in ('plugins.txt', 'loadorder.txt'):
+        (donor/name).write_bytes(b'# test\n')
+    runtime = 'se' if edition == 'se' else 'vr-hardware'
+    before = contents(profiles)
+    row = api('environment/prepare', dict(body(first), sourceProfile=source, testProfile=target, runtime=runtime))
+    assert row['ready'], row.get('error')
+    try:
+        p = folder/'modlist.txt'
+        assert p.read_bytes() == rows
+        for mod in ('-Неактивный', '-Не установлен', '-Лишний', '+Неактивный'):
+            added = rows.replace(b'\r\n', b'\r\n' + mod.encode() + b'\r\n')
+            p.write_bytes(added)
+            # A new inactive, installed registration is harmless during
+            # activation. After prepare the order digest is already pinned.
+            assert not api('environment')['ready']
+            p.write_bytes(rows)
+            assert api('environment')['ready']
+        p.write_bytes('\ufeff+Основа\n-Лишний\n+Выбрано\n'.encode())
+        assert not api('test/authorize', body(first, target, row['leaseId']))['ready']
+        p.write_bytes(rows)
+    finally:
+        result = api('environment/restore', body(first, target, row['leaseId']))
+        assert result['ready'] and contents(profiles) == before
+    print(edition, 'pinned priority and late mod list changes OK')
+
+
 def reduction(api, first, profiles, edition):
     before = contents(profiles)
     target = 'Autotest-20261231-190104-01feaf'
@@ -359,6 +391,7 @@ if __name__ == '__main__':
         with running(executable, edition) as (api, port, token, first, profiles):
             lifecycle(api, first, profiles, edition)
             preferences(api, first, profiles, edition)
+            registration_order(api, first, profiles, edition)
             reduction(api, first, profiles, edition)
             if len(sys.argv) > 2:
                 client_check(api, port, token, first, profiles, edition)

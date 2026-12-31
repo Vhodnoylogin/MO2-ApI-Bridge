@@ -28,12 +28,12 @@ QByteArray projectMods(const QByteArray& input, bool virtualVr) {
     return (bom ? QByteArray("\xef\xbb\xbf") : QByteArray{}) + lines.join('\n');
 }
 
-QStringList orderRows(QByteArray data) {
+QList<QByteArray> orderRows(QByteArray data) {
     if (data.startsWith("\xef\xbb\xbf")) data.remove(0, 3);
-    QStringList result;
+    QList<QByteArray> result;
     for (const auto& line : data.replace('\r', '\n').split('\n')) {
         const auto text = line.trimmed();
-        if (!text.isEmpty() && !text.startsWith('#')) result.append(QString::fromLatin1(text.toHex()));
+        if (!text.isEmpty() && !text.startsWith('#')) result.append(text);
     }
     return result;
 }
@@ -93,7 +93,6 @@ void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObje
     donor = orderFiles(host, sourceName);
     previous = orderFiles(host, original);
     require(hashes.isEmpty() || donor == hashes, "Stale source profile order");
-    (void)active(host, sourceName);
     QMap<QString, QByteArray> inputs;
     qsizetype bytes = 0;
     for (const auto& entry : children(source)) {
@@ -114,12 +113,13 @@ void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObje
     // MO2's Profile constructor touches this file. Only initialize it
     // in the new, owned directory. Preserve any list copied from the donor.
     if (!inputs.contains("archives.txt")) inputs.insert("archives.txt",{});
+    (void)activeMods(inputs.value("modlist.txt"));
     projectPreferences(inputs, host, lease);
     if (selection) {
         require(!lease.vr() && hashes == donor, "A reduced SE profile requires all three source order hashes");
         reduction = Reduction::apply(inputs, *selection, donor, primary);
     } else inputs["modlist.txt"] = projectMods(inputs.value("modlist.txt"), lease.virtualVr());
-    for (const auto& leaf : donor.keys()) projected.insert(leaf, QJsonArray::fromStringList(orderRows(inputs[leaf])));
+    for (const auto& leaf : donor.keys()) projected.insert(leaf, orderRows(inputs.value(leaf)));
     require(QDir(host.profiles).mkdir(name), "Cannot reserve a new test profile");
     const LocalFolder target(path);
     identity = target.id();
@@ -192,12 +192,15 @@ void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun)
     checkSaveBackup(path, localSavePath);
     const auto flags = disk::profileFlags(host.profiles, name);
     require(flags.value("localSaves") == true && flags.value("localSettings") == true, "Profile is not isolated");
-    require(originalMods == active(host, name), "Enabled profile mods changed");
+    const QSet<QString> enabled(host.enabled.cbegin(), host.enabled.cend());
     for (const auto& title : originalMods)
-        require(host.enabled.contains(title), "Enabled source mod unavailable in MO2: " + title);
-    for (const auto& leaf : projected.keys()) {
-        const auto expected = projected.value(leaf).toVariant().toStringList();
+        require(enabled.contains(title), "Enabled source mod unavailable in MO2: " + title);
+    for (auto it = projected.cbegin(); it != projected.cend(); ++it) {
+        const auto& leaf = it.key();
+        const auto& expected = it.value();
         const auto raw = readFile(join(path, leaf));
+        if (leaf == "modlist.txt")
+            require(originalMods == activeMods(raw), "Enabled profile mods changed");
         const auto actual = orderRows(raw);
         if (actual == expected) continue;
         if (reduction && leaf != "modlist.txt") {
@@ -210,9 +213,9 @@ void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun)
         qsizetype pos = 0;
         for (const auto& line : actual) {
             if (pos < expected.size() && expected.at(pos) == line) { ++pos; continue; }
-            const auto decoded = research::utf8(QByteArray::fromHex(line.toLatin1()));
+            const auto decoded = research::utf8(line);
             require(decoded && decoded->startsWith('-') && research::validPart(decoded->mid(1)) &&
-                    !host.enabled.contains(decoded->mid(1)) && folder(join(host.mods, decoded->mid(1))),
+                    !enabled.contains(decoded->mid(1)) && folder(join(host.mods, decoded->mid(1))),
                     "Unverified registration in copied profile");
         }
         require(pos == expected.size(), "Original mod order lost in copied profile");

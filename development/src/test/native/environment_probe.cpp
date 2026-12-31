@@ -24,7 +24,7 @@ QJsonObject check(const QJsonObject& request) {
     layout.mods = join(base, "mods");
     layout.overwrite = join(base, "overwrite");
     layout.managers = request.value("managers").toObject();
-    layout.enabled = QJsonArray::fromStringList(active(layout, profile));
+    layout.enabled = active(layout, profile);
     layout.menu.game = layout.game;
     layout.menu.profile = profile;
     layout.menu.instance = join(base, "ModOrganizer.ini");
