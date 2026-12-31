@@ -820,8 +820,9 @@
       "goal": "Проверить совместимость нативного плагина с MO2 на минимальном прототипе до переноса всей реализации.",
       "createdOn": "2026-12-31",
       "targetGameVersions": ["Skyrim SE 1.7.104.0", "Skyrim VR 1.4.15.0"],
-      "completedOn": "",
-      "status": "open",
+      "completedOn": "2026-12-31",
+      "status": "done",
+      "evidence": "9607d32, проверка описана в 33fdb7f, development/src/test/native/README.md. Через Launch Queue 0.6.0 в MO2 SE Test и VR Test с отключённым plugin_python подтверждены две команды меню, привязка установщика, настройки, 16/16 наблюдений VFS, штатный выход с кодом 0 и восстановление стендов. Рабочий API и установка архивов остаются в BR-094.",
       "parentId": "BR-090",
       "acceptance": "Зафиксировать версии SDK, Qt, MSVC и лицензии. На MO2 2.5.2 x64 с Qt 6.7.1 подтвердить регистрацию IPluginTool и IPluginInstallerSimple, отдельный пункт Research, доступ к VFS, настройкам и штатное завершение без Python-кода Bridge."
     },
