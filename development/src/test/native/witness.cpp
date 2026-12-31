@@ -123,10 +123,12 @@ public:
         if (!organizer->onAboutToRun([this, organizer](const QString& path) {
             ++runs;
             const auto sample = root + "/bridge-probe.exe";
-            if (live::fixture(*organizer, root)) return live::canonical(path) == sample;
             const auto job = QFileInfo(root).absolutePath();
+            const bool ordinary = live::fixture(*organizer, root);
+            if (ordinary && live::canonical(path) == sample) return true;
             if (!job.contains("/target/host-check/") || !QFileInfo::exists(job + "/test-loader-only") ||
-                !organizer->profileName().startsWith("Autotest-")) return false;
+                !(organizer->profileName().startsWith("Autotest-") ||
+                  (ordinary && QFileInfo::exists(job + "/test-fw-ordinary")))) return false;
             const auto expected = job + "/game-copy/" +
                 (root.endsWith("-se") ? "skse64_loader.exe" : "sksevr_loader.exe");
             if (QDir::fromNativeSeparators(path).compare(expected, Qt::CaseInsensitive) || live::canonical(sample) != sample)

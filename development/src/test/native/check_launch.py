@@ -102,6 +102,10 @@ def environment_tool(base, request, state, row, manager, verify):
     profile = row['profile']
     assert session['mo2Pid'] == manager['pid'] and session['ping']['profile'] == profile
     assert session['capabilities']['launchOperationEvidence']
+    watchdog = (base/'plugins/file_watchdog/__init__.py').is_file()
+    generate = (base.parent/'test-fw-output').is_file()
+    assert not generate or watchdog
+    archives = set()
     states = []
     for case in ('drift', 'first', 'retry'):
         reservation = receipts.reserve('fixture-' + case, session, manager, profile)
@@ -128,7 +132,7 @@ def environment_tool(base, request, state, row, manager, verify):
             cfg = {'game':str(game), 'edition':edition}
             states.append(receipts._loader(result, reservation, identifier, cfg))
             assert request('run', body) == result
-            if source != stand_in:
+            if source != stand_in or watchdog:
                 pending = request('environment')
                 assert pending['leaseId'] == row['leaseId'] and pending['profile'] == profile
                 assert pending['state'] == 'restoring' and not pending['ready'] and not pending['recoveryRequired'], pending
@@ -142,6 +146,21 @@ def environment_tool(base, request, state, row, manager, verify):
         assert receipts._loader(retained, reservation, identifier, cfg) == states[-1]
         ready = request('environment')
         assert ready['ready'], (ready.get('state'), ready.get('error'))
+        if watchdog:
+            assert session['capabilities']['fileWatchdogSort'] == 'fw-sort/1'
+            assert result['fileWatchdog']['state'] == 'pending'
+            receipt = retained['fileWatchdog']
+            assert ready['evidence']['fileWatchdogRun'] == receipt
+            if generate:
+                from check_watchdog import verify as check_sort
+                check_sort(base, profile, retained, row['leaseId'])
+                assert receipt['overwriteFiles'] == 5 and not receipt['stagingFiles']
+                assert receipt['archiveDirectory'] not in archives
+                archives.add(receipt['archiveDirectory'])
+            else:
+                assert receipt['state'] == 'noOutput' and receipt['verified']
+        else:
+            assert 'fileWatchdog' not in retained and 'fileWatchdogSort' not in session['capabilities']
         if source != stand_in:
             assert not stand_in.exists() and not list((base/'plugins/data/RootBuilder').rglob('BuildData.json'))
     assert len(states) == 2 and states[0][0] != states[1][0] and states[0][1] != states[1][1]

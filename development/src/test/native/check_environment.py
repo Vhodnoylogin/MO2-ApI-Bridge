@@ -259,8 +259,13 @@ def run(base, client_root, pid, port, key_path):
                 assert request('procs')['running'] == 0
             if (base.parent/'test-loader-only').is_file():
                 from check_launch import environment_tool
+                def after_exit(*args, **kwargs):
+                    status = transport.request(*args, **kwargs)
+                    if status.get('state') == 'blocked':
+                        print('Post-launch check:', status.get('reason'), status.get('error'), flush=True)
+                    return status
                 environment_tool(base, request, s.state, row, manager,
-                                 lambda: client.verify(s.state, key, transport.request, 12))
+                                 lambda: client.verify(s.state, key, after_exit, 12))
                 if reduce_se:
                     assert pinned == {name: sha256((temporary / name).read_bytes()).hexdigest() for name in files}
                     print('Forced SE masters serialized before the first launch, order still pinned after two', flush=True)

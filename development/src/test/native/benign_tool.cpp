@@ -1,9 +1,34 @@
-// The isolated MO2 harness permits only this executable. It has no filesystem
-// or network actions, does not start programs and exits even without a client.
+// The isolated MO2 harness permits only this executable. It never starts a
+// child. Fresh Data files are opt-in, exclusively inside the private lab.
 #include <windows.h>
 #include <cwchar>
+#include <string>
 
 namespace {
+bool outputs(const std::wstring& image) {
+    const auto pos = image.rfind(L"\\game-copy\\");
+    if (pos == std::wstring::npos || image.find(L"\\target\\host-check\\") == std::wstring::npos) return true;
+    const auto lab = image.substr(0, pos);
+    for (auto flag : {L"\\test-loader-only", L"\\test-fw-output"})
+        if (GetFileAttributesW((lab + flag).c_str()) == INVALID_FILE_ATTRIBUTES) return true;
+    const auto data = lab + L"\\game-copy\\Data\\";
+    for (auto folder : {L"SKSE\\Plugins\\CommunityShaders", L"ShaderCache", L"SKSE\\Plugins\\FasterFileCopy_cache",
+                        L"CellOffsets", L"BridgeWatchdog"}) {
+        const auto relative = std::wstring(folder) + L"\\тест-" + std::to_wstring(GetCurrentProcessId()) + L".bin";
+        for (auto n = relative.find(L'\\'); n != relative.npos; n = relative.find(L'\\', n + 1))
+            if (!CreateDirectoryW((data + relative.substr(0, n)).c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS)
+                return false;
+        const auto handle = CreateFileW((data + relative).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                                        FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (handle == INVALID_HANDLE_VALUE) return false;
+        DWORD size = 0;
+        const DWORD bytes = DWORD(relative.size() * sizeof(wchar_t));
+        const bool ok = WriteFile(handle, relative.data(), bytes, &size, nullptr) && size == bytes;
+        CloseHandle(handle);
+        if (!ok) return false;
+    }
+    return true;
+}
 LRESULT CALLBACK handle(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
     if (message == WM_CLOSE) { PostQuitMessage(23); return 0; }
     if (message == WM_COMMAND && LOWORD(w) == 8) { PostQuitMessage(24); return 0; }
@@ -14,7 +39,11 @@ LRESULT CALLBACK handle(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int) {
     wchar_t filename[MAX_PATH]{};
     if (!GetModuleFileNameW(nullptr, filename, MAX_PATH)) return 33;
-    if (std::wcsstr(filename, L"_loader.exe")) { Sleep(600); return 27; }
+    if (std::wcsstr(filename, L"_loader.exe")) {
+        const bool ok = outputs(filename);
+        Sleep(1200);
+        return ok ? 27 : 34;
+    }
     if (std::wcscmp(args, L"--quick") == 0) { Sleep(300); return 26; }
     WNDCLASSW cls{};
     cls.hInstance = instance;
