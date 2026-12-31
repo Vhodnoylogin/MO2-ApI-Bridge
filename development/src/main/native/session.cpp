@@ -283,7 +283,7 @@ QFuture<Reply> Session::dispatch(const http::Request& request) {
         if (path == "/snapshot" || path == "/vfs/verify" || path == "/vfs/lookup" ||
             preview || host.queries.contains(path) || host.fresh.contains(path)) {
             if (!request.post && path == "/environment") {
-                for (auto key : {"sourceProfile", "resources"})
+                for (auto key : {"sourceProfile", "resources", "saves", "launchOperationId"})
                     if (args.contains(key) && args.value(key).toArray().size() != 1)
                         throw std::invalid_argument("Expected one value for each environment query parameter");
             }

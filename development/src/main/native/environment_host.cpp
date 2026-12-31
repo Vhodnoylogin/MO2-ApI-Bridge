@@ -133,7 +133,10 @@ Options parse(const Change& change, int capacity) {
     const auto& body = change.args;
     const bool prepare = change.route == "/environment/prepare";
     QSet<QString> keys{"expectedInstance","expectedServerBootId","expectedProfile","operationId",RiskKey,"leaseId"};
-    if (prepare) keys.unite({"sourceProfile","runtime","testProfile","vfsPins","orderSha256","saveFixture","copiedProfileMods","vrCalibration","stagedPlugins"});
+    const bool checkpoint = change.route == "/environment/checkpoint";
+    if (checkpoint) keys.unite({"launchOperationId", "pairs"});
+    if (prepare) keys.unite({"sourceProfile","runtime","testProfile","vfsPins","orderSha256","saveFixture",
+                             "copiedProfileMods","vrCalibration","stagedPlugins","ownedSaves"});
     for (const auto& name : body.keys()) require(keys.contains(name), "Unsupported environment option: " + name);
     static const QRegularExpression leaseId(R"(\A[0-9a-f]{32}\z)");
     Options options;
@@ -142,6 +145,12 @@ Options parse(const Change& change, int capacity) {
     require(leaseId.match(lease.id).hasMatch() && body.value("expectedInstance") == change.instance &&
             body.value("expectedServerBootId") == change.boot && body.value("expectedProfile") == change.profile &&
             !body.value("operationId").toString().trimmed().isEmpty(), "Expected leaseId and bound operation");
+    if (checkpoint) {
+        options.launch = body.value("launchOperationId").toString();
+        options.pairs = body.value("pairs").toArray();
+        require(!options.launch.isEmpty() && body.value("pairs").isArray() && options.pairs.size() <= MaxOwnedPairs,
+                "Expected launchOperationId and a complete list of up to eight save pairs");
+    }
     if (!prepare) return options;
     lease.source = body.value("sourceProfile").toString();
     lease.runtime = body.value("runtime").toString();
@@ -181,6 +190,12 @@ Options parse(const Change& change, int capacity) {
         options.fixture = SaveSpec{stem, pair.value("essSha256").toString().toLower(),
                                   pair.value("skseSha256").toString().toLower()};
     }
+    if (body.contains("ownedSaves")) {
+        const auto saves = body.value("ownedSaves").toObject();
+        require(!options.fixture && saves.size() == 2 && saves.value("mode") == "devbench-files" &&
+                validSha(saves.value("devbenchSha256")), "Owned saves need NEW mode and a DevBench files pin");
+        options.devbench = saves.value("devbenchSha256").toString().toLower();
+    }
     options.pins = normalize(body.value("vfsPins"), lease, capacity);
     if (body.contains("stagedPlugins")) {
         options.plugins = body.value("stagedPlugins").toArray();
@@ -198,6 +213,20 @@ Options parse(const Change& change, int capacity) {
     }
     return options;
 }
+// A registered or caller-pinned DevBench may already be present. Otherwise
+// resolve the real provider through MO2 and retain that path after prepare.
+void pinDevbench(QJsonArray& pins, const QString& digest, int capacity) {
+    const QString target = "SKSE/Plugins/devbench.dll";
+    for (const auto& item : pins) {
+        const auto row = item.toObject();
+        if (row.value("path").toString().compare(target, Qt::CaseInsensitive)) continue;
+        require(row.value("sha256") == digest, "Conflicting DevBench VFS pin");
+        return;
+    }
+    require(pins.size() < capacity, "No VFS capacity for the DevBench pin");
+    pins.append(QJsonObject{{"path", target}, {"sha256", digest}, {"resolveOnPrepare", true}});
+}
+
 Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignals& hooks,
                          OrganizerRead& reader, const HostConfig& config) {
     const QPointer<QMainWindow> window(main);
@@ -270,6 +299,7 @@ void capabilities(SessionOptions& options, const QString& game) {
     options.capabilities.insert("environment", Schema);
     options.capabilities.insert("environmentScope", "profile-vfs-deployment/1");
     options.capabilities.insert("environmentSaveFixture", SaveFixtureSchema);
+    options.capabilities.insert("environmentOwnedSaves", OwnedSchema);
     options.capabilities.insert("environmentSourceOrder", "profile-order/1");
 }
 
@@ -277,6 +307,7 @@ void routes(Host& bindings) {
     bindings.queries.insert("/environment", http::Access::Full);
     bindings.changes.insert("/environment/prepare", "environmentPrepare");
     bindings.changes.insert("/environment/restore", "environmentRestore");
+    bindings.changes.insert("/environment/checkpoint", "environmentCheckpoint");
 }
 
 QJsonObject sourceOrder(const Layout& host, const QString& source, const Catalog& messages) {
@@ -331,7 +362,8 @@ QFuture<QJsonObject> vfs(const Verify& verify, const Layout& host, const QJsonAr
             auto row = files.at(i).toObject();
             const auto status = row.value("status");
             const bool matches = expected.value("absent") == true ? status == "not-found" :
-                status == "verified" && key(row.value("real").toString()) == expected.value("real").toString() &&
+                status == "verified" && (expected.value("resolveOnPrepare") == true ||
+                key(row.value("real").toString()) == expected.value("real").toString()) &&
                 row.value("sha256") == expected.value("sha256");
             mismatches += !matches;
             row.insert("matches", matches);

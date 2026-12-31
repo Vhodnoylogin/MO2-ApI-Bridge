@@ -88,7 +88,7 @@ struct Model {
                 return Activation{{"Выбрано", "Основа"}, {"Skyrim.esm", "Update.esm", "Base.esm", "Use.esp"},
                     {"Skyrim.esm", "Update.esm", "Base.esm", "Use.esp", "Inactive.esl"}};
             },
-            [] { return true; },
+            [this] { return !QFile::exists(join(layout.game, "simulated-running")); },
             [this] { return capture(); },
             [this] { return orderFiles(layout, layout.profile); },
             [this](const QJsonObject& body, const Change* writer) {
@@ -165,6 +165,7 @@ int run(QCoreApplication& app) {
     Host host;
     environment::routes(host);
     host.changes.insert("/test/authorize", "testAuthorize");
+    host.changes.insert("/test/dispatch", "testDispatch");
     host.profile = [&] { return model.layout.profile; };
     host.roots = [&](const QString&) { return QJsonObject{{"profiles", options.profiles}}; };
     host.ping = [&] {
@@ -178,6 +179,13 @@ int run(QCoreApplication& app) {
     host.write = [&](const Change& change) {
         if (change.route == "/test/authorize")
             return manager.authorize(change, {{"binary", "SKSE"}});
+        // Simulate an accepted launch without invoking a program, loading
+        // an image or starting a process. No managed root is deployed here.
+        if (change.route == "/test/dispatch")
+            return manager.authorize(change, {{"binary", "SKSE"}}).then(&manager, [&, change](const QJsonObject& row) {
+                if (row.value("ready") == true) manager.noteDispatch(change, {});
+                return row;
+            });
         return manager.apply(change);
     };
     http::Settings settings;

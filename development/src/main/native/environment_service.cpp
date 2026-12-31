@@ -96,10 +96,12 @@ QJsonObject Service::blocked(const Ticket& ticket, const QString& why, bool reco
         evidence.insert("vfsReady", false);
         evidence.remove("stagedPlugins");
     }
-    if (ticket && (ticket->request.fixture || ticket->request.selection || !ticket->request.calibration.isEmpty())) {
+    if (ticket && (ticket->request.fixture || ticket->request.selection || !ticket->request.calibration.isEmpty() ||
+                   ticket->profile.ownedSaves)) {
         // A previous observation cannot establish current activation or save integrity.
         auto profile = evidence.value("profile").toObject();
         profile.remove("saveFixture");
+        profile.remove("ownedSaves");
         profile.remove("vrCalibration");
         if (ticket->request.selection) profile.insert("activationVerified", false);
         evidence.insert("profile", profile);
@@ -139,6 +141,7 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
         profile.verify(layout, lease, true);
         const auto proof = inspect(layout, lease);
         if (profile.fixture) profile.fixture->audit();
+        if (profile.ownedSaves) profile.ownedSaves->audit();
         if (plugins) plugins->audit();
         return proof;
     }).then(this, [this, ticket, writer, initial, layout, order](const Proof& proof) -> Future {
@@ -165,6 +168,16 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
                 ticket->checks = evidence;
                 require(checks.value("mismatches") == 0, "VFS pin mismatch");
                 if (initial) {
+                    // Only internally requested DevBench pins may omit their
+                    // real path on the first observation. Freeze it for retries.
+                    auto& pins = ticket->request.pins;
+                    const auto rows = checks.value("items").toArray();
+                    for (qsizetype i = 0; i < pins.size(); ++i) {
+                        auto pin = pins.at(i).toObject();
+                        if (pin.take("resolveOnPrepare") != true) continue;
+                        pin.insert("real", key(rows.at(i).toObject().value("real").toString()));
+                        pins[i] = pin;
+                    }
                     ticket->prepared = layout;
                     ticket->proof = proof;
                     ticket->order = order;
@@ -209,11 +222,15 @@ Future Service::createCopy(const Ticket& ticket, const Change& change) {
     const auto& layout = ticket->before;
     const auto& lease = ticket->request.lease;
     require(layout.sameHost(ui.sample()), "Original MO2 state changed before preparation");
+    if (!ticket->request.devbench.isEmpty())
+        pinDevbench(ticket->request.pins, ticket->request.devbench, capacity);
     change.record->stage("createTestProfile");
     const auto& selected = ticket->request.selection;
     if (selected)
         require(sourceOrder(layout, lease.source, messages) == ticket->request.order, "Stale source order");
     ticket->profile.create(layout, lease, ticket->request.order, selected, selected ? ui.primary() : QStringList{});
+    if (!ticket->request.devbench.isEmpty())
+        ticket->profile.prepareSaves(layout, lease, ticket->request.devbench);
     auto activate = [this, ticket, change]() -> Future {
         check(ticket, change);
         const auto& layout = ticket->before;
@@ -263,6 +280,8 @@ Future Service::createCopy(const Ticket& ticket, const Change& change) {
 Future Service::restore(const Ticket& ticket, const Change& change) {
     // A valid lease identifies the owner, not the outcome of third-party
     // onFinishedRun callbacks. Always read the physical deployment again.
+    if (ticket->profile.ownedSaves && ticket->profile.ownedSaves->pending())
+        return done(blocked(ticket, "Checkpoint the last launch before restoring", false));
     if (!ticket->confirmed) return release(ticket, change, {});
     change.record->stage("checkDeploymentRestored");
     auto audit = QtConcurrent::run([layout = ticket->prepared, lease = ticket->request.lease, proof = ticket->proof,
@@ -335,18 +354,27 @@ Future Service::release(const Ticket& ticket, const Change& change, const QStrin
             change.record->stage("checkOriginalProviders");
             return mappings(ui.verify, currentHost, ticket->plugins->paths(), &change);
         }).unwrap();
-        auto claims = returned.then(this, [this, ticket, change, staged](const QJsonArray& rows) -> QFuture<SaveFixture::Claim> {
+        struct Claims {
+            SaveFixture::Claim fixture;
+            OwnedSaves::Claim saves;
+        };
+        auto claims = returned.then(this, [this, ticket, change, staged](const QJsonArray& rows) -> QFuture<Claims> {
             check(ticket, change);
             if (staged) {
                 require(rows == ticket->originalMappings, "Original VFS providers have not returned");
                 ticket->plugins->verifyReturn();
             }
             auto& profile = ticket->profile;
-            if (!profile.fixture) return QtFuture::makeReadyValueFuture(SaveFixture::Claim{});
+            if (!profile.fixture && !profile.ownedSaves) return QtFuture::makeReadyValueFuture(Claims{});
             change.record->stage("verifySaveReturn");
-            return QtConcurrent::run([pair = *profile.fixture] { return pair.claim(); });
+            return QtConcurrent::run([pair = profile.fixture, saves = profile.ownedSaves] {
+                Claims result;
+                if (pair) result.fixture = pair->claim();
+                if (saves) result.saves = saves->claim();
+                return result;
+            });
         }).unwrap();
-        auto finish = claims.then(this, [this, ticket, change, failure](const SaveFixture::Claim& claim) {
+        auto finish = claims.then(this, [this, ticket, change, failure](const Claims& claim) {
             check(ticket, change);
             const auto currentHost = ui.sample();
             require(currentHost.sameHost(ticket->before) && ticket->originalOrder == ui.order(),
@@ -355,9 +383,10 @@ Future Service::release(const Ticket& ticket, const Change& change, const QStrin
             profile.checkOriginal(currentHost);
             // A previous attempt may already have retired one owned directory.
             // The lease keeps its original directory IDs across this retry.
-            const auto receipt = ticket->confirmed
+            auto receipt = ticket->confirmed
                 ? ticket->checks.value("profile").toObject() : profile.receipt();
-            profile.discard(currentHost, claim);
+            profile.discard(currentHost, claim.fixture, claim.saves);
+            if (profile.ownedSaves) receipt.insert("ownedSaves", profile.ownedSaves->receipt(true));
             require(ticket->before.sameHost(ui.sample()) && ticket->originalOrder == ui.order(),
                     "Original MO2 state or active order not restored");
             profile.checkOriginal(currentHost);
@@ -384,6 +413,10 @@ Future Service::apply(const Change& change) {
     if (inspecting || returning() || (creating && current)) return done(blocked(current, "Environment is reserved", bool(current)));
     try {
         const auto options = parse(change, capacity);
+        if (change.route == "/environment/checkpoint") {
+            require(current && current->request.lease.id == options.lease.id, "Expected current environment lease");
+            return checkpoint(current, change, options);
+        }
         if (!creating) {
             if (!current && last.value("leaseId") == options.lease.id && last.value("profile") == change.profile)
                 return done(last);
@@ -410,6 +443,8 @@ void Service::noteDispatch(const Change& change, const process::Reference& proce
     auto ticket = current;
     if (!ticket || !ticket->confirmed || change.args.value("leaseId") != ticket->request.lease.id) return;
     ticket->profile.noteDispatch();
+    if (ticket->profile.ownedSaves)
+        ticket->profile.ownedSaves->dispatched(change.args.value("operationId").toString());
     if (ticket->proof.winners.isEmpty()) return;
     try {
         require(process.identity.known() && key(process.identity.path) == key(ticket->proof.loader),
@@ -495,11 +530,80 @@ Future Service::authorize(const Change& change, const QJsonObject& request) {
     if (inspecting || returning() || !ticket->confirmed || !ticket->fault.isEmpty())
         return done(blocked(ticket, "Environment is unavailable for launch", true));
     auto fail = [this, ticket](const QString& why) { return done(blocked(ticket, why, true)); };
-    try { return recover(inspectNow(ticket, change, false), this, fail); }
+    try {
+        if (const auto& saves = ticket->profile.ownedSaves)
+            saves->requireLaunch(change.args.value("operationId").toString(), change.args.value("callerRunId").toString());
+        return recover(inspectNow(ticket, change, false), this, fail);
+    }
     catch (...) { return fail(reason()); }
 }
 
+// Save discovery is the one environment observation that is useful while
+// the game owns MO2. It never grants a launch or updates the accepted set.
+QJsonObject Service::waiting(const Ticket& ticket, const QJsonObject& observation) const {
+    if (!ticket->fault.isEmpty() || ui.profile() != ticket->profile.name)
+        return blocked(ticket, "The save lease needs recovery", true);
+    const auto phase = !ui.idle() ? "running" : returning() ? "restoring" : "awaitingCheckpoint";
+    auto saves = observation.isEmpty() ? ticket->profile.ownedSaves->receipt() : observation;
+    if (observation.isEmpty()) saves.insert("probeVerified", false);
+    auto out = status(ticket, phase, {{"profile", QJsonObject{{"ownedSaves", saves}}}});
+    out.insert("reason", "saveCheckpointPending");
+    return out;
+}
+
+Future Service::candidates(const QJsonObject& query) {
+    const auto ticket = current;
+    require(ticket && ticket->confirmed && !inspecting && !query.contains("resources") && !query.contains("sourceProfile") &&
+            query.value("saves") == ticket->request.lease.id && ticket->profile.ownedSaves &&
+            ticket->profile.ownedSaves->pending() && ui.profile() == ticket->profile.name &&
+            query.value("launchOperationId") == ticket->profile.ownedSaves->operation(),
+            "Expected a live save lease and its latest launch operation");
+    if (!ticket->fault.isEmpty()) return done(blocked(ticket, ticket->fault, true));
+    const auto saves = ticket->profile.ownedSaves;
+    inspecting = true;
+    auto fail = [this, ticket](const QString& why) {
+        inspecting = false;
+        return done(blocked(ticket, why, true));
+    };
+    try {
+        auto result = QtConcurrent::run([saves] { return saves->candidates(); })
+            .then(this, [this, ticket, saves](const QJsonObject& row) {
+                inspecting = false;
+                require(ticket == current && ticket->profile.ownedSaves == saves && saves->pending(),
+                        "Save launch changed during observation");
+                return waiting(ticket, row);
+            });
+        return recover(result, this, fail);
+    } catch (...) { return fail(reason()); }
+}
+
+Future Service::checkpoint(const Ticket& ticket, const Change& change, const Options& request) {
+    check(ticket, change);
+    const auto pending = ticket->profile.ownedSaves;
+    require(pending && ticket->confirmed && ui.profile() == ticket->profile.name && ticket->fault.isEmpty() &&
+            pending->pending() && pending->operation() == request.launch, "Expected the last owned launch after exit");
+    change.record->stage("verifyOwnedSavePairs");
+    const auto previous = ticket->checks;
+    auto fail = [this, ticket, previous, pending](const QString& why) {
+        ticket->profile.ownedSaves = pending;
+        ticket->checks = previous;
+        return done(blocked(ticket, why, false));
+    };
+    try {
+        auto verified = QtConcurrent::run([pending, launch = request.launch, pairs = request.pairs] {
+            return pending->checkpoint(launch, pairs);
+        }).then(this, [this, ticket, change, pending](const std::shared_ptr<OwnedSaves>& next) {
+            check(ticket, change);
+            require(ticket->profile.ownedSaves == pending, "Save checkpoint changed");
+            ticket->profile.ownedSaves = next;
+            return inspectNow(ticket, change, false);
+        }).unwrap();
+        return recover(verified, this, fail);
+    } catch (...) { return fail(reason()); }
+}
+
 Future Service::read(const QJsonObject& query) {
+    if (query.contains("saves") || query.contains("launchOperationId")) return candidates(query);
     const bool resources = query.contains("resources");
     if (resources || query.contains("sourceProfile")) {
         require(!resources || query.value("resources") == "1", "Expected resources=1");
@@ -525,6 +629,7 @@ Future Service::read(const QJsonObject& query) {
         return done(status({}, "idle"));
     }
     const auto ticket = current;
+    if (ticket->profile.ownedSaves && ticket->profile.ownedSaves->pending()) return done(waiting(ticket));
     if (returning()) {
         auto out = status(ticket, "restoring");
         out.insert("reason", "deploymentReturnPending");

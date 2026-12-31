@@ -56,7 +56,8 @@ def running(exe, edition):
                     finally:
                         conn.close()
 
-                for path in ('environment', 'environment/prepare', 'environment/restore', 'test/authorize'):
+                for path in ('environment', 'environment/prepare', 'environment/restore',
+                             'environment/checkpoint', 'test/authorize', 'test/dispatch'):
                     api(path, None if path == 'environment' else {}, 403, limited)
                 first = api('session?include=ping')
                 assert first['mo2Pid'] == proc.pid and first['ping']['profile'] == 'Original'

@@ -1,5 +1,6 @@
 #pragma once
 #include "profile_saves.h"
+#include "owned_saves.h"
 #include "environment_resources.h"
 #include "profile_selection.h"
 #include "change.h"
@@ -25,8 +26,10 @@ class TestProfile {
 public:
     QString name, original;
     std::optional<SaveFixture> fixture;
+    std::shared_ptr<OwnedSaves> ownedSaves;
     std::optional<Reduction> reduction;
     std::optional<Calibration> calibration;
+    void prepareSaves(const Layout& host, const Lease& lease, const QString& devbenchSha256);
     void stageFixture(const Layout& host, const SaveSpec& spec);
     QJsonObject donor, previous;
     bool exists() const { return identity.has_value(); }
@@ -35,7 +38,7 @@ public:
     void verify(const Layout& host, const Lease& lease, bool beforeRun) const;
     void checkOriginal(const Layout& host) const;
     void noteDispatch() noexcept;
-    void discard(const Layout& host, const SaveFixture::Claim& claim = {});
+    void discard(const Layout& host, const SaveFixture::Claim& claim = {}, const OwnedSaves::Claim& generated = {});
     QJsonObject receipt() const;
 };
 

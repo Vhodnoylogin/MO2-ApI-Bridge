@@ -38,7 +38,7 @@ try {
                  'native_refresh','mod_actions','install_paths','mod_removal','remove_ui','fomod','fomod_files','fomod_xml','archive_listing','archive_scan','fomod_live',
                  'install_context','install_payload','install_audit','install_apply','update_policy',
                  'update_inputs','update_response','update_service','nexus_transport',
-                 'environment_input','environment_resources','environment_stage','environment_links','manager_bindings','environment_plan','profile_saves','saved_document','profile_selection','managed_profile',
+                 'environment_input','environment_resources','environment_stage','environment_links','manager_bindings','environment_plan','profile_saves','owned_saves','saved_document','profile_selection','managed_profile',
                  'environment_host','environment_service','guarded_file','environment_return','process_tree','launch_registry')
     $main = $sources.ForEach({"$native\$_.cpp"})
     $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','path_probe','model_probe','game_probe','program_probe','order_probe','environment_probe','environment_server','save_probe','file_probe','process_probe','installer_probe','update_probe','update_service_probe','benign_tool').ForEach({"$src\$_.cpp"})
@@ -130,6 +130,8 @@ try {
     if ($LASTEXITCODE) { throw 'Environment HTTP lifecycle failed' }
     & $Python -I -B -X utf8 "$src/compare_resources.py" ./environment_server.exe
     if ($LASTEXITCODE) { throw 'Registered resource HTTP checks failed' }
+    & $Python -I -B -X utf8 "$src/compare_saves.py" ./environment_server.exe
+    if ($LASTEXITCODE) { throw 'Owned save HTTP checks failed' }
     .\save_probe.exe
     if ($LASTEXITCODE) { throw 'Save fixture and custody test failed' }
     .\file_probe.exe

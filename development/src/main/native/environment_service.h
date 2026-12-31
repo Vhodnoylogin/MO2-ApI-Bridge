@@ -28,6 +28,9 @@ class Service final : public QObject {
     QFuture<QJsonObject> inspectNow(const Ticket& ticket, const Writer& writer, bool initial);
     QFuture<QJsonObject> prepare(const Ticket& ticket, const Change& change);
     QFuture<QJsonObject> createCopy(const Ticket& ticket, const Change& change);
+    QFuture<QJsonObject> checkpoint(const Ticket& ticket, const Change& change, const Options& request);
+    QJsonObject waiting(const Ticket& ticket, const QJsonObject& observation = {}) const;
+    QFuture<QJsonObject> candidates(const QJsonObject& query);
     QFuture<QJsonObject> restore(const Ticket& ticket, const Change& change);
     QFuture<QJsonObject> release(const Ticket& ticket, const Change& change, const QString& failure);
 public:

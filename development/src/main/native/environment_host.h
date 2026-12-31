@@ -26,8 +26,11 @@ struct Options {
     std::optional<Selection> selection;
     QJsonObject calibration;
     QJsonArray plugins;
+    QString devbench, launch;
+    QJsonArray pairs;
 };
 Options parse(const Change& change, int capacity);
+void pinDevbench(QJsonArray& pins, const QString& digest, int capacity);
 // The service controls the lease and file policy. Only the adapter calls
 // UIBase or touches the main window. All callbacks execute on Qt.
 using Verify = std::function<QFuture<QJsonObject>(const QJsonObject&, const Change*)>;

@@ -225,6 +225,11 @@ void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObje
     checkOriginal(host);
 }
 
+void TestProfile::prepareSaves(const Layout& host, const Lease& lease, const QString& devbenchSha256) {
+    require(saves && !fixture && !ownedSaves, "New saves require an isolated profile without a fixture");
+    ownedSaves = OwnedSaves::create(host, lease, name, join(path, "saves"), *saves, devbenchSha256);
+}
+
 void TestProfile::stageFixture(const Layout& host, const SaveSpec& spec) {
     require(!fixture && identity && saves && path == join(host.profiles, name) && name != sourceName,
             "Expected a newly created profile for the save pair");
@@ -272,6 +277,7 @@ void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun)
     if (beforeRun) {
         if (calibration) calibration->checkPreferences(readFile(join(path, "skyrimprefs.ini")));
         if (fixture) fixture->check();
+        else if (ownedSaves) ownedSaves->check();
         else require(research::children(join(path, "saves")).isEmpty(), "Unexpected saves in new profile");
     }
     checkSaveBackup(path, localSavePath);
@@ -329,11 +335,12 @@ QJsonObject TestProfile::receipt() const {
     QJsonObject out{{"testProfile", name}, {"originalProfile", original}, {"sourceOrder", donor},
                     {"profileId", directoryPin(identity)}, {"savesId", directoryPin(saves)}};
     if (fixture) out.insert("saveFixture", fixture->receipt());
+    if (ownedSaves) out.insert("ownedSaves", ownedSaves->receipt());
     if (calibration) out.insert("vrCalibration", calibration->receipt());
     if (reduction) reduction->describe(out);
     return out;
 }
-void TestProfile::discard(const Layout& host, const SaveFixture::Claim& claim) {
+void TestProfile::discard(const Layout& host, const SaveFixture::Claim& claim, const OwnedSaves::Claim& generated) {
     if (!identity) return;
     require(host.profile == original && host.profile != name && path == join(host.profiles, name), "Profile still active");
     const auto parent = research::LocalFolder(host.profiles);
@@ -342,7 +349,7 @@ void TestProfile::discard(const Layout& host, const SaveFixture::Claim& claim) {
         verifyId(path, identity);
         if (saves) {
             verifyId(join(path, "saves"), saves);
-            if (!fixture) require(directory.child("saves").entries().isEmpty(), "Unclaimed saves require review");
+            if (!fixture && !ownedSaves) require(directory.child("saves").entries().isEmpty(), "Unclaimed saves require review");
         }
         using Entry = bridge::files::OwnedFile;
         std::vector<std::pair<QString, std::unique_ptr<Entry>>> claims;
@@ -368,6 +375,7 @@ void TestProfile::discard(const Layout& host, const SaveFixture::Claim& claim) {
             remainingDocuments = documents;
         }
         if (fixture) fixture->discard(claim);
+        if (ownedSaves) ownedSaves->discard(generated);
         for (const auto& [leaf, file] : claims) {
             file->discard();
             remainingDocuments->remove(leaf);
