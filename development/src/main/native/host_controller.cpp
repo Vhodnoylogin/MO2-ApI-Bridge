@@ -7,6 +7,7 @@
 #include "mod_actions.h"
 #include "mod_removal.h"
 #include "fomod_live.h"
+#include "installation.h"
 #include "plugin_actions.h"
 #include <QtConcurrent/QtConcurrentRun>
 #include <imoinfo.h>
@@ -84,6 +85,12 @@ QFuture<QJsonObject> HostController::run(const Change& change, int timeout) {
 Host HostController::bind(const HostConfig& config) {
     Host bindings;
     auto archives = std::make_shared<install::ArchiveCache>(config.values,messages);
+    const install::Manager installer{host,window,hooks,this,config.options.instance,config.options.boot,messages,
+        config.values.value("listLimit").toInt(200),archives,[this](const QString& id) {
+            if (!session) return QJsonObject{};
+            const auto reply = session->log().status(id);
+            return reply.status == 200 ? reply.payload.toObject() : QJsonObject{};
+        }};
     using enum http::Access;
     bindings.queries = {{"/mods", Research}, {"/plugins", Research}, {"/dependencies", Research},
                         {"/diagnostics", Research}, {"/profiles", Research}, {"/profile", Full}, {"/profiles/capabilities", Full},
@@ -91,9 +98,9 @@ Host HostController::bind(const HostConfig& config) {
                         {"/mod/conflicts", Full}, {"/analyze", Full},
                         {"/programs", Full}, {"/windows/modals", Full}, {"/windows", Full}, {"/procs", Full},
                         {"/runtime/dll", Research}, {"/vfs", Research}, {"/origins", Full}, {"/resolve", Full},
-                        {"/fomod/options",Full}};
+                        {"/fomod/options",Full}, {"/install/target",Full}};
     bindings.fresh = {{"/vfsexport", Full}, {"/snapshot/diff", Research}, {"/analyze/paths", Research}, {"/run/preview", Full}, {"/mods/preview", Full},
-                      {"/fomod/validate",Full}, {"/fomod/plan",Full}};
+                      {"/fomod/validate",Full}, {"/fomod/plan",Full}, {"/install/preview",Full}, {"/install/verify",Full}};
     bindings.changes = {{"/run", "run"}, {"/programs/edit", "programs"}, {"/profiles/clone", "profileClone"}, {"/profiles/select", "profileSelect"},
                         {"/profiles/rename", "profileRename"}, {"/toggle", "toggle"}, {"/refresh", "refresh"},
                         {"/mods/priority", "priority"}, {"/mods/rename", "rename"}, {"/mods/remove", "remove"},
@@ -143,8 +150,9 @@ Host HostController::bind(const HostConfig& config) {
                !QApplication::activePopupWidget();
     };
     bindings.closeWindow = [this] { if (window && !quitting) window->close(); };
-    bindings.read = [this, archives, boot=config.options.boot, budget=config.verifyBytes, timeout=config.verifyMs, values=config.values](const QString& path, const QJsonObject& args) {
+    bindings.read = [this, archives, installer, boot=config.options.boot, budget=config.verifyBytes, timeout=config.verifyMs, values=config.values](const QString& path, const QJsonObject& args) {
         if (path == "/environment") return environmentService->read();
+        if (path.startsWith("/install/")) return installer.audit(path,args);
         if (path.startsWith("/fomod/")) return fomod::review(host,this,archives,path,args,messages);
         if (path == "/plugins/state" || path == "/plugins/order") {
             auto preview = path == "/plugins/state" ? order::activation(host, args, messages) :

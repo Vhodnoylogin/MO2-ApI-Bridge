@@ -34,6 +34,7 @@ try {
                  'mod_observation','mod_analysis','provenance','image_info','programs','program_settings','program_editor','request_values','window_info',
                  'profile_actions','change','order_evidence','plugin_markers','plugin_transitions','order_documents','plugin_actions','order_writer',
                  'native_refresh','mod_actions','install_paths','mod_removal','remove_ui','fomod','fomod_files','fomod_xml','archive_listing','archive_scan','fomod_live',
+                 'install_context','install_payload','install_audit',
                  'environment_input','environment_links','manager_bindings','environment_plan','managed_profile',
                  'environment_host','environment_service','guarded_file','environment_return','process_tree','launch_registry')
     $main = $sources.ForEach({"$native\$_.cpp"})
@@ -41,7 +42,7 @@ try {
     cl.exe @flags @includes /MP4 /c @main @fixtures
     if ($LASTEXITCODE) { throw 'Native plugin compilation failed' }
     $hostObjects = $sources.ForEach({"$_.obj"}) + @('ws2_32.lib','user32.lib')
-    foreach ($tool in 'bridge_tool','research_tool','witness') {
+    foreach ($tool in 'bridge_tool','research_tool','installer_tool','witness') {
         $files = if ($tool -eq 'witness') { $src } else { $native }
         & "$qt\bin\moc.exe" @includes "$files\$tool.cpp" -o "$tool.moc"
         if ($LASTEXITCODE) { throw "moc failed for $tool" }
@@ -52,6 +53,8 @@ try {
     if ($LASTEXITCODE) { throw 'Native Bridge link failed' }
     cl.exe /nologo /LD research_tool.obj module_context.obj catalog.obj /Fe:mo2aibridge-research.dll @libs /Brepro
     if ($LASTEXITCODE) { throw 'Native Research tool link failed' }
+    cl.exe /nologo /LD installer_tool.obj install_paths.obj local_input.obj text.obj module_context.obj catalog.obj /Fe:mo2aibridge-installer.dll @libs /Brepro
+    if ($LASTEXITCODE) { throw 'Native installer link failed' }
     cl.exe /nologo /LD witness.obj /Fe:witness.dll @libs /Brepro
     if ($LASTEXITCODE) { throw 'Native witness link failed' }
     cl.exe /nologo host_config_check.obj @hostObjects @libs

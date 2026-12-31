@@ -69,6 +69,11 @@ QString pauseIdentity(MOBase::IOrganizer& host, const QAbstractItemModel& model,
 }
 }
 
+bool completedDownloadLabel(const QString& label) {
+    const auto table = labels();
+    return table.contains(label) && !table.value(label);
+}
+
 QAbstractItemModel* downloadModel(QMainWindow* window, const QString& version) {
     return nativeList(window, version, "downloadView", "DownloadList", 8, 8);
 }

@@ -56,7 +56,7 @@ class NativeWitness final : public MOBase::IPluginTool {
             }
             if (matches.size() == 1) state["menu"] = matches.first()->text();
             state["bridge"] = bridge;
-            state["installer"] = main->property("Bridge Installer Probe").toBool();
+            state["installer"] = main->findChildren<QObject*>("mo2aibridge.selected-install.v1",Qt::FindDirectChildrenOnly).size() == 1;
             state["pid"] = QCoreApplication::applicationPid();
             state["base"] = root;
             state["qt"] = qVersion();

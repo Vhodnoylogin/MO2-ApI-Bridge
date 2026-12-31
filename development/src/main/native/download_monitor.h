@@ -12,6 +12,7 @@ class QMainWindow;
 namespace MOBase { class IOrganizer; }
 
 namespace bridge {
+bool completedDownloadLabel(const QString& label);
 QAbstractItemModel* downloadModel(QMainWindow* window, const QString& version);
 
 // Identifies strictly empty, unique, unchanged pauses from before process start.

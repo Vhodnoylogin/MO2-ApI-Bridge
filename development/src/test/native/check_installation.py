@@ -73,6 +73,41 @@ def sample(base, request, limited, first, disabled):
     return result
 
 
+
+def preview(base,request,limited,first,result):
+    from check_changes import idle
+    idle(request,PROFILE)
+    name = 'Bridge Selected Тест'
+    dest = base/'mods'/name
+    params = dict(expectedProfile=PROFILE,expectedInstance=first['instanceId'],expectedServerBootId=first['serverBootId'])
+    data = dict(params,archive=result['archive'],archiveSha256=result['archiveSha256'],name=name,
+                selection=result['selection'],files=result['files'])
+    target = 'install/target?'+urlencode(dict(name=name))
+    limited(target,None,403)
+    for route in ('install/preview','install/verify','install'):
+        if route == 'install' and 'installBackends' not in first['capabilities']:continue
+        limited(route,{},403)
+    reply = request(target)
+    assert reply.get('ready') and Path(reply['path']) == dest,reply
+    assert request('install/target?name=Higher')['refusal']['reason'] == 'target-exists'
+    for extra in [dict(selection={}),dict(archiveSha256='1'*64),dict(name='Higher'),
+                  dict(archive=str(base/'bridge-probe.exe')),dict(archive=r'\\drive\input\File.zip'),
+                  dict(files=[dict(source=PAYLOAD,destination='../x')]),dict(native=False),dict(mode='replace')]:
+        rejected=request('install/preview',dict(data,**extra))
+        assert not rejected['ready'] and rejected['refusal'] and not dest.exists(),rejected
+    assert request('install/verify',data)['refusal']['reason'] == 'target-unavailable'
+    reply = request('install/preview',data)
+    assert reply.get('ready') and not dest.exists() and reply['readOnly'],reply
+    evidence = reply['selectionEvidence']
+    assert evidence['files'] == [dict(data['files'][0],sha256=sha256(b'From source').hexdigest(),bytes=11)]
+    assert evidence['fomod']==[dict(path='Root/fomod/ModuleConfig.xml',sha256=sha256(XML).hexdigest())]
+    assert reply['extractedMembers']==1
+    repeat = request('install/preview',data)
+    assert repeat['extractedMembers']==0 and repeat['ready'] and not repeat['scratchWrites']
+    assert repeat['suppliedSelectionSha256']==reply['suppliedSelectionSha256']
+    print('Preview, payload, 8 refusals, no destination created and no duplicate extraction OK',flush=True)
+    return data
+
 def run(base,pid,port,token,variant):
     from check_host import call
     full = token.read_text('ascii')
@@ -86,6 +121,8 @@ def run(base,pid,port,token,variant):
     assert first['mo2Pid'] == pid and first['ping']['profile'] == PROFILE
     assert Path(first['profilesPath']) == base/'profiles'
     result = sample(base,request,limited,first,'disabled' in variant)
+    if variant.startswith('install'):
+        data = preview(base,request,limited,first,result)
     return result
 
 
