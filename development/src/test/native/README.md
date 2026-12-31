@@ -627,6 +627,31 @@ dispatch no process. Only after the foreign claims have been removed
 and Overwrite is empty may the lease become ready. Verify that the
 original profile retains its route and the temporary profile has none.
 
+### File Watchdog and MO2 completion events
+
+On disposable SE and VR installations, add an unclaimed marker to
+Overwrite after dispatch. As long as it remains, restore must refuse,
+report `recoveryRequired` and retain both the marker and the lease.
+Remove only that fixture's marker. A later restore can then succeed.
+
+The following observations apply to MO2 2.5.2 with File Watchdog 4.3.1.
+In a separate disposable profile, record both MO2 run callbacks. For
+each adapter the two asynchronous application starts made by Bridge
+had two start notifications and no finish notification. In an additional
+SE control, calling `waitForApplication` returned the expected exit code
+but MO2 supplied an empty executable name to `onFinishedRun`. The
+marker stayed in Overwrite. The Bridge UI's reset was used only after
+the private stand-in had exited and every process check was clear.
+
+For a positive control, use a fresh isolated profile with an empty
+Overwrite and add a single uniquely named marker. Select only the
+verified stand-in described above in the regular MO2 executable list.
+With the launch guard active, the normal MO2 Run button delivered the
+full path and exit code 27. In SE and VR, File Watchdog moved exactly
+one marker to the private profile's Other Overwrite Output. No equivalent
+sorting can be inferred from the exit code alone. The Bridge never calls
+the third-party callback itself.
+
 ### Plugin activation and ordering
 
 In a fresh private fixture only, run `check_plugin_edits.py --seed <portable>`

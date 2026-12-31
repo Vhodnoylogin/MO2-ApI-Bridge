@@ -125,6 +125,38 @@ def run(base, client_root, pid, port, key_path):
         assert hashes() == before and not (root / s.state['testProfileName']).exists()
         assert set(x.name for x in root.iterdir()) == names
 
+    def check_retention(directory, expected, bound, lease_id, temporary):
+        """An unclaimed file must survive a failed restore without releasing the lease."""
+        assert directory.resolve() == directory and directory.is_dir()
+        assert directory in (base.parent / 'game-copy', base / 'overwrite')
+        stamp = directory / ('rollback-' + uuid4().hex + '.probe')
+        contents = b'Foreign file in a disposable copy'
+        with stamp.open('xb') as stream:
+            stream.write(contents)
+            published = stamp.stat()
+        try:
+            assert not request('environment')['ready']
+            body = dict(bound, operationId=uuid4().hex, leaseId=lease_id)
+            try:
+                reply = wire(port, 'environment/restore', body, token=key)
+            except transport.HTTPResponseError as error:
+                assert expected in str(error), error
+            else:
+                op = reply['operation']
+                until = monotonic() + 15
+                while not op['terminal'] and monotonic() < until:
+                    sleep(.1)
+                    op = request('operations?' + urlencode(dict(id=op['id'])))
+                assert op['state'] == 'failed' and op['httpStatus'] == 500
+            current = request('environment')
+            assert current['state'] == 'blocked' and current['recoveryRequired']
+            assert current['leaseId'] == lease_id and temporary.is_dir()
+            assert expected in current['error']
+        finally:
+            assert stamp.resolve() == stamp and stamp.stat().st_ino == published.st_ino
+            assert stamp.read_bytes() == contents
+            stamp.unlink()
+
     names = set(x.name for x in root.iterdir())
     phases = ['stale', 'mismatch', 'success']
     watchdog = (base/'plugins/file_watchdog/__init__.py').is_file()
@@ -235,31 +267,11 @@ def run(base, client_root, pid, port, key_path):
             if (base.parent/'game.before').exists():
                 game = base.parent/'game-copy'
                 assert game.resolve() == game and game.parent == base.parent
-                stamp = game / ('rollback-' + uuid4().hex + '.probe')
-                contents = b'Foreign file in a disposable copy'
-                with stamp.open('xb') as stream:
-                    stream.write(contents)
-                try:
-                    assert not request('environment')['ready']
-                    body = dict(bound, operationId=uuid4().hex, leaseId=row['leaseId'])
-                    try:
-                        reply = wire(port, 'environment/restore', body, token=key)
-                    except transport.HTTPResponseError as error:
-                        assert 'Game root was not restored' in str(error), error
-                    else:
-                        op = reply['operation']
-                        until = monotonic() + 15
-                        while not op['terminal'] and monotonic() < until:
-                            sleep(.1)
-                            op = request('operations?' + urlencode(dict(id=op['id'])))
-                        assert op['state'] == 'failed' and op['httpStatus'] == 500
-                    current = request('environment')
-                    assert current['state'] == 'blocked' and current['recoveryRequired']
-                    assert current['leaseId'] == row['leaseId'] and temporary.is_dir()
-                    assert 'Game root was not restored' in current['error']
-                finally:
-                    assert stamp.resolve() == stamp and stamp.read_bytes() == contents
-                    stamp.unlink()
+                if watchdog and (base.parent / 'test-loader-only').is_file():
+                    check_retention(base / 'overwrite', 'File Watchdog would process pre-existing Overwrite contents',
+                                    bound, row['leaseId'], temporary)
+                    print('Watchdog output retained after dispatch, recovery required', flush=True)
+                check_retention(game, 'Game root was not restored', bound, row['leaseId'], temporary)
                 print('Root drift refused, owned lease retained', flush=True)
             print('Environment', row['runtime'], evidence['rootBuilder']['mode'], 'prepare', round(elapsed, 3),
                   'verify', round(verify_seconds, 3), 'VFS', count, 'RootDNA', evidence['rootDNA'].get('enabled'),
