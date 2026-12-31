@@ -24,6 +24,7 @@ struct Options {
     QJsonArray pins;
     std::optional<SaveSpec> fixture;
     std::optional<Selection> selection;
+    QJsonObject calibration;
 };
 Options parse(const Change& change, int capacity);
 // The service controls the lease and file policy. Only the adapter calls

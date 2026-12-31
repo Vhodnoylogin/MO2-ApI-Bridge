@@ -4,6 +4,7 @@
 #include <QDeadlineTimer>
 #include <QException>
 #include <QTimer>
+#include <QFileInfo>
 #include <QtConcurrent/QtConcurrentRun>
 
 namespace bridge::environment {
@@ -49,6 +50,7 @@ struct Wait : std::enable_shared_from_this<Wait> {
 struct Service::Assignment {
     Options request;
     TestProfile profile;
+    std::optional<Registry> registry;
     PassiveSettings passive;
     Layout before, prepared;
     bool registered = false, confirmed = false;
@@ -61,6 +63,7 @@ struct Service::Assignment {
 
 Service::Service(Adapter adapter, const SessionOptions& options, QObject* parent)
     : QObject(parent), ui(std::move(adapter)), instance(options.instance), boot(options.boot),
+      resourceDirectory(options.docs.isEmpty() ? QString{} : QFileInfo(options.docs).absolutePath()),
       capacity(options.pathLimit), messages(options.messages) {}
 
 void Service::check(const Ticket& ticket, const Writer& writer) const {
@@ -89,10 +92,11 @@ QJsonObject Service::blocked(const Ticket& ticket, const QString& why, bool reco
         evidence.insert("profileReady", false);
         evidence.insert("vfsReady", false);
     }
-    if (ticket && (ticket->request.fixture || ticket->request.selection)) {
+    if (ticket && (ticket->request.fixture || ticket->request.selection || !ticket->request.calibration.isEmpty())) {
         // A previous observation cannot establish current activation or save integrity.
         auto profile = evidence.value("profile").toObject();
         profile.remove("saveFixture");
+        profile.remove("vrCalibration");
         if (ticket->request.selection) profile.insert("activationVerified", false);
         evidence.insert("profile", profile);
     }
@@ -124,7 +128,10 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
     if (auto& selection = ticket->profile.reduction)
         selection->confirm(ui.activation(), ui.primary());
     if (writer) writer->record->stage("checkEnvironment");
-    return QtConcurrent::run([layout, profile = ticket->profile, lease = ticket->request.lease] {
+    return QtConcurrent::run([layout, profile = ticket->profile, lease = ticket->request.lease,
+                              registry = ticket->registry] {
+        if (registry) registry->recheck();
+        if (profile.calibration) profile.calibration->checkSource();
         profile.verify(layout, lease, true);
         const auto proof = inspect(layout, lease);
         if (profile.fixture) profile.fixture->audit();
@@ -165,6 +172,23 @@ Future Service::prepare(const Ticket& ticket, const Change& change) {
     const auto& layout = ticket->before;
     const auto& lease = ticket->request.lease;
     require(layout.gameId == (lease.vr() ? "SkyrimVR" : "SkyrimSE"), "Runtime and game do not match");
+    if (ticket->request.calibration.isEmpty()) return createCopy(ticket, change);
+    change.record->stage("checkRegisteredResources");
+    return QtConcurrent::run([dir = resourceDirectory, request = ticket->request.calibration] {
+        const auto registry = Registry::load(dir);
+        return std::make_pair(registry, Calibration::read(registry, request));
+    }).then(this, [this, ticket, change](const std::pair<Registry, Calibration>& inputs) {
+        ticket->registry = inputs.first;
+        ticket->profile.calibration = inputs.second;
+        return createCopy(ticket, change);
+    }).unwrap();
+}
+
+Future Service::createCopy(const Ticket& ticket, const Change& change) {
+    check(ticket, change);
+    const auto& layout = ticket->before;
+    const auto& lease = ticket->request.lease;
+    require(layout.sameHost(ui.sample()), "Original MO2 state changed before preparation");
     change.record->stage("createTestProfile");
     const auto& selected = ticket->request.selection;
     if (selected)
@@ -201,8 +225,10 @@ Future Service::restore(const Ticket& ticket, const Change& change) {
     // onFinishedRun callbacks. Always read the physical deployment again.
     if (!ticket->confirmed) return release(ticket, change, {});
     change.record->stage("checkDeploymentRestored");
-    auto audit = QtConcurrent::run([layout = ticket->prepared, lease = ticket->request.lease, proof = ticket->proof] {
+    auto audit = QtConcurrent::run([layout = ticket->prepared, lease = ticket->request.lease, proof = ticket->proof,
+                                    calibration = ticket->profile.calibration] {
         checkReturned(layout, lease, proof);
+        if (calibration) calibration->checkSource();
     }).then(this, [this, ticket, change] {
         check(ticket, change);
         return release(ticket, change, {});
@@ -404,14 +430,20 @@ Future Service::authorize(const Change& change, const QJsonObject& request) {
 }
 
 Future Service::read(const QJsonObject& query) {
-    if (query.contains("sourceProfile")) {
+    const bool resources = query.contains("resources");
+    if (resources || query.contains("sourceProfile")) {
+        require(!resources || query.value("resources") == "1", "Expected resources=1");
         const auto source = query.value("sourceProfile").toString();
-        require(research::validPart(source) && source.trimmed() == source, "Expected one source profile name");
+        require(!query.contains("sourceProfile") || (research::validPart(source) && source.trimmed() == source),
+                "Expected one source profile name");
         require(!current && ui.idle(), "Environment unavailable for a new preparation");
         const auto layout = ui.sample();
         auto result = !last.isEmpty() && last.value("profile") == layout.profile
                     ? last : status({}, "idle");
-        return QtConcurrent::run([layout, source, primary = ui.primary(), messages = messages, result]() mutable {
+        return QtConcurrent::run([layout, source, primary = ui.primary(), messages = messages, result,
+                                  resources, dir = resourceDirectory]() mutable {
+            if (resources) result.insert("resources", Registry::inventory(dir));
+            if (source.isEmpty()) return result;
             const auto hashes = sourceOrder(layout, source, messages);
             result.insert("sourceOrder", QJsonObject{{"profile", source}, {"orderSha256", hashes},
                                                     {"primaryPlugins", QJsonArray::fromStringList(primary)}});

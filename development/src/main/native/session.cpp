@@ -282,9 +282,11 @@ QFuture<Reply> Session::dispatch(const http::Request& request) {
         }
         if (path == "/snapshot" || path == "/vfs/verify" || path == "/vfs/lookup" ||
             preview || host.queries.contains(path) || host.fresh.contains(path)) {
-            if (!request.post && path == "/environment" && args.contains("sourceProfile") &&
-                args.value("sourceProfile").toArray().size() != 1)
-                throw std::invalid_argument("Expected one source profile name");
+            if (!request.post && path == "/environment") {
+                for (auto key : {"sourceProfile", "resources"})
+                    if (args.contains(key) && args.value(key).toArray().size() != 1)
+                        throw std::invalid_argument("Expected one value for each environment query parameter");
+            }
             auto input = request.post ? args : parameters(args);
             if (!request.post && (path == "/mods" || path == "/plugins") && args.contains("name"))
                 input.insert("name", args.value("name"));

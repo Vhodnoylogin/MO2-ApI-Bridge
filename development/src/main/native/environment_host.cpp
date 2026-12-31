@@ -133,7 +133,7 @@ Options parse(const Change& change, int capacity) {
     const auto& body = change.args;
     const bool prepare = change.route == "/environment/prepare";
     QSet<QString> keys{"expectedInstance","expectedServerBootId","expectedProfile","operationId",RiskKey,"leaseId"};
-    if (prepare) keys.unite({"sourceProfile","runtime","testProfile","vfsPins","orderSha256","saveFixture","copiedProfileMods"});
+    if (prepare) keys.unite({"sourceProfile","runtime","testProfile","vfsPins","orderSha256","saveFixture","copiedProfileMods","vrCalibration"});
     for (const auto& name : body.keys()) require(keys.contains(name), "Unsupported environment option: " + name);
     static const QRegularExpression leaseId(R"(\A[0-9a-f]{32}\z)");
     Options options;
@@ -163,6 +163,13 @@ Options parse(const Change& change, int capacity) {
     if (body.contains("copiedProfileMods")) {
         require(!lease.vr() && !options.order.isEmpty(), "Profile reduction requires SE and a pinned source order");
         options.selection = Selection::parse(body.value("copiedProfileMods"));
+    }
+    if (body.contains("vrCalibration")) {
+        options.calibration = body.value("vrCalibration").toObject();
+        require(lease.virtualVr() && options.calibration.size() == 2 &&
+                Registry::validId(options.calibration.value("resourceId").toString()) &&
+                validSha(options.calibration.value("sourceSha256")),
+                "Expected one registered virtual VR calibration and source SHA-256");
     }
     if (body.contains("saveFixture")) {
         const auto pair = body.value("saveFixture").toObject();
@@ -242,6 +249,8 @@ Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignal
 
 void capabilities(SessionOptions& options, const QString& game) {
     if (game == "SkyrimSE") options.capabilities.insert("environmentCopiedProfileMods", SelectionSchema);
+    if (game == "SkyrimVR") options.capabilities.insert("environmentVrCalibration", CalibrationSchema);
+    options.capabilities.insert("environmentResources", ResourceSchema);
     options.capabilities.insert("environment", Schema);
     options.capabilities.insert("environmentScope", "profile-vfs-deployment/1");
     options.capabilities.insert("environmentSaveFixture", SaveFixtureSchema);

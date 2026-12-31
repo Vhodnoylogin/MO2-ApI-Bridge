@@ -184,7 +184,16 @@ void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObje
     inputs["settings.ini"] = settings(inputs.value("settings.ini"), {{"LocalSaves","true"}, {"LocalSettings","true"}});
     if (host.managers.value(Watchdog) == true) inputs["settings.ini"] = detachWatchdog(inputs.value("settings.ini"));
     const Overrides autoSaves{{"bSaveOnPause", "0"}, {"bSaveOnTravel", "0"}, {"bSaveOnWait", "0"}, {"bSaveOnRest", "0"}};
-    inputs["skyrimprefs.ini"] = settings(inputs.value("skyrimprefs.ini"), autoSaves, "Main");
+    if (calibration) {
+        require(lease.virtualVr(), "Calibration requires a virtual VR profile");
+        calibration->remember(inputs);
+    }
+    auto& preferences = inputs["skyrimprefs.ini"];
+    preferences = settings(preferences, autoSaves, "Main");
+    if (calibration) {
+        preferences = settings(preferences, calibration->settings(), "VR");
+        calibration->record(preferences);
+    }
     localSavePath = join(path, "saves") + "\\";
     for (const auto& leaf : {QString("skyrim.ini"), QString("skyrimcustom.ini"), QString("skyrimvr.ini")}) {
         if (leaf == "skyrimvr.ini" && !inputs.contains(leaf)) continue;
@@ -261,6 +270,7 @@ void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun)
     // An unexpected new save must stop a launch or profile removal. It must
     // not prevent returning an already deployed Root Builder copy after exit.
     if (beforeRun) {
+        if (calibration) calibration->checkPreferences(readFile(join(path, "skyrimprefs.ini")));
         if (fixture) fixture->check();
         else require(research::children(join(path, "saves")).isEmpty(), "Unexpected saves in new profile");
     }
@@ -319,6 +329,7 @@ QJsonObject TestProfile::receipt() const {
     QJsonObject out{{"testProfile", name}, {"originalProfile", original}, {"sourceOrder", donor},
                     {"profileId", directoryPin(identity)}, {"savesId", directoryPin(saves)}};
     if (fixture) out.insert("saveFixture", fixture->receipt());
+    if (calibration) out.insert("vrCalibration", calibration->receipt());
     if (reduction) reduction->describe(out);
     return out;
 }
@@ -350,6 +361,8 @@ void TestProfile::discard(const Layout& host, const SaveFixture::Claim& claim) {
         if (remainingDocuments) {
             require(*remainingDocuments == documents, "Test documents changed during interrupted cleanup");
         } else {
+            if (calibration && files.contains("skyrimprefs.ini"))
+                calibration->checkPreferences(readFile(join(path, "skyrimprefs.ini")));
             checkSaveBackup(path, localSavePath);
             verifyTweaks();
             remainingDocuments = documents;

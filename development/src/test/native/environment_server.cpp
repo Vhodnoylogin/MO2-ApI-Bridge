@@ -126,6 +126,8 @@ int run(QCoreApplication& app) {
     Model model(research::localPath(work.path()), args.last() == "vr");
     SessionOptions options;
     options.version = "0.0.0-native";
+    require(work.isValid() && QDir().mkpath(work.filePath("data")), "Cannot create registry directory");
+    options.docs = work.filePath("data/API.md");
     options.build = research::sha256("environment host fixture");
     options.messages = Catalog(args.at(1));
     options.profiles = model.layout.profiles;

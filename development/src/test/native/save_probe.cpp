@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
 #include <QTemporaryDir>
 #include <iostream>
 #include <windows.h>
@@ -112,7 +113,32 @@ void scenario(const QString& runtime, const QString& fault) {
     const auto selected = layout.profile;
     TestProfile profile;
     profile.name = options.target;
+    if (lease.virtualVr()) {
+        const auto src = join(layout.profiles, "height.ini");
+        const QByteArray text = "[VR]\rbOneTimeCalibrationCompleted=1\rfCharacterHeightOffset=+5.50\r";
+        write(src, text);
+        const auto hash = research::sha256(text);
+        const QJsonObject resource{{"kind","vrCalibration"}, {"resourceId","test"}, {"sha256",hash}, {"source",src}};
+        const QJsonObject spec{{"resourceId","test"},{"sourceSha256",hash}};
+        const QJsonObject config{{"schema",ResourceSchema},{"entries",QJsonArray{resource}}};
+        write(join(layout.profiles, "environment-resources.json"), QJsonDocument(config).toJson());
+        const auto registry = Registry::load(layout.profiles);
+        profile.calibration = Calibration::read(registry, spec);
+        check(profile.calibration->settings().value("fCharacterHeightOffset") == "+5.50", "calibration changed precision");
+        registry.recheck();
+        const auto alias = join(layout.profiles, "height-alias.ini");
+        hardlink(src, alias);
+        reject([&] { profile.calibration->checkSource(); });
+        check(QFile::remove(alias), "cannot remove alias");
+        profile.calibration->checkSource();
+    }
     profile.create(layout, lease, {});
+    const auto height = profile.receipt().value("vrCalibration").toObject();
+    check(lease.virtualVr() == !height.isEmpty(), "unexpected calibration evidence");
+    if (lease.virtualVr())
+        check(height.value("beforePresent") == false && height.value("beforeSha256") == research::sha256("") &&
+              height.value("preparedSha256") == research::sha256(readFile(join(profilePath(layout, profile.name),
+              "skyrimprefs.ini"))), "missing calibration receipt");
     const auto path = join(profilePath(layout, profile.name), "saves");
     const auto to = join(path, stem + ".ess");
     const auto other = join(path, stem + ".skse");

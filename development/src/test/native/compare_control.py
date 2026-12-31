@@ -65,6 +65,7 @@ def running(exe, edition):
                 assert first['capabilities']['environmentSaveFixture'] == 'source-profile-pair/1'
                 assert first['capabilities']['environmentSourceOrder'] == 'profile-order/1'
                 api('environment?sourceProfile=Original', None, 403, limited)
+                api('environment?resources=1', None, 403, limited)
                 assert api('environment')['state'] == 'idle'
                 yield api, port, token, first, profiles
                 ok = True

@@ -1,5 +1,6 @@
 #pragma once
 #include "profile_saves.h"
+#include "environment_resources.h"
 #include "profile_selection.h"
 #include "change.h"
 
@@ -25,6 +26,7 @@ public:
     QString name, original;
     std::optional<SaveFixture> fixture;
     std::optional<Reduction> reduction;
+    std::optional<Calibration> calibration;
     void stageFixture(const Layout& host, const SaveSpec& spec);
     QJsonObject donor, previous;
     bool exists() const { return identity.has_value(); }

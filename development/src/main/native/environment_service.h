@@ -11,7 +11,7 @@ class Service final : public QObject {
     using Ticket = std::shared_ptr<Assignment>;
     using Writer = std::optional<Change>;
     Adapter ui;
-    QString instance, boot;
+    QString instance, boot, resourceDirectory;
     int capacity;
     Catalog messages;
     Ticket current;
@@ -27,6 +27,7 @@ class Service final : public QObject {
     QFuture<bool> settled();
     QFuture<QJsonObject> inspectNow(const Ticket& ticket, const Writer& writer, bool initial);
     QFuture<QJsonObject> prepare(const Ticket& ticket, const Change& change);
+    QFuture<QJsonObject> createCopy(const Ticket& ticket, const Change& change);
     QFuture<QJsonObject> restore(const Ticket& ticket, const Change& change);
     QFuture<QJsonObject> release(const Ticket& ticket, const Change& change, const QString& failure);
 public:
