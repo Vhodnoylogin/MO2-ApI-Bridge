@@ -1,4 +1,5 @@
 """Run through the actual Autotest client on the owner's disposable MO2 copy only."""
+from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
@@ -6,11 +7,49 @@ from time import monotonic, sleep, strftime
 from urllib.parse import urlencode
 from uuid import uuid4
 from unittest.mock import patch
+import json
 import sys
 
 sys.path.insert(0, str(Path(__file__).parent))
 from check_host import call
 from check_changes import idle
+
+
+MANAGER_CONFLICTS = {
+    'rootLock': ('root_dna', 'rootdna.lock', 'RootDNA operation still active'),
+    'foreignRoot': ('root_dna', 'rootdna_manifest.json', 'Another RootDNA profile owns the game root'),
+    'watchdogLock': ('file_watchdog', 'fw_operation.lock', 'File Watchdog has an unfinished operation'),
+}
+
+
+@contextmanager
+def manager_conflict(base, case):
+    """Place one foreign claim in a new profile of the disposable manager only."""
+    if case not in MANAGER_CONFLICTS:
+        yield
+        return
+
+    folder, filename, _ = MANAGER_CONFLICTS[case]
+    assert base.resolve() == base and (base.parent / 'test-loader-only').is_file()
+    game = base.parent / 'game-copy'
+    parent = base / 'plugins' / 'data' / folder / 'profiles'
+    assert game.resolve() == game and game.is_dir() and parent.resolve() == parent
+    other = parent / ('test-foreign-' + uuid4().hex)
+    claim = other / filename
+    data = b'pending'
+    if case == 'foreignRoot':
+        original = json.loads((parent / 'Bridge%20Native' / filename).read_bytes())
+        assert original['links'] and Path(original['game_root']) == game
+        data = json.dumps(dict(original, profile=other.name)).encode('utf-8')
+    other.mkdir()
+    try:
+        with claim.open('xb') as stream:
+            stream.write(data)
+        yield
+    finally:
+        assert claim.resolve() == claim and claim.read_bytes() == data
+        claim.unlink()
+        other.rmdir()
 
 
 def run(base, client_root, pid, port, key_path):
@@ -65,10 +104,11 @@ def run(base, client_root, pid, port, key_path):
             receipts.append(op['result'])
         return row
 
-    def prepare(s, expected, order):
+    def prepare(s, expected, order, **extra):
         receipts.clear()
         with patch.object(transport, 'request', observe):
-            client.prepare(s, first, manager, key, original_profile=profile, vfs_pins=expected, order_sha256=order)
+            client.prepare(s, first, manager, key, original_profile=profile, vfs_pins=expected,
+                           order_sha256=order, **extra)
 
     def restore(s):
         lease = s.state.get('environmentLease')
@@ -91,6 +131,13 @@ def run(base, client_root, pid, port, key_path):
     dna = (base/'plugins/root_dna/root_dna.py').is_file()
     if watchdog:
         phases.insert(1, 'foreign')
+    reduce_se = (edition == 'se' and (base.parent / 'test-loader-only').is_file()
+                 and not (base / 'plugins/plugin_python').exists())
+    if (base.parent / 'test-loader-only').is_file():
+        if watchdog:
+            phases.insert(1, 'watchdogLock')
+        if dna:
+            phases[1:1] = ['rootLock', 'foreignRoot']
     for case in phases:
         s = session()
         temporary = root / s.state['testProfileName']
@@ -100,10 +147,16 @@ def run(base, client_root, pid, port, key_path):
             order['plugins.txt'] = '0'*64
         elif case == 'mismatch':
             expected[0]['sha256'] = '0'*64
+        options = {}
+        if reduce_se and case == 'success':
+            options['copied_profile_mods'] = dict(
+                enabledMods=['Higher'], enabledPlugins=['Skyrim.esm'],
+                reason='Exercise forced master persistence across two stand-in launches')
         start = monotonic()
         try:
             try:
-                prepare(s, expected, order)
+                with manager_conflict(base, case):
+                    prepare(s, expected, order, **options)
             except Exception as error:
                 row = request('environment')
                 print('Environment', case, 'reply', str(error)[:130], row.get('state'), row.get('error'), flush=True)
@@ -111,6 +164,9 @@ def run(base, client_root, pid, port, key_path):
                 assert case != 'success' and s.state['environmentLease'].get('refused') and row['state'] == 'idle'
                 if case == 'stale':
                     assert receipts[-1]['error'] == 'Stale source profile order'
+                elif case in MANAGER_CONFLICTS:
+                    assert receipts[-1]['error'] == MANAGER_CONFLICTS[case][2]
+                    assert request('procs')['running'] == 0
                 elif case == 'foreign':
                     assert 'pre-existing Overwrite' in receipts[-1]['error']
                     known = base/'overwrite/BridgeNative'
@@ -145,6 +201,13 @@ def run(base, client_root, pid, port, key_path):
                     assert 'FileWatchdog - ' not in (temporary/'settings.ini').read_text('utf-8-sig')
                 if 'rb' in base.parent.name:
                     assert evidence['rootBuilder']['mode'] == ('copy-5.1.1' if edition == 'vr' else 'se-passive-5.1.1')
+            if reduce_se:
+                proof = evidence['profile']
+                assert proof['activationVerified'] and 'update.esm' in {
+                    name.casefold() for name in proof['additionalPrimaryPlugins']}
+                pinned = evidence['profileOrder']
+                assert proof['copiedProfileMods']['projectedHashes']['loadorder.txt'] != pinned['loadorder.txt']
+                assert 'Update.esm' in (temporary / 'loadorder.txt').read_text('utf-8-sig').splitlines()
             vfs = evidence['vfs']
             assert evidence['vfsReady'] and evidence['profileReady']
             count = 4 if row['runtime'] == 'vr-virtual' else len(expected)
@@ -166,6 +229,9 @@ def run(base, client_root, pid, port, key_path):
                 from check_launch import environment_tool
                 environment_tool(base, request, s.state, row, manager,
                                  lambda: client.verify(s.state, key, transport.request, 12))
+                if reduce_se:
+                    assert pinned == {name: sha256((temporary / name).read_bytes()).hexdigest() for name in files}
+                    print('Forced SE masters serialized before the first launch, order still pinned after two', flush=True)
             if (base.parent/'game.before').exists():
                 game = base.parent/'game-copy'
                 assert game.resolve() == game and game.parent == base.parent

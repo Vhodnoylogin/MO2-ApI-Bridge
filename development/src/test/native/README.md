@@ -604,6 +604,29 @@ replacement, unrelated additions and recovery without the organizer.
 This verifies the stand-in process. Actual game output and crash recovery
 are outside the observations.
 
+### Environment regression tests on MO2 2.5.2
+
+Use the native host and the unmodified manager archives in a disposable
+installation. The `test-loader-only` marker is reserved for this fixture.
+On SE without the Python plugin, the test requests only `Higher` and
+`Skyrim.esm`. MO2 still activates additional required masters. Verify
+that `Update.esm` is recorded in the selected copy before dispatch,
+then compare all three hashes with `evidence.profileOrder` again after
+two stand-in processes have exited. The independently computed subset
+hashes in `projectedHashes` must still describe the original projection.
+`compare_control.py` separately replays the host's rewrite and changes
+a comment on disk. That later edit must invalidate authorization.
+
+For the RootDNA fixture, prepare a real deployment in the private root
+using the donor's definition. Verify one live link. For File Watchdog,
+use a real runtime route on the donor and one occupied Overwrite entry.
+With the matching managers installed, `check_environment.py` creates
+a foreign profile lock or a second claim on the same game root. Each
+claim must cause its own refusal, leave no disposable profile and
+dispatch no process. Only after the foreign claims have been removed
+and Overwrite is empty may the lease become ready. Verify that the
+original profile retains its route and the temporary profile has none.
+
 ### Plugin activation and ordering
 
 In a fresh private fixture only, run `check_plugin_edits.py --seed <portable>`
