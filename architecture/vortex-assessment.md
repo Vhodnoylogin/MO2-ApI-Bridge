@@ -143,3 +143,46 @@ not apply MO2 priorities or claim MO2 VFS verification.
    rollback of a private deployment, cancellation, recovery across a
    restart and preservation of unrelated files and settings. No game
    launch or automatic purge is part of this assessment.
+
+## Reopen the isolated test store
+
+The [Windows fixture builder](../development/src/test/check_vortex_state.py)
+uses the installed program in its command-line settings mode. Source evidence
+in the local 2.9.1 main bundle is `main.ts` (private Electron paths),
+`cli.ts` (arguments), `Application.ts` (startup and get/set handlers) and
+`logging.ts`. The Windows build owns the private store format. The test
+never opens its database directly.
+
+From the repository root in a 64-bit Python 3.11+ environment, supply
+an existing physical workspace parent and a new child directory. Example
+for PowerShell, where the variables point at the installed Vortex directory,
+the desired private child directory, and two existing game roots to observe.
+
+```powershell
+$probe = 'development/src/test/check_vortex_state.py'
+$paths = @($application, $privateInstance, '--observe-game', $se, '--observe-game', $vr)
+python -I -B -X utf8 $probe create @paths
+if ($LASTEXITCODE) { throw 'Check the failed initialization before reuse' }
+python -I -B -X utf8 $probe verify @paths
+```
+
+Use `verify` alone on subsequent checks. It refuses an unrecognized
+folder, a different build, linked files or another running Vortex. The
+fixture uses Vortex's test-mode paths and `--user-data` for the child
+process only. Test mode suppresses the normal single-instance lock, which
+is why the process check is necessary. The disposable root holds its
+state and logs in `state`, downloads in `downloads`, and staging in
+`staging/skyrimse` and `staging/skyrimvr`. Association with NXM is off,
+the update channel is `none`, and no personal games are selected.
+
+On 2026-12-31 the initial attempt to set several quoted paths in one
+invocation exited before writing the private state. Separate calls and a
+combined readback worked. Creation and an independent verification each
+confirmed five settings, unchanged NXM handler values and 16,626 filesystem
+observations. The check compares the personal state database, profile and
+settings files by hash, and checks saves and game trees by names, file IDs,
+sizes and timestamps. It does not establish game deployment isolation for
+a future GUI session. No Vortex UI, deployment, game, extension installation
+or changes to personal settings were requested by this probe. Do not
+start the normal Vortex UI under the assumption that a private settings
+store also isolates the Windows Documents folder or the real game root.
