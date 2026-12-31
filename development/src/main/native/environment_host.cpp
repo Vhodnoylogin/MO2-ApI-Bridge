@@ -128,7 +128,7 @@ Options parse(const Change& change, int capacity) {
     const auto& body = change.args;
     const bool prepare = change.route == "/environment/prepare";
     QSet<QString> keys{"expectedInstance","expectedServerBootId","expectedProfile","operationId",RiskKey,"leaseId"};
-    if (prepare) keys.unite({"sourceProfile","runtime","testProfile","vfsPins","orderSha256"});
+    if (prepare) keys.unite({"sourceProfile","runtime","testProfile","vfsPins","orderSha256","saveFixture"});
     for (const auto& name : body.keys()) require(keys.contains(name), "Unsupported environment option: " + name);
     static const QRegularExpression leaseId(R"(\A[0-9a-f]{32}\z)");
     Options options;
@@ -154,6 +154,16 @@ Options parse(const Change& change, int capacity) {
             require(validSha(value), "Invalid profile order hash");
             options.order.insert(file, value.toString().toLower());
         }
+    }
+    if (body.contains("saveFixture")) {
+        const auto pair = body.value("saveFixture").toObject();
+        const auto stem = pair.value("saveStem").toString();
+        static const QRegularExpression safeStem(R"(\A[A-Za-z0-9_-]{1,250}\z)");
+        require(pair.size() == 3 && safeStem.match(stem).hasMatch() && research::validPart(stem) &&
+                validSha(pair.value("essSha256")) && validSha(pair.value("skseSha256")),
+                "Expected one save stem and both fixture SHA-256 values");
+        options.fixture = SaveSpec{stem, pair.value("essSha256").toString().toLower(),
+                                  pair.value("skseSha256").toString().toLower()};
     }
     options.pins = normalize(body.value("vfsPins"), lease, capacity);
     return options;

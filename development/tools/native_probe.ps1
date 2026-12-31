@@ -38,10 +38,10 @@ try {
                  'native_refresh','mod_actions','install_paths','mod_removal','remove_ui','fomod','fomod_files','fomod_xml','archive_listing','archive_scan','fomod_live',
                  'install_context','install_payload','install_audit','install_apply','update_policy',
                  'update_inputs','update_response','update_service','nexus_transport',
-                 'environment_input','environment_links','manager_bindings','environment_plan','managed_profile',
+                 'environment_input','environment_links','manager_bindings','environment_plan','profile_saves','managed_profile',
                  'environment_host','environment_service','guarded_file','environment_return','process_tree','launch_registry')
     $main = $sources.ForEach({"$native\$_.cpp"})
-    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','path_probe','model_probe','game_probe','program_probe','order_probe','environment_probe','file_probe','process_probe','installer_probe','update_probe','update_service_probe','benign_tool').ForEach({"$src\$_.cpp"})
+    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','path_probe','model_probe','game_probe','program_probe','order_probe','environment_probe','save_probe','file_probe','process_probe','installer_probe','update_probe','update_service_probe','benign_tool').ForEach({"$src\$_.cpp"})
     cl.exe @flags @includes /MP4 /c @main @fixtures
     if ($LASTEXITCODE) { throw 'Native plugin compilation failed' }
     $hostObjects = $sources.ForEach({"$_.obj"}) + @('ws2_32.lib','user32.lib')
@@ -85,6 +85,8 @@ try {
     if ($LASTEXITCODE) { throw 'Process fixture link failed' }
     cl.exe /nologo file_probe.obj @hostObjects @libs
     if ($LASTEXITCODE) { throw 'Conditional file fixture link failed' }
+    cl.exe /nologo save_probe.obj @hostObjects @libs
+    if ($LASTEXITCODE) { throw 'Save fixture link failed' }
     cl.exe /nologo environment_probe.obj @hostObjects @libs
     if ($LASTEXITCODE) { throw 'Environment fixture link failed' }
     cl.exe /nologo order_probe.obj @hostObjects @libs
@@ -122,6 +124,8 @@ try {
     .\progress_probe.exe -platform offscreen -platformpluginpath "$qt/plugins/platforms"
     if ($LASTEXITCODE) { throw 'Installer window test failed' }
     & "$src/check_paths.ps1" -Binary ./path_probe.exe
+    .\save_probe.exe
+    if ($LASTEXITCODE) { throw 'Save fixture and custody test failed' }
     .\file_probe.exe
     if ($LASTEXITCODE) { throw 'Conditional file changes failed' }
     .\process_probe.exe

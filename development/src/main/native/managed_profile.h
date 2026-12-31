@@ -1,5 +1,5 @@
 #pragma once
-#include "environment_input.h"
+#include "profile_saves.h"
 #include "change.h"
 
 class QMainWindow;
@@ -21,13 +21,15 @@ class TestProfile {
     void verifyTweaks() const;
 public:
     QString name, original;
+    std::optional<SaveFixture> fixture;
+    void stageFixture(const Layout& host, const SaveSpec& spec);
     QJsonObject donor, previous;
     bool exists() const { return identity.has_value(); }
     void create(const Layout& host, const Lease& lease, const QJsonObject& hashes);
     void verify(const Layout& host, const Lease& lease, bool beforeRun) const;
     void checkOriginal(const Layout& host) const;
     void noteDispatch() noexcept;
-    void discard(const Layout& host);
+    void discard(const Layout& host, const SaveFixture::Claim& claim = {});
     QJsonObject receipt() const;
 };
 

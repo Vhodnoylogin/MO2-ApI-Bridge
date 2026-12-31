@@ -19,6 +19,7 @@ struct Options {
     QString target;
     QJsonObject order;
     QJsonArray pins;
+    std::optional<SaveSpec> fixture;
 };
 Options parse(const Change& change, int capacity);
 QJsonObject observe(OrganizerRead& reader);

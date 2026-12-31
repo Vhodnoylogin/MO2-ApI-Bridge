@@ -210,6 +210,13 @@ void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObje
     checkOriginal(host);
 }
 
+void TestProfile::stageFixture(const Layout& host, const SaveSpec& spec) {
+    require(!fixture && identity && saves && path == join(host.profiles, name) && name != sourceName,
+            "Expected a newly created profile for the save pair");
+    verifyId(path, identity);
+    fixture = SaveFixture::stage(spec, join(profilePath(host, sourceName), "saves"), join(path, "saves"), *saves);
+}
+
 void TestProfile::verifyTweaks() const {
     if (files.contains("initweaks.ini")) return;
     const auto root = research::LocalFolder(path);
@@ -245,7 +252,12 @@ void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun)
     verifyId(path, identity);
     verifyId(join(path, "saves"), saves);
     verifyTweaks();
-    if (beforeRun) require(research::children(join(path, "saves")).isEmpty(), "Unexpected saves in new profile");
+    // An unexpected new save must stop a launch or profile removal. It must
+    // not prevent returning an already deployed Root Builder copy after exit.
+    if (beforeRun) {
+        if (fixture) fixture->check();
+        else require(research::children(join(path, "saves")).isEmpty(), "Unexpected saves in new profile");
+    }
     checkSaveBackup(path, localSavePath);
     const auto flags = disk::profileFlags(host.profiles, name);
     require(flags.value("localSaves") == true && flags.value("localSettings") == true, "Profile is not isolated");
@@ -293,10 +305,12 @@ void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun)
     }
 }
 QJsonObject TestProfile::receipt() const {
-    return {{"testProfile", name}, {"originalProfile", original}, {"sourceOrder", donor},
-            {"profileId", directoryPin(identity)}, {"savesId", directoryPin(saves)}};
+    QJsonObject out{{"testProfile", name}, {"originalProfile", original}, {"sourceOrder", donor},
+                    {"profileId", directoryPin(identity)}, {"savesId", directoryPin(saves)}};
+    if (fixture) out.insert("saveFixture", fixture->receipt());
+    return out;
 }
-void TestProfile::discard(const Layout& host) {
+void TestProfile::discard(const Layout& host, const SaveFixture::Claim& claim) {
     if (!identity) return;
     require(host.profile == original && host.profile != name && path == join(host.profiles, name), "Profile still active");
     const auto parent = research::LocalFolder(host.profiles);
@@ -305,7 +319,7 @@ void TestProfile::discard(const Layout& host) {
         verifyId(path, identity);
         if (saves) {
             verifyId(join(path, "saves"), saves);
-            require(directory.child("saves").entries().isEmpty(), "Unclaimed saves require review");
+            if (!fixture) require(directory.child("saves").entries().isEmpty(), "Unclaimed saves require review");
         }
         checkSaveBackup(path, localSavePath);
         verifyTweaks();
@@ -319,6 +333,7 @@ void TestProfile::discard(const Layout& host) {
                     "Unknown test profile entry retained: " + entry.name);
             remove.append(entry.name);
         }
+        if (fixture) fixture->discard(claim);
         for (const auto& leaf : remove)
             require(QFile::remove(join(path, leaf)), "Cannot remove owned test profile entry");
         if (saves) {

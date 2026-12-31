@@ -95,7 +95,15 @@ QJsonObject Service::status(const Ticket& ticket, QString state, QJsonObject evi
     return row;
 }
 QJsonObject Service::blocked(const Ticket& ticket, const QString& why, bool recovery) const {
-    auto out = status(ticket, "blocked", ticket ? ticket->checks : QJsonObject{});
+    auto evidence = ticket ? ticket->checks : QJsonObject{};
+    if (ticket && ticket->request.fixture) {
+        // A past receipt cannot establish the integrity of a blocked pair.
+        auto profile = evidence.value("profile").toObject();
+        profile.remove("saveFixture");
+        evidence.insert("profile", profile);
+        evidence.insert("profileReady", false);
+    }
+    auto out = status(ticket, "blocked", evidence);
     out.insert("reason", recovery ? "environmentRecovery" : "environmentRefused");
     out.insert("error", why);
     out.insert("applied", false);
@@ -123,7 +131,9 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
     if (writer) writer->record->stage("checkEnvironment");
     return QtConcurrent::run([layout, profile = ticket->profile, lease = ticket->request.lease] {
         profile.verify(layout, lease, true);
-        return inspect(layout, lease);
+        const auto proof = inspect(layout, lease);
+        if (profile.fixture) profile.fixture->audit();
+        return proof;
     }).then(this, [this, ticket, writer, initial, layout, order](const Proof& proof) -> Future {
         check(ticket, writer);
         require(layout.sameHost(sample()) && order == observe(reader), "Environment changed during root audit");
@@ -160,16 +170,29 @@ Future Service::prepare(const Ticket& ticket, const Change& change) {
     require(layout.gameId == (lease.vr() ? "SkyrimVR" : "SkyrimSE"), "Runtime and game do not match");
     change.record->stage("createTestProfile");
     ticket->profile.create(layout, lease, ticket->request.order);
-    check(ticket, change);
-    require(layout.sameHost(sample()), "Source session changed before activation");
-    ticket->passive.suspend(host, layout);
-    profiles::registerTemporary(window, ticket->profile.name, true, change.messages);
-    ticket->registered = true;
-    change.record->stage("selectTestProfile");
-    choose(host, window, change, ticket->profile.name);
-    return settled().then(this, [this, ticket, change](bool idle) {
-        require(idle, "MO2 did not settle on the test profile");
-        return inspectNow(ticket, change, true);
+    auto activate = [this, ticket, change]() -> Future {
+        check(ticket, change);
+        const auto& layout = ticket->before;
+        require(layout.sameHost(sample()), "Source session changed before activation");
+        ticket->profile.checkOriginal(layout);
+        ticket->passive.suspend(host, layout);
+        profiles::registerTemporary(window, ticket->profile.name, true, change.messages);
+        ticket->registered = true;
+        change.record->stage("selectTestProfile");
+        choose(host, window, change, ticket->profile.name);
+        return settled().then(this, [this, ticket, change](bool idle) {
+            require(idle, "MO2 did not settle on the test profile");
+            return inspectNow(ticket, change, true);
+        }).unwrap();
+    };
+    if (!ticket->request.fixture) return activate();
+    change.record->stage("stageSaveFixture");
+    return QtConcurrent::run([profile = ticket->profile, layout, spec = *ticket->request.fixture]() mutable {
+        profile.stageFixture(layout, spec);
+        return profile;
+    }).then(this, [ticket, activate](const TestProfile& staged) {
+        ticket->profile = staged;
+        return activate();
     }).unwrap();
 }
 
@@ -213,7 +236,7 @@ Future Service::release(const Ticket& ticket, const Change& change, const QStrin
                 "Cannot identify managed profile for restoration");
         change.record->stage(failure.isEmpty() ? "restoreProfile" : "rollbackProfile");
         if (observed.profile == profile.name) choose(host, window, change, profile.original);
-        auto finish = settled().then(this, [this, ticket, change, failure](bool idle) {
+        auto claims = settled().then(this, [this, ticket, change](bool idle) -> QFuture<SaveFixture::Claim> {
             require(idle, "MO2 did not settle on the original profile");
             check(ticket, change);
             auto& profile = ticket->profile;
@@ -226,8 +249,19 @@ Future Service::release(const Ticket& ticket, const Change& change, const QStrin
                 profiles::registerTemporary(window, profile.name, false, change.messages);
                 ticket->registered = false;
             }
+            if (!profile.fixture) return QtFuture::makeReadyValueFuture(SaveFixture::Claim{});
+            change.record->stage("verifySaveReturn");
+            return QtConcurrent::run([pair = *profile.fixture] { return pair.claim(); });
+        }).unwrap();
+        auto finish = claims.then(this, [this, ticket, change, failure](const SaveFixture::Claim& claim) {
+            check(ticket, change);
+            const auto currentHost = sample();
+            require(currentHost.sameHost(ticket->before) && ticket->originalOrder == observe(reader),
+                    "Original MO2 state changed before profile removal");
+            auto& profile = ticket->profile;
+            profile.checkOriginal(currentHost);
             const auto receipt = profile.receipt();
-            profile.discard(currentHost);
+            profile.discard(currentHost, claim);
             require(ticket->before.sameHost(sample()) && ticket->originalOrder == observe(reader),
                     "Original MO2 state or active order not restored");
             profile.checkOriginal(currentHost);
