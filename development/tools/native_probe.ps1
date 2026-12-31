@@ -13,6 +13,8 @@ try {
     $env:TEMP = $env:TMP = $out.FullName
     & $Python -I -B "$PSScriptRoot/native_casefold.py" casefold.inc
     if ($LASTEXITCODE) { throw 'Case folding table generation failed' }
+    & $Python -I -B "$PSScriptRoot/native_defaults.py" native_defaults.inc
+    if ($LASTEXITCODE) { throw 'Default configuration generation failed' }
     $exports = dumpbin /nologo /exports $dll | ForEach-Object {
         if ($_ -match '^\s*\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\?\S+)') { $Matches[1] }
     }
@@ -27,11 +29,28 @@ try {
     $includes += "-I$native"
     $sources = @('download_state','download_channel','download_monitor','research_job','local_input','organizer_read',
                  'catalog','http_input','http_server','operations','json_wire','main_jobs',
-                 'research_api','research_selection','session','guarded_close','text')
+                 'research_api','research_selection','session','guarded_close','text',
+                 'host_signals','host_controller','host_config','module_context','research_window')
     $main = $sources.ForEach({"$native\$_.cpp"})
-    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server').ForEach({"$src\$_.cpp"})
+    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check').ForEach({"$src\$_.cpp"})
     cl.exe @flags @includes /MP4 /c @main @fixtures
     if ($LASTEXITCODE) { throw 'Native plugin compilation failed' }
+    $hostObjects = $sources.ForEach({"$_.obj"}) + @('ws2_32.lib','user32.lib')
+    foreach ($tool in 'bridge_tool','research_tool','witness') {
+        $files = if ($tool -eq 'witness') { $src } else { $native }
+        & "$qt\bin\moc.exe" @includes "$files\$tool.cpp" -o "$tool.moc"
+        if ($LASTEXITCODE) { throw "moc failed for $tool" }
+        cl.exe @flags @includes /c "$files\$tool.cpp"
+        if ($LASTEXITCODE) { throw "Failed to compile $tool" }
+    }
+    cl.exe /nologo /LD bridge_tool.obj @hostObjects /Fe:mo2aibridge-native.dll @libs /Brepro
+    if ($LASTEXITCODE) { throw 'Native Bridge link failed' }
+    cl.exe /nologo /LD research_tool.obj module_context.obj catalog.obj /Fe:mo2aibridge-research.dll @libs /Brepro
+    if ($LASTEXITCODE) { throw 'Native Research tool link failed' }
+    cl.exe /nologo /LD witness.obj /Fe:witness.dll @libs /Brepro
+    if ($LASTEXITCODE) { throw 'Native witness link failed' }
+    cl.exe /nologo host_config_check.obj @hostObjects @libs
+    if ($LASTEXITCODE) { throw 'Configuration fixture link failed' }
     foreach ($role in 'BRIDGE','RESEARCH','INSTALLER') {
         $extra = @()
         if ($role -eq 'BRIDGE') { $extra = @('live.obj','download_state.obj','download_channel.obj','download_monitor.obj') }

@@ -1,10 +1,22 @@
-# Native Bridge compatibility probe
+# Native Bridge development and compatibility tests
 
-Test binaries only. Never ship these in the Python distribution. The two tools
+Build these apart from the Python distribution. The two prototype tools
 read the selected profile and resolve Skyrim.esm when invoked. The installer
 declines every archive. The loader tests plugin discovery, casts, invalid host
 rejection, metadata and unloading without launching MO2. Real menu registration,
-organizer access and shutdown still require a separate test in MO2.
+organizer access and shutdown require a separate test in MO2.
+
+The same build now produces the native host (mo2aibridge-native.dll), the
+optional menu (mo2aibridge-research.dll), and a separate test-only
+witness.dll. Build the worker with native_research.ps1. Neither plugin needs
+Python at runtime. Only the host owns the listener and starts the worker.
+Do not deploy this partial implementation over an active Python installation.
+Never distribute the witness, ABI probes, fixture clients or server doubles.
+
+Run host_config_check.exe with the MO2 and dlls directories on PATH and a
+writable local temporary directory that supports hard links. It tests module
+identification, first-run configuration and atomic credential replacement,
+including another boot's replacement key and a hard link to an older key.
 
 Use an x64 Visual Studio Developer PowerShell (tested with MSVC 14.51.36231).
 In a dedicated SDK directory place these dependencies:
@@ -245,3 +257,43 @@ produced the expected gaps in both implementations and was excluded.
 | probe_INSTALLER.dll | 0e8952b9e13241a83d2266653753d3572ebfc45da7baa01eee3039b9fd6f1357 |
 | probe_RESEARCH.dll | f80c4064e49501a7e1e5d77b088ec38df41205aa5856f6d4adc902f495c15bd2 |
 | research_worker.exe | ef0fb57b5a524b1563e99d22471ad0f222a2ec53fcf7701719f5b1abe31ebc02 |
+
+## Native host and menu in MO2 on 2026-12-31
+
+Use a private, offline, portable copy of MO2 in a shared queue reservation.
+The fixture is named native-test-se or native-test-vr and selects Bridge Native.
+Use the same order, providers and fake files as check_live.py. Disable the
+Python loader. Put the two native tools, witness and installer probe under
+plugins, locale under plugins/mo2aibridge and the worker and manifest under
+plugins/mo2aibridge/research. The manifest fields follow compare_session.py.
+Set researchAccess to true in the fixture, reserve the first TCP port, set
+MO2_BRIDGE_PROBE_ROOT to that portable directory only and start the full
+ModOrganizer.exe without arguments. The witness refuses external launches.
+Wait for ready.json, both credentials and a matching instance and process
+identity. Run this from the repository with a separate Python interpreter.
+
+    python -B -I development/src/test/native/check_host.py <portable> <Autotest-parent> <Research-reference-parent> <pid> <port> <full-key-path>
+
+The test reads only the observation credential. The test owner handles the
+guarded close independently, checks exit, restores host registrations, then
+releases the original ticket. Do not copy the witness into a user installation.
+
+MO2 2.5.2.0 with Qt 6.7.1 loaded the native tools on both editions. Process
+module checks excluded Python. Installed Autotest 0.9.0 used its Research
+client via loopback. All six modes plus pinned VFS verification matched the
+Python reference. Only the download heartbeat tick was allowed to advance
+between successive reads. Both 256-path calls succeeded and 257 failed.
+All eleven event subscriptions succeeded. Each run used the second port.
+The witness observed no dialog before triggering the actual tool menu.
+The UI job matched HTTP by job, boot, instance and full result. The row
+count, first card and rule filter also matched. No external run was requested.
+
+| Private host | Findings | 30 ms timer ticks | Longest interval | Compatibility SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| SE | 242 | 326 | 60 ms | 3ce5079996241f747faae3f1c8508b7a1d48db72f92d8ba14bee87b977c82a34 |
+| VR | 239 | 306 | 64 ms | 5d09c9165b5427d4dedc6942430ef2b484fda1fff9ac3778496f11825d954674 |
+
+The hashes include fixture paths. Guarded close at idle sequence 2, exit code 0,
+removal of both issued keys, verified restoration and queue closure succeeded
+for both. The installed MO2 plugins and user profiles were left untouched.
+These results cover Research integration, not dispatching a game from Autotest.

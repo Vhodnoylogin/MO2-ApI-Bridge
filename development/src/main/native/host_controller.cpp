@@ -1,0 +1,154 @@
+#include "host_controller.h"
+#include <imoinfo.h>
+#include <QAction>
+#include <QApplication>
+#include <QMessageBox>
+#include <QPushButton>
+
+namespace bridge {
+HostController::HostController(MOBase::IOrganizer& organizer, Catalog catalog, QObject* parent)
+    : QObject(parent), host(organizer), messages(std::move(catalog)), hooks(host, this) {
+    QPointer<HostController> self(this);
+    if (!host.onUserInterfaceInitialized([self](QMainWindow* main) { if (self) self->ready(main); }))
+        throw std::runtime_error("Cannot register MO2 initialization callback");
+    connect(qApp, &QCoreApplication::aboutToQuit, this, [this] {
+        quitting = true;
+        stop();
+    });
+}
+
+HostController::~HostController() {
+    quitting = true;
+    if (analysis) delete analysis.data();
+    stop();
+}
+
+void HostController::ready(QMainWindow* main) {
+    if (!main || window || quitting) return;
+    window = main;
+    auto* action = new QAction(main);
+    action->setObjectName(AnalysisAction);
+    connect(action, &QAction::triggered, this, &HostController::showAnalysis);
+    connect(this, &QObject::destroyed, action, &QObject::deleteLater);
+    connect(main, &QObject::destroyed, this, [this] { quitting = true; stop(); });
+    try { start(); }
+    catch (const std::exception& e) { qWarning() << PluginName << e.what(); }
+    catch (...) { qWarning() << PluginName << "could not start"; }
+}
+
+Host HostController::bind(const HostConfig& config) {
+    Host bindings;
+    bindings.profile = [this] { return host.profileName(); };
+    bindings.roots = [this](const QString& mode) { return hostRoots(host, mode); };
+    bindings.ping = [this] {
+        auto result = pingHost(host, window, hooks);
+        result.insert("downloadActivity", downloads->snapshot());
+        return result;
+    };
+    bindings.activity = [this] { return downloads->snapshot(); };
+    bindings.refreshDownloads = [this] { downloads->refresh(); };
+    bindings.canClose = [this] {
+        return !quitting && window && window->isEnabled() && !QApplication::activeModalWidget() &&
+               !QApplication::activePopupWidget();
+    };
+    bindings.closeWindow = [this] { if (window && !quitting) window->close(); };
+    bindings.read = [this, budget=config.verifyBytes, timeout=config.verifyMs](const QString& path, const QJsonObject& args) {
+        if (path == "/snapshot") return QtFuture::makeReadyValueFuture(reader->snapshot());
+        if (path == "/vfs/lookup") return QtFuture::makeReadyValueFuture(reader->lookup(args));
+        if (path == "/vfs/verify") return reader->verify(args, budget, timeout);
+        throw std::invalid_argument("Unknown organizer read");
+    };
+    return bindings;
+}
+
+void HostController::start() {
+    if (session) return;
+    if (quitting || !window) throw std::runtime_error("MO2 unavailable");
+    if (!hooks.mutations.readable()) throw std::runtime_error("Earlier Bridge session still draining");
+    for (const auto& old : std::as_const(retired))
+        if (!old->terminal()) throw std::runtime_error("Operation still draining");
+    HostConfig config(messages);
+    if (retired.size() >= config.options.maxOperations) throw std::runtime_error("Operation capacity exhausted");
+    auto& options = config.options;
+    options.profiles = hostRoots(host, {}).value("profiles").toString();
+    options.instance = profilesIdentity(options.profiles);
+    auto wanted = host.pluginSetting(PluginName, "port").toInt();
+    if (!wanted) wanted = config.port;
+    if (wanted < 1 || wanted > 65535) throw std::runtime_error("Invalid Bridge port");
+    http::Settings settings;
+    settings.limits = config.limits;
+    settings.token = Credential::generate();
+    if (config.researchAccess) settings.researchToken = "research-" + Credential::generate();
+    const auto directory = dataDirectory();
+    try {
+        downloads = std::make_unique<DownloadMonitor>(host, window, options.instance, options.boot, this,
+            [this](const QJsonObject& state) {
+                hooks.events.add("downloads." + state.value("state").toString(), {}, state);
+            });
+        reader = std::make_unique<OrganizerRead>(host, options.instance, options.boot,
+            [this] { return hooks.mutations.observation(); }, this);
+        session = std::make_unique<Session>(options, bind(config), hooks.mutations, hooks.events, this);
+        session->log().retain(retired);
+        port = session->start(settings, quint16(wanted), config.attempts);
+        if (!port) throw std::runtime_error("No loopback port available");
+        full.publish(directory, port, wanted, settings.token);
+        if (config.researchAccess) research.publish(directory, port, wanted, settings.researchToken);
+    } catch (...) {
+        stop();
+        throw;
+    }
+}
+
+void HostController::stop() {
+    if (session) {
+        session->stop();
+        retired = session->log().retire();
+        session.reset();
+    }
+    full.clear();
+    research.clear();
+    reader.reset();
+    downloads.reset();
+    port = 0;
+}
+
+void HostController::showAnalysis() {
+    if (!window || quitting) return;
+    try {
+        if (!analysis) {
+            analysis = new ProfileAnalysis(window, messages,
+                [this] { return session ? &session->researchApi() : nullptr; }, [this] { return host.profileName(); });
+            connect(analysis, &QDialog::finished, this, [this] { analysis.clear(); });
+            analysis->start();
+        }
+        analysis->showNormal();
+        analysis->raise();
+        analysis->activateWindow();
+    } catch (const std::exception& e) { qWarning() << PluginName << e.what(); }
+    catch (...) { qWarning() << PluginName << "Research dialog unavailable"; }
+}
+
+void HostController::display() {
+    if (quitting || !window) return;
+    const auto title = messages("plugin.displayName");
+    try { start(); }
+    catch (const std::exception& e) {
+        QMessageBox::critical(window, title, messages("dialog.startFailed",
+            {{"error", QString::fromUtf8(e.what())}, {"log", "MO2"}}));
+        return;
+    }
+    const auto pending = hooks.pendingLaunches();
+    if (!pending.isEmpty() && QMessageBox::question(window, title, messages("dialog.stuck", {{"run", pending.join('\n')}}),
+        QMessageBox::Reset | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Reset) hooks.resetLaunches();
+    if (!session || !window) return;
+    QMessageBox box(window);
+    box.setWindowTitle(title);
+    box.setTextFormat(Qt::PlainText);
+    box.setText(messages("dialog.listening", {{"port", QString::number(port)}, {"token", full.location()},
+                                             {"state", messages("dialog.running")}}));
+    const auto* halt = box.addButton(messages("dialog.stopButton"), QMessageBox::DestructiveRole);
+    box.addButton(QMessageBox::Close);
+    box.exec();
+    if (box.clickedButton() == halt) stop();
+}
+}

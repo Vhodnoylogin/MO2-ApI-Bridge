@@ -1,0 +1,206 @@
+"""Drive the actual tools on a reserved, offline native-test-* MO2 fixture.
+
+The owner of the queue ticket starts and stops the host. This check runs no
+program, changes no MO2 configuration and cannot request a shutdown.
+"""
+from hashlib import sha256
+from http.client import HTTPConnection
+import json
+from pathlib import Path
+import re
+import sys
+from time import monotonic, sleep
+from unittest.mock import patch
+
+
+def encode(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()
+
+
+def call(port, key, route, body=None, status=200):
+    conn = HTTPConnection('127.0.0.1', port, timeout=20)
+    try:
+        headers = {'X-Token': key}
+        payload = None if body is None else encode(body)
+        conn.request('GET' if body is None else 'POST', '/' + route, payload, headers)
+        reply = conn.getresponse()
+        result = json.loads(reply.read())
+        if reply.status != status:
+            raise AssertionError((route, reply.status, status, str(result)[:300]))
+        return result
+    finally:
+        conn.close()
+
+
+def wait_for(get, seconds=60):
+    end = monotonic() + seconds
+    while monotonic() < end:
+        value = get()
+        if value:
+            return value
+        sleep(.08)
+    raise TimeoutError(get)
+
+
+def run(base, client_root, reference, pid, port, key_path):
+    assert base.name in ('native-test-se', 'native-test-vr') and (base / 'portable.txt').is_file()
+    sys.path[:0] = [str(client_root.resolve()), str(reference.resolve())]
+    import skyrim_autotest
+    from skyrim_autotest import research
+    from mo2aibridge_research import saved_profiles, worker
+    edition = base.name[-2:]
+    profile = 'Bridge Native'
+    ready = json.loads((base / 'ready.json').read_bytes())
+    assert ready['pid'] == pid and Path(ready['base']) == base
+    assert ready['bridge'] and ready['installer'] and ready['menu'].startswith('Research'), ready
+    assert ready['mo2'].startswith('2.5.2') and ready['qt'] == '6.7.1'
+    token = (key_path.parent / ('research-' + key_path.name)).read_text('ascii')
+    assert re.fullmatch('research-[a-f0-9]{32}', token)
+
+    def api(route, body=None, expected=200):
+        return call(port, token, route, body, expected)
+
+    first = api('session?include=ping')
+    assert first['mo2Pid'] == pid and Path(first['profilesPath']) == base / 'profiles'
+    assert first['instanceId'] == sha256(str(base / 'profiles').lower().encode()).hexdigest()
+    assert first['ping']['profile'] == profile and first['ping']['busyKnown'] and first['ping']['busy'] is None
+    assert first['bridgeBuildSha256'] == sha256((base / 'plugins/mo2aibridge-native.dll').read_bytes()).hexdigest()
+    caps = first['capabilities']
+    assert caps['guardedMO2Close'] and caps['sessionPing'] and caps['vfsBatchPathLimit'] == 256
+    assert caps['research']['available'] and caps['research']['requiresPython'] is None
+    manifest = key_path.parent / 'research/manifest.json'
+    assert caps['research']['manifestSha256'] == sha256(manifest.read_bytes()).hexdigest()
+    api('window', {}, 403)
+    api('operations', expected=403)
+    call(port, 'wrong-key', 'session', status=403)
+    history = api('events?after=0')
+    assert history['serverBootId'] == first['serverBootId'] and history['downloadActivity']['pid'] == pid
+    print('HTTP identity, manifest, access; Autotest', skyrim_autotest.__version__, 'hooks', history['hooks'], flush=True)
+    target = dict(expectedInstance=first['instanceId'], expectedServerBootId=first['serverBootId'],
+                  expectedProfile=profile)
+    paths = ['BridgeNative/' + p for p in ('тест.txt', 'removed.txt', 'absent.txt', 'override.txt')]
+    known = {0: base / 'mods/Higher' / paths[0], 3: base / 'overwrite' / paths[3]}
+    pins = [dict(path=p, real=str(known[i]), sha256=sha256(known[i].read_bytes()).hexdigest())
+            if i in known else dict(path=p, absent=True) for i, p in enumerate(paths)]
+    batch = paths + [f'BridgeNative/absent-{i}.nif' for i in range(252)]
+    for route in ('vfs/lookup', 'vfs/verify'):
+        files = api(route, dict(target, paths=batch))['files']
+        assert len(files) == 256 and all(row['status'] == 'not-found' for row in files[4:])
+        for i, file in known.items():
+            assert Path(files[i]['real']) == file
+            if route.endswith('verify'):
+                assert files[i]['sha256'] == pins[i]['sha256']
+        api(route, dict(target, paths=batch+['too-many.nif']), 400)
+        api(route, dict(target, paths=paths, expectedProfile='Other'), 400)
+    print('Real VFS lookup + verify 256, 257 rejected, stale target rejected', flush=True)
+    connection = dict(port=port, token=token, profiles_path=base/'profiles', edition=edition,
+                      expected_instance=first['instanceId'], expected_boot_id=first['serverBootId'],
+                      expected_profile=profile)
+
+    def run_job(data):
+        start = api('research/start', dict(data, **target))
+        route = 'research/status?id=' + start['id']
+
+        def read():
+            value = api(route + '&select=summary')
+            return value if value['terminal'] else None
+
+        ended = wait_for(read)
+        assert ended['state'] == 'done', str(ended)[:330]
+        result = api(route)
+        for key in ('id', 'profile', 'mode', 'instanceId', 'serverBootId', 'activeProfile', 'manifestSha256'):
+            assert result[key] == start[key]
+        return result
+
+    def native_read(_port, route, body=None, **kwargs):
+        assert route.split('?')[0] in ('session', 'ping', 'events', 'snapshot', 'vfs/lookup', 'vfs/verify')
+        return api(route, body)
+
+    roots = saved_profiles.layout(base)['paths']
+    previous = None
+    projection = None
+    requests = (('saved', {}), ('project', dict(paths=['Data/'+p for p in paths], view='vfs')),
+                ('downloads', {}), ('observe', dict(paths=paths)), ('observe', dict(pins=pins)),
+                ('generators', {}), ('compatibility', {}))
+    for index, (mode, args) in enumerate(requests):
+        if index > 1 and (index - 1) % caps['research']['history'] == 0:
+            api('research/status?id=' + previous['id'], expected=400)
+            fresh = run_job(dict(mode='saved', profile=profile))
+            assert encode(fresh['result']) == encode(previous['result'])
+            previous = fresh
+        body = dict(mode=mode, profile=profile, **args)
+        if previous is not None:
+            body['savedId'] = previous['id']
+        if mode == 'compatibility':
+            actual = research.compatibility(**connection, profile=profile, saved_id=previous['id'])
+        else:
+            job = run_job(body)
+            actual = job['result']
+        with patch.object(worker, 'native_read', native_read):
+            expected = worker.analyze(instance=str(base), roots=roots, request=body,
+                                      previous=previous['result'] if previous else None,
+                                      endpoint=dict(token='local-test', port=port))
+        if mode == 'observe':
+            # The reference is a separate live read. Only the download heartbeat
+            # can advance without a new event or a different VFS observation.
+            now = expected['events']['downloadActivity']
+            previous_tick = actual['events']['downloadActivity']['updatedTickMs']
+            assert now['updatedTickMs'] >= previous_tick
+            now['updatedTickMs'] = previous_tick
+        if encode(expected) != encode(actual):
+            def difference(a, b, path=''):
+                if isinstance(a, dict) and isinstance(b, dict) and a.keys() == b.keys():
+                    return next(difference(a[k], b[k], path+'/'+k) for k in a if encode(a[k]) != encode(b[k]))
+                if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+                    return next(difference(x, y, path+'/'+str(i)) for i, (x, y) in enumerate(zip(a, b))
+                                if encode(x) != encode(y))
+                return path, str(a)[:120], str(b)[:120]
+            raise AssertionError((mode, difference(expected, actual)))
+        if mode == 'saved':
+            previous = job
+        if mode == 'project':
+            projection, = actual['profiles']
+        if mode == 'observe' and 'paths' in args:
+            for i, row in enumerate(actual['files']):
+                prediction = projection['selected']['Data/' + paths[i]]
+                if i in known:
+                    assert Path(row['real']) == Path(prediction['providers'][0]['path']) == known[i]
+                    assert row['origins'] == prediction['expectedOrigins']
+                else:
+                    assert prediction is None and row['status'] == 'not-found'
+        if mode == 'observe' and 'pins' in args:
+            assert actual['complete'] and actual['verification']
+        if mode == 'compatibility':
+            assert actual['readComplete'] and not actual['projectionIssues']
+            print('Compatibility', sha256(encode(actual)).hexdigest(), flush=True)
+        elif mode == 'generators':
+            assert actual['readComplete'] and actual['alternativesComplete']
+        else:
+            assert actual['complete']
+        print(mode, 'match', flush=True)
+
+    (base / 'menu.json').write_bytes(encode(dict(pid=pid, action='check')))
+    wait_for(lambda: (base / 'ui.json').is_file())
+    ui = json.loads((base / 'ui.json').read_bytes())
+    assert ui['silent'] and ui['programs'] == 0 and ui['ticks'] > 1
+    identifier = re.search('([a-f0-9]{32})$', ui['identity'])
+    assert identifier and ui['count'], ui['summary']
+    route = 'research/status?id=' + identifier[1]
+    gui = api(route)
+    assert gui['state'] == 'done' and gui['activeProfile'] == gui['profile'] == profile
+    assert gui['serverBootId'] == first['serverBootId'] and gui['instanceId'] == first['instanceId']
+    assert encode(gui['result']) == encode(actual)
+    row, = actual['profiles']
+    rows = row['findings']
+    assert len(rows) == ui['rows'] and ui['count'] == f'{len(rows)} / {len(rows)}'
+    if rows:
+        assert rows[0]['subject'] == ui['subject'] and rows[0]['rule'] == ui['rule']
+        advice = actual['recommendations'][ui['rule']]
+        assert ui['details'].startswith(advice + '\n\n') and json.loads(ui['details'][len(advice):]) == rows[0]
+        page = api(route + '&select=/profiles/0/findings&q=' + ui['rule'])
+        assert ui['filtered'] == f'{page["total"]} / {len(rows)}'
+    print('UI', ui['menu'], ui['summary'], 'matching job, rows and detail', ui['ticks'], ui['worstMs'], flush=True)
+
+
+if __name__ == '__main__':
+    run(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5]), Path(sys.argv[6]))

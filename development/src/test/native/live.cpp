@@ -1,4 +1,5 @@
 #include "live.h"
+#include "live_fixture.h"
 #include "download_monitor.h"
 #include <QAction>
 #include <QApplication>
@@ -10,24 +11,9 @@
 #include <QUuid>
 
 namespace {
-QString canonical(const QString& path) {
-    return QFileInfo(path).canonicalFilePath();
-}
-
-bool fixture(MOBase::IOrganizer& host, const QString& root) {
-    return !root.isEmpty() && QFileInfo(root).fileName().startsWith("native-test-") &&
-        host.profileName() == "Bridge Native" && canonical(host.basePath()) == root &&
-        canonical(host.profilePath()) == root + "/profiles/Bridge Native" &&
-        canonical(host.downloadsPath()) == root + "/downloads" &&
-        canonical(host.modsPath()) == root + "/mods" &&
-        canonical(host.overwritePath()) == root + "/overwrite";
-}
-
-bool save(const QString& path, const QJsonObject& result) {
-    QSaveFile out(path);
-    const auto data = QJsonDocument(result).toJson(QJsonDocument::Compact);
-    return out.open(QIODevice::WriteOnly) && out.write(data) == data.size() && out.commit();
-}
+using live::canonical;
+using live::fixture;
+using live::save;
 
 class Session final : public QObject {
     MOBase::IOrganizer& host;
