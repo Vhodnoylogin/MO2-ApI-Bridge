@@ -106,7 +106,10 @@ void LocalFolder::descend(const QString& name) {
         directory = childPath(directory, name);
         if (!exists()) return;
     }
-    const auto h = CreateFileW(extended(directory).c_str(), FILE_READ_ATTRIBUTES,
+    // On NTFS an attributes-only handle permits removal even without
+    // FILE_SHARE_DELETE. Request traversal so the sharing contract really
+    // holds for every directory in this chain until the last reader exits.
+    const auto h = CreateFileW(extended(directory).c_str(), FILE_READ_ATTRIBUTES | FILE_TRAVERSE,
         FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
         FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     if (h == INVALID_HANDLE_VALUE) {

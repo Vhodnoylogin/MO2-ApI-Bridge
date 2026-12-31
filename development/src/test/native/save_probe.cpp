@@ -175,7 +175,41 @@ void scenario(const QString& runtime, const QString& fault) {
         CloseHandle(h);
         check(ok && files::stamp(other) == stamp, "did not preserve metadata");
     }
-    if (!fault.isEmpty() && fault != "late") {
+    if (fault == "locked-setting" || fault == "locked-folder" || fault == "locked-root") {
+        layout.profile = selected;
+        const auto settings = join(profilePath(layout, profile.name), "settings.ini");
+        if (fault == "locked-setting") {
+            const auto h = CreateFileW(reinterpret_cast<LPCWSTR>(settings.utf16()), GENERIC_READ, FILE_SHARE_READ,
+                                       nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+            check(h != INVALID_HANDLE_VALUE, "lock a profile file");
+            reject([&] { profile.discard(layout, pair.claim()); });
+            CloseHandle(h);
+            check(readFile(to) == ess && readFile(other) == skse, "partial teardown under a locked setting");
+            pair.audit();
+        } else {
+            {
+                const research::LocalFolder held(fault == "locked-root" ? profilePath(layout, profile.name) : path);
+                reject([&] { profile.discard(layout, pair.claim()); });
+            }
+            check(profile.exists(), "unexpected release of a held directory");
+            check(!QFileInfo::exists(settings), "profile teardown never started");
+            if (fault == "locked-root") {
+                check(!QFileInfo::exists(path), "saves directory left in locked root");
+                write(settings, "late");
+                reject([&] { profile.discard(layout, pair.claim()); });
+                check(readFile(settings) == "late" && QFile::remove(settings), "late setting removed");
+            } else {
+                check(research::children(path).isEmpty(), "expected an empty locked directory");
+                // A late same-name replacement must never become an owned copy.
+                write(to, ess);
+                reject([&] { profile.discard(layout, pair.claim()); });
+                check(readFile(to) == ess, "replacement removed after partial teardown");
+                check(QFile::remove(to), "retire replacement fixture");
+            }
+        }
+        profile.discard(layout, pair.claim());
+        check(!profile.exists() && !QFileInfo::exists(path), "retry did not finish cleanup");
+    } else if (!fault.isEmpty() && fault != "late") {
         reject([&] { pair.audit(); });
         profile.verify(layout, lease, false);
         layout.profile = selected;
@@ -204,14 +238,17 @@ int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     try {
         formats();
+        int lifecycles = 0;
         for (const auto* runtime : {"se", "vr-virtual", "vr-hardware"}) {
             for (const auto* fault : {"ordinary", "bad-ess", "bad-skse", "missing", "linked-source", "collision",
-                                       "", "source-changed", "replaced", "linked-copy", "new-save", "digest", "late"}) {
+                                       "", "source-changed", "replaced", "linked-copy", "new-save", "digest", "late",
+                                       "locked-setting", "locked-folder", "locked-root"}) {
+                ++lifecycles;
                 try { scenario(runtime, fault); }
                 catch (...) { std::cerr << runtime << " case '" << fault << "': "; throw; }
             }
         }
-        std::cout << "Save pair: three runtimes, 39 profile lifecycles and " << refused << " expected refusals\n";
+        std::cout << "Save pair: three runtimes, " << lifecycles << " profile lifecycles and " << refused << " expected refusals\n";
         return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

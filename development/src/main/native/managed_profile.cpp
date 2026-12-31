@@ -1,5 +1,7 @@
 #include "managed_profile.h"
 #include "profile_actions.h"
+#include "guarded_file.h"
+#include <vector>
 #include "host_files.h"
 #include "text.h"
 #include <QDir>
@@ -321,30 +323,40 @@ void TestProfile::discard(const Layout& host, const SaveFixture::Claim& claim) {
             verifyId(join(path, "saves"), saves);
             if (!fixture) require(directory.child("saves").entries().isEmpty(), "Unclaimed saves require review");
         }
-        checkSaveBackup(path, localSavePath);
-        verifyTweaks();
-        QStringList remove;
+        using Entry = bridge::files::OwnedFile;
+        std::vector<std::pair<QString, std::unique_ptr<Entry>>> claims;
+        QMap<QString, research::FileStamp> documents;
         for (const auto& entry : directory.entries()) {
             if (saves && !entry.redirected && entry.directory && entry.name == "saves") continue;
             const auto leaf = entry.name.toLower();
             require(!entry.directory && !entry.redirected &&
                     (files.contains(leaf) || leaf == "savepath.ini" || leaf == "lockedorder.txt" || leaf == "archives.txt" ||
-                     leaf == "skyrimcustom.ini" || (leaf == "initweaks.ini" && generatedTweaks)) && linkCount(join(path, entry.name)) == 1,
+                     leaf == "skyrimcustom.ini" || (leaf == "initweaks.ini" && generatedTweaks)),
                     "Unknown test profile entry retained: " + entry.name);
-            remove.append(entry.name);
+            const auto stamp = directory.stamp(entry.name);
+            documents.insert(entry.name, stamp);
+            claims.emplace_back(entry.name, std::make_unique<Entry>(join(path, entry.name), stamp));
+        }
+        if (remainingDocuments) {
+            require(*remainingDocuments == documents, "Test documents changed during interrupted cleanup");
+        } else {
+            checkSaveBackup(path, localSavePath);
+            verifyTweaks();
+            remainingDocuments = documents;
         }
         if (fixture) fixture->discard(claim);
-        for (const auto& leaf : remove)
-            require(QFile::remove(join(path, leaf)), "Cannot remove owned test profile entry");
+        for (const auto& [leaf, file] : claims) {
+            file->discard();
+            remainingDocuments->remove(leaf);
+        }
         if (saves) {
-            verifyId(join(path, "saves"), saves);
-            require(QDir(path).rmdir("saves"), "Cannot remove private saves directory");
+            bridge::files::discardEmpty(join(path, "saves"), *saves);
             saves.reset();
         }
         require(directory.entries().isEmpty(), "New item appeared during test profile cleanup");
     }
-    verifyId(path, identity);
-    require(QDir(host.profiles).rmdir(name) && !parent.child(name).exists(), "Owned test profile not removed");
+    bridge::files::discardEmpty(path, *identity);
+    require(!parent.child(name).exists(), "Owned test profile not removed");
     identity.reset();
 }
 

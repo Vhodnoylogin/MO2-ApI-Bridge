@@ -110,7 +110,7 @@ def lifecycle(api, first, profiles, edition):
     refused = api('environment/prepare', mismatch)
     assert not refused['applied'] and refused['evidence']['vfs']['mismatches'] == 1, refused
     assert not folder.exists() and before == contents(profiles)
-    for disturb in (False, True):
+    for disturb in (None, 'locked', 'extra'):
         prepare = dict(body(first), **fields, saveFixture=FIXTURE)
         lease = prepare['leaseId']
         row = api('environment/prepare', prepare)
@@ -126,7 +126,14 @@ def lifecycle(api, first, profiles, edition):
             prepared(api('environment'), local)
             prepared(api('test/authorize', body(first, target, lease)), local)
         active = target
-        if disturb:
+        if disturb == 'locked':
+            with (folder/'settings.ini').open('rb'):
+                locked = api('environment/restore', body(first, target, lease), 500)
+                assert locked['state'] == 'blocked' and locked['recoveryRequired'] and not locked['ready']
+            assert (local/'Trial.ess').read_bytes() == b'test-ess'
+            assert (local/'Trial.skse').read_bytes() == b'test-skse'
+            active = api('environment')['profile']
+        if disturb == 'extra':
             extra = local/'new.ess'
             with extra.open('xb') as stream:
                 stream.write(b'new')
@@ -152,6 +159,7 @@ def lifecycle(api, first, profiles, edition):
             active = retained['profile']
         result = api('environment/restore', body(first, active, lease))
         prepared(result, local, 'restored')
+        assert result['evidence']['profile'] == row['evidence']['profile']
         prepared(api('environment'), local, 'restored')
         assert not folder.exists() and contents(profiles) == before
         expired = api('environment/prepare', dict(prepare, operationId=token_hex(16)))

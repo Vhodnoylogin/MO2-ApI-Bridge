@@ -98,6 +98,21 @@ void returnTest(const QString& root) {
     check(scan(host.game, Kind::Game) == proof.original && readFile(old) == "original" && !QFile::exists(journal));
     std::cout << "Manifest, identity, backup, conflict, original and nested directory return passed\n";
 }
+void directoryLock(const QString& root) {
+    const auto child = research::childPath(root, "directory");
+    const auto grandchild = research::childPath(child, "held");
+    check(QDir().mkpath(grandchild));
+    const auto expected = research::LocalFolder(grandchild).id();
+    {
+        const research::LocalFolder hold(grandchild);
+        if (!denied([&] { files::discardEmpty(grandchild, expected); }))
+            throw std::logic_error("Identity-only directory handle allowed a delete");
+        check(!QDir(root).rename("directory", "moved"));
+        check(hold.id() == expected && research::LocalFolder(grandchild).id() == expected);
+    }
+    files::discardEmpty(grandchild, expected);
+    check(QDir(root).rmdir("directory"));
+}
 void test(const QString& folder) {
     const auto path = research::childPath(folder, QString::fromUtf8("Проверка.txt"));
     const QByteArray input("one"), output("longer\0two", 10);
@@ -122,6 +137,7 @@ int main(int argc, char** argv) {
     try {
         QTemporaryDir temp(QCoreApplication::applicationDirPath() + "/guard-XXXXXX");
         check(temp.isValid());
+        directoryLock(research::localPath(temp.path()));
         test(research::localPath(temp.path()));
         returnTest(research::localPath(temp.path()));
         std::cout << "Conditional file replacement, busy, stale, digest and cleanup passed\n";

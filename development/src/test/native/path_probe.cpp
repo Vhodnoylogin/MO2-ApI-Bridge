@@ -1,6 +1,8 @@
 #include "mod_observation.h"
 #include "organizer_lists.h"
 #include "path_analysis.h"
+#include "profile_saves.h"
+#include "text.h"
 #include <ipluginlist.h>
 #include <QCoreApplication>
 #include <QDir>
@@ -150,6 +152,34 @@ void scenarios(const QString& root) {
     std::cout << "\nStable 256, nine rejected batches, both host samples on Qt\n";
 }
 
+void savePaths(const QString& root) {
+    using namespace bridge::environment;
+    const auto pack = research::localPath(root);
+    const auto outside = join(research::localPath(QFileInfo(root).dir().absolutePath()), "Outside");
+    const auto origin = join(outside, "sub"), local = join(pack, "empty");
+    const SaveSpec spec{"Pair", research::sha256("one"), research::sha256("one")};
+    const auto ownId = research::LocalFolder(local).id();
+    const auto outsideId = research::LocalFolder(join(outside, "empty")).id();
+    const auto blocked = [&](const QString& source, const QString& target, research::DirectoryId id) {
+        try { SaveFixture::stage(spec, source, target, id); }
+        catch (const std::exception&) { return; }
+        throw std::logic_error("Accepted a redirected or substituted save directory");
+    };
+    blocked(join(pack, "redirect/sub"), local, ownId);
+    blocked(origin, join(pack, "redirect/empty"), outsideId);
+    blocked(origin, local, outsideId);
+    check(research::children(local).isEmpty() && research::children(join(outside, "empty")).isEmpty(),
+          "A failed save request wrote through a junction");
+    // The same pair works at the real path. The negative cases did not
+    // merely reject missing data or the request itself.
+    auto verified = SaveFixture::stage(spec, origin, local, ownId);
+    verified.audit();
+    verified.discard(verified.claim());
+    check(research::children(local).isEmpty() && readFile(join(origin, "Pair.ess")) == "one" &&
+          readFile(join(origin, "Pair.skse")) == "one", "Unexpected save return");
+    std::cout << "Save pair rejects both sides of a junction and a mismatched folder identity\n";
+}
+
 void directories(const QString& root) {
     // "redirect" is a junction to a real mod directory with a "present" file.
     for (const auto& path : {root + "/missing", root + "/redirect", root + "/redirect/sub"}) {
@@ -191,6 +221,7 @@ int main(int argc, char** argv) {
               "missing test junction");
         scenarios(root);
         directories(root);
+        savePaths(root);
         return 0;
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

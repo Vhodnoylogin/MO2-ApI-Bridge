@@ -7,12 +7,13 @@ namespace MOBase { class IOrganizer; }
 namespace bridge::environment {
 using research::DirectoryId;
 
-// This is not an MO2 "copy profile" dialog: the owned profile is populated
-// without user saves, and policy is installed before the first activation.
+// Install the isolation policy before first activation. Only an explicitly
+// pinned pair can populate the initially empty local saves directory.
 class TestProfile {
     QString path;
     std::optional<DirectoryId> identity, saves;
     QSet<QString> files;
+    std::optional<QMap<QString, research::FileStamp>> remainingDocuments;
     QJsonObject projected;
     QStringList originalMods;
     QString localSavePath;

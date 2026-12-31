@@ -16,12 +16,13 @@ class SaveFixture final {
     struct Member {
         QString name, digest;
         research::FileStamp original{}, copy{};
+        bool removed = false;
     };
     SaveSpec spec;
     QString source, local;
     research::DirectoryId donor{}, owned{};
     std::array<Member, 2> pair;
-    void checkDirectories() const;
+    void checkRemaining() const;
     SaveFixture() = default;
 public:
     struct Removal;
@@ -32,7 +33,7 @@ public:
     void check() const;
     void audit() const;
     Claim claim() const;
-    void discard(const Claim& verified) const;
+    void discard(const Claim& verified);
     QJsonObject receipt() const;
 };
 }

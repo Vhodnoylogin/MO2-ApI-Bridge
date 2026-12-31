@@ -19,7 +19,7 @@ research::FileStamp stamp(const QString& path) {
     return research::LocalFolder(parent(path)).stamp(path.section('\\', -1));
 }
 
-Guard::Guard(const QString& path, const research::FileStamp& expected, const QString& sha256)
+OwnedFile::OwnedFile(const QString& path, const research::FileStamp& expected)
     : directory(parent(path)), name(path.section('\\', -1)) {
     ensure(expected.regular && directory.exists() && research::childPath(directory.path(), name) == path,
            "Invalid file to change");
@@ -30,11 +30,15 @@ Guard::Guard(const QString& path, const research::FileStamp& expected, const QSt
     BY_HANDLE_FILE_INFORMATION info{};
     ensure(GetFileInformationByHandle(h, &info) && GetFileType(h) == FILE_TYPE_DISK && info.nNumberOfLinks == 1 &&
            !(info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_READONLY)) &&
-           directory.stamp(name) == expected &&
-           research::verifiedDigest(path, expected, QDeadlineTimer(30000)) == sha256, "File changed or unsafe to replace");
+           directory.stamp(name) == expected, "File changed or unsafe to claim");
 }
 
-void Guard::discard() {
+Guard::Guard(const QString& path, const research::FileStamp& expected, const QString& sha256)
+    : OwnedFile(path, expected) {
+    ensure(research::verifiedDigest(path, expected, QDeadlineTimer(30000)) == sha256, "File contents changed");
+}
+
+void OwnedFile::discard() {
     FILE_DISPOSITION_INFO dispose{TRUE};
     ensure(handle && SetFileInformationByHandle(handle.get(), FileDispositionInfo, &dispose, sizeof dispose),
            "Cannot remove verified file");

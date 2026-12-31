@@ -9,6 +9,8 @@ $link = Join-Path $root 'Pack\redirect'
 try {
     New-Item -ItemType Directory -Path "$root\Pack\meshes\Pack", "$root\Outside\sub" | Out-Null
     Set-Content -LiteralPath "$root\Outside\present", "$root\Outside\sub\present" -Value 'outside'
+    New-Item -ItemType Directory -Path "$root\Outside\empty", "$root\Pack\empty" | Out-Null
+    Set-Content -LiteralPath "$root\Outside\sub\Pair.ess", "$root\Outside\sub\Pair.skse" -Encoding ascii -NoNewline -Value 'one'
     New-Item -ItemType Junction -Path $link -Target "$root\Outside" | Out-Null
     & $exe "$root\Pack"
     if ($LASTEXITCODE) { throw 'Path analysis fixture failed' }

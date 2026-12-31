@@ -85,12 +85,15 @@ QJsonObject Service::status(const Ticket& ticket, QString state, QJsonObject evi
 }
 QJsonObject Service::blocked(const Ticket& ticket, const QString& why, bool recovery) const {
     auto evidence = ticket ? ticket->checks : QJsonObject{};
+    if (!evidence.isEmpty()) {
+        evidence.insert("profileReady", false);
+        evidence.insert("vfsReady", false);
+    }
     if (ticket && ticket->request.fixture) {
         // A past receipt cannot establish the integrity of a blocked pair.
         auto profile = evidence.value("profile").toObject();
         profile.remove("saveFixture");
         evidence.insert("profile", profile);
-        evidence.insert("profileReady", false);
     }
     auto out = status(ticket, "blocked", evidence);
     out.insert("reason", recovery ? "environmentRecovery" : "environmentRefused");
@@ -249,7 +252,10 @@ Future Service::release(const Ticket& ticket, const Change& change, const QStrin
                     "Original MO2 state changed before profile removal");
             auto& profile = ticket->profile;
             profile.checkOriginal(currentHost);
-            const auto receipt = profile.receipt();
+            // A previous attempt may already have retired one owned directory.
+            // The lease keeps its original directory IDs across this retry.
+            const auto receipt = ticket->confirmed
+                ? ticket->checks.value("profile").toObject() : profile.receipt();
             profile.discard(currentHost, claim);
             require(ticket->before.sameHost(ui.sample()) && ticket->originalOrder == ui.order(),
                     "Original MO2 state or active order not restored");

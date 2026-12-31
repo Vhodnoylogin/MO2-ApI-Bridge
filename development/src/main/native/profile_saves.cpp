@@ -97,16 +97,26 @@ SaveFixture SaveFixture::stage(const SaveSpec& spec, const QString& source, cons
     return result;
 }
 
-void SaveFixture::checkDirectories() const {
+void SaveFixture::checkRemaining() const {
     const LocalFolder from(source), to(local);
-    require(from.id() == donor && to.id() == owned && to.entries().size() == 2, "Unexpected save directory contents");
-    for (const auto& member : pair) checkFile(from, member.name, member.original);
+    require(from.id() == donor, "Save source directory changed");
+    int remaining = 0;
+    for (const auto& member : pair) {
+        checkFile(from, member.name, member.original);
+        if (!member.removed) {
+            checkFile(to, member.name, member.copy);
+            ++remaining;
+        }
+    }
+    // A retry after a denied directory removal must not adopt new files,
+    // even when they have the expected names and identical bytes.
+    require((!remaining && !to.exists()) ||
+            (to.id() == owned && to.entries().size() == remaining), "Unexpected save directory contents");
 }
 
 void SaveFixture::check() const {
-    checkDirectories();
-    const LocalFolder to(local);
-    for (const auto& member : pair) checkFile(to, member.name, member.copy);
+    for (const auto& member : pair) require(!member.removed, "Save cleanup has begun");
+    checkRemaining();
 }
 
 void SaveFixture::audit() const {
@@ -133,25 +143,30 @@ struct SaveFixture::Removal {
 
 SaveFixture::Claim SaveFixture::claim() const {
     auto result = std::make_shared<Removal>(*this);
-    check();
+    checkRemaining();
     for (size_t i = 0; i < pair.size(); ++i) {
         const auto& member = pair[i];
         verifyFile(childPath(source, member.name), member.original, member.digest);
-        result->copies[i] = std::make_unique<files::Guard>(childPath(local, member.name), member.copy, member.digest);
+        if (!member.removed)
+            result->copies[i] = std::make_unique<files::Guard>(childPath(local, member.name), member.copy, member.digest);
     }
-    check();
+    checkRemaining();
     return result;
 }
 
-void SaveFixture::discard(const Claim& verified) const {
-    require(verified && verified->directory == owned && verified->spec == spec &&
-            verified->copies[0] && verified->copies[1], "Save removal not confirmed");
-    check();
-    for (auto& file : verified->copies) {
+void SaveFixture::discard(const Claim& verified) {
+    require(verified && verified->directory == owned && verified->spec == spec, "Save removal not confirmed");
+    for (size_t i = 0; i < pair.size(); ++i)
+        require(bool(verified->copies[i]) == !pair[i].removed, "Expired save removal claim");
+    checkRemaining();
+    for (size_t i = 0; i < pair.size(); ++i) {
+        auto& file = verified->copies[i];
+        if (!file) continue;
         file->discard();
+        pair[i].removed = true;
         file.reset();
     }
-    require(LocalFolder(local).entries().isEmpty(), "Unexpected save created during return");
+    checkRemaining();
 }
 
 QJsonObject SaveFixture::receipt() const {
