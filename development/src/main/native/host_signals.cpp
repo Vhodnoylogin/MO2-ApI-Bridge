@@ -113,6 +113,21 @@ QJsonValue HostSignals::busy(const QString& game, QMainWindow* window) {
         {"processScanComplete", complete}, {"heldByUnknown", found.isEmpty() && (locked || !paths.isEmpty())}};
 }
 
+QJsonValue refusal(const QJsonValue& value, const QString& key, const Catalog& messages) {
+    if (value.isNull()) return QJsonValue::Null;
+    const auto busy = value.toObject();
+    QString why;
+    if (!busy.value("app").toString().isEmpty())
+        why = messages("busy.why", {{"app", busy.value("app").toString()}});
+    else if (!busy.value("processScanComplete").toBool()) why = messages("busy.whyProcessScan");
+    else {
+        QStringList paths;
+        for (const auto& name : busy.value("mo2Run").toArray()) paths.append(name.toString());
+        why = messages("busy.whyUnknown", {{"run", paths.isEmpty() ? "-" : paths.join(", ")}});
+    }
+    return QJsonObject{{"applied", false}, {"busy", true}, {"running", busy}, {"blocked", messages(key)}, {"why", why}};
+}
+
 QJsonObject pingHost(MOBase::IOrganizer& host, QMainWindow* window, HostSignals& hooks) {
     const auto* game = host.managedGame();
     const auto executable = game ? QFileInfo(game->binaryName()).fileName() : QString{};

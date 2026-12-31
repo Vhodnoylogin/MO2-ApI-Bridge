@@ -88,6 +88,38 @@ def run(base, client_root, reference, pid, port, key_path):
     assert Path(profiles['path']) == base / 'profiles'
     full = key_path.read_text('ascii')
     api('profile', expected=403)
+    for route in ('programs', 'procs', 'windows/modals', 'windows?pid=' + str(pid)):
+        api(route, expected=403)
+    api('run/preview', {}, expected=403)
+    assert caps['qtModalInspection']
+    procs = call(port, full, 'procs')
+    assert procs == dict(procs=[], running=0, launchedByMO2=[], busy=None, serverBootId=first['serverBootId'])
+    assert call(port, full, 'windows/modals') == dict(dialogs=[], status='ok', reason=None)
+    own = call(port, full, 'windows?pid=' + str(pid))
+    assert own['pid'] == pid and any(w['visible'] and w['class'].startswith('Qt') for w in own['windows'])
+    call(port, full, 'windows', status=400)
+    apps = call(port, full, 'programs')
+    assert apps['profile'] == profile and apps['programs'] and apps['settingsAvailable'], apps
+    selected = apps['selectedProgram']
+    if selected:
+        program, = [p for p in apps['programs'] if p['title'] == selected]
+        assert program['visible'] and not program['hidden']
+        inferred = call(port, full, 'run/preview', dict(target, binary=selected))
+        assert inferred['mode'] == 'title' and inferred['program'] == program and inferred['mayInheritArguments']
+        assert not inferred['started'] and inferred['effectiveArguments'] == program['arguments']
+    import subprocess
+    argv = ['', 'a', 'x y', '"X"', 'path ending \\', 'one\ttwo', 'слово']
+    command = dict(target, binary=str(base/'ModOrganizer.exe'), argv=argv, wait='off', cwd=str(base))
+    preview = call(port, full, 'run/preview', command)
+    assert not preview['started'] and preview['blocked'] is None and not preview['wait'] and preview['timeout'] is None
+    assert preview['binaryExists'] and preview['cwdExists'] and preview['mode'] == 'path', preview
+    assert preview['effectiveArguments'] == subprocess.list2cmdline(argv) and preview['argv'] == argv
+    for bad in (dict(args=[]), dict(argv=[False]), dict(cwd=0), dict(wait='sometimes'),
+                dict(wait=True, timeout='NaN'), dict(binary='a\0b'), dict(expectedInstance='other')):
+        call(port, full, 'run/preview', dict(command, **bad), status=400)
+    assert call(port, full, 'procs') == procs
+    print('Idle, dialogs, PID, programs', len(apps['programs']), 'menu', apps['menuMatches'],
+          'selection', selected is not None, 'preview and quoting OK', flush=True)
     current = call(port, full, 'profile')
     assert current['current'] and current['source'] == 'MO2' and current['profile'] == profile
     if 'Bridge Проверка' in profiles['profiles']:

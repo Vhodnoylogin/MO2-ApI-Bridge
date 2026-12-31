@@ -26,7 +26,7 @@ Catalog::Catalog(const QString& localeDirectory, const QString& language) {
 QString Catalog::operator()(const QString& key, const QMap<QString, QString>& args) const {
     const auto text = texts.value(key, key);
     if (args.isEmpty()) return text;
-    static const QRegularExpression slot(R"(%\((\w+)\)[sd]|%%)");
+    static const QRegularExpression slot(R"(%\((\w+)\)[sdr]|%%)");
     QString output;
     qsizetype offset = 0;
     for (const auto& match : slot.globalMatch(text)) {

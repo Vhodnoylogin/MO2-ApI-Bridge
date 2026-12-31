@@ -16,29 +16,6 @@ QString childName(const QString& prefix, const QString& name) {
     return prefix.isEmpty() ? name : prefix + "/" + name;
 }
 
-class ReadSettings {
-    HANDLE handle = INVALID_HANDLE_VALUE;
-public:
-    explicit ReadSettings(const QString& file) {
-        const auto name = "\\\\?\\" + QDir::toNativeSeparators(file);
-        handle = CreateFileW(reinterpret_cast<LPCWSTR>(name.utf16()), GENERIC_READ, FILE_SHARE_READ,
-                             nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-        if (handle == INVALID_HANDLE_VALUE) {
-            if (GetLastError() == ERROR_FILE_NOT_FOUND) return;
-            bad("Unreadable profile settings");
-        }
-        BY_HANDLE_FILE_INFORMATION info{};
-        if (!GetFileInformationByHandle(handle, &info) || info.nNumberOfLinks != 1 ||
-            (info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY))) {
-            CloseHandle(handle);
-            bad("Unsafe profile settings path");
-        }
-    }
-    ~ReadSettings() { if (handle != INVALID_HANDLE_VALUE) CloseHandle(handle); }
-    Q_DISABLE_COPY_MOVE(ReadSettings)
-    bool missing() const { return handle == INVALID_HANDLE_VALUE; }
-};
-
 struct Visit { LocalFolder folder; QString prefix; };
 
 int integer(const QJsonObject& object, const char* key, int fallback) {
@@ -49,6 +26,26 @@ int integer(const QJsonObject& object, const char* key, int fallback) {
     return number;
 }
 }
+
+ReadSettings::ReadSettings(const QString& file)
+    : parent(localPath(QFileInfo(file).absolutePath())), handle(INVALID_HANDLE_VALUE) {
+    if (!parent.exists()) return;
+    const auto name = "\\\\?\\" + QDir::toNativeSeparators(file);
+    handle = CreateFileW(reinterpret_cast<LPCWSTR>(name.utf16()), GENERIC_READ, FILE_SHARE_READ,
+                         nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        if (GetLastError() == ERROR_FILE_NOT_FOUND) return;
+        bad("Unreadable profile settings");
+    }
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!GetFileInformationByHandle(handle, &info) || info.nNumberOfLinks != 1 ||
+        (info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY))) {
+        CloseHandle(handle);
+        bad("Unsafe profile settings path");
+    }
+}
+ReadSettings::~ReadSettings() { if (!missing()) CloseHandle(handle); }
+bool ReadSettings::missing() const { return handle == INVALID_HANDLE_VALUE; }
 
 QJsonValue settingBool(const QVariant& value) {
     const auto kind = value.typeId();
@@ -94,8 +91,7 @@ QString selectedProfile(const QString& root, const QString& requested, const Cat
 }
 
 void checkProfileFile(const QString& file) {
-    const LocalFolder parent(localPath(QFileInfo(file).absolutePath()));
-    if (!parent.exists() || ReadSettings(file).missing()) bad("Missing profile settings");
+    if (ReadSettings(file).missing()) bad("Missing profile settings");
 }
 
 QJsonObject profileFlags(const QString& root, const QString& name) {

@@ -31,9 +31,9 @@ try {
                  'catalog','http_input','http_server','operations','json_wire','main_jobs',
                  'research_api','research_selection','session','guarded_close','text',
                  'host_signals','host_controller','host_config','module_context','research_window','organizer_lists','plugin_graph','host_files',
-                 'mod_observation','mod_analysis','provenance','image_info')
+                 'mod_observation','mod_analysis','provenance','image_info','programs','request_values','window_info')
     $main = $sources.ForEach({"$native\$_.cpp"})
-    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe').ForEach({"$src\$_.cpp"})
+    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','program_probe').ForEach({"$src\$_.cpp"})
     cl.exe @flags @includes /MP4 /c @main @fixtures
     if ($LASTEXITCODE) { throw 'Native plugin compilation failed' }
     $hostObjects = $sources.ForEach({"$_.obj"}) + @('ws2_32.lib','user32.lib')
@@ -63,6 +63,8 @@ try {
     }
     cl.exe @flags @includes "$src\load.cpp" @libs
     if ($LASTEXITCODE) { throw 'Loader compilation failed' }
+    cl.exe /nologo program_probe.obj @hostObjects @libs
+    if ($LASTEXITCODE) { throw 'Program preview fixture link failed' }
     cl.exe /nologo metadata_probe.obj @hostObjects @libs
     if ($LASTEXITCODE) { throw 'Metadata fixture link failed' }
     cl.exe /nologo graph_probe.obj plugin_graph.obj text.obj @libs
@@ -85,6 +87,8 @@ try {
     if ($LASTEXITCODE) { throw 'Python graph comparison failed' }
     & $Python -I -B -X utf8 "$src/compare_metadata.py" ./metadata_probe.exe
     if ($LASTEXITCODE) { throw 'Python metadata comparison failed' }
+    & $Python -I -B -X utf8 "$src/compare_program.py" ./program_probe.exe "$qt/plugins/platforms"
+    if ($LASTEXITCODE) { throw 'Program and dialog comparison failed' }
     .\monitor.exe
     if ($LASTEXITCODE) { throw "Download monitor test failed $LASTEXITCODE" }
     .\job.exe --test

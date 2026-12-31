@@ -6,6 +6,15 @@
 #include <QVariant>
 
 namespace bridge::disk {
+class ReadSettings {
+    research::LocalFolder parent;
+    void* handle;
+public:
+    explicit ReadSettings(const QString& file);
+    ~ReadSettings();
+    Q_DISABLE_COPY_MOVE(ReadSettings)
+    bool missing() const;
+};
 QJsonValue settingBool(const QVariant& value);
 QString member(QString path, const Catalog& messages);
 QStringList profileNames(const QString& root);

@@ -1,6 +1,7 @@
 #include "provenance.h"
 #include "local_input.h"
 #include "json_wire.h"
+#include "host_files.h"
 #include "text.h"
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -57,9 +58,10 @@ qint64 id(const QJsonValue& value, bool allowZero) {
 Files installed(const QString& root, int limit) {
     try {
         const auto folder = research::LocalFolder(research::localPath(root));
-        const auto before = folder.stamp("meta.ini");
-        if (!before.regular) return {.error="native-metadata-unavailable"};
-        QSettings ini(research::childPath(folder.path(), "meta.ini"), QSettings::IniFormat);
+        const auto path = research::childPath(folder.path(), "meta.ini");
+        const disk::ReadSettings pin(path);
+        if (pin.missing()) return {.error="native-metadata-unavailable"};
+        QSettings ini(path, QSettings::IniFormat);
         ini.setFallbacksEnabled(false);
         if (ini.status() != QSettings::NoError) return {.error="native-metadata-unreadable"};
         if (!ini.contains("installedFiles/size")) return {.error="installed-files-unavailable"};
@@ -76,7 +78,7 @@ Files installed(const QString& root, int limit) {
                                     {"fileId", QJsonValue::fromVariant(ini.value("fileid"))}});
         }
         ini.endArray();
-        if (ini.status() != QSettings::NoError || before != folder.stamp("meta.ini"))
+        if (ini.status() != QSettings::NoError)
             return {.error="native-metadata-unreadable"};
         return {rows, {}};
     } catch (...) { return {.error="native-metadata-unavailable"}; }
