@@ -25,30 +25,33 @@ observations cannot exclude changes between samples or other disk writers.
 
 | Method | Effect | Inputs | Result |
 |---|---|---|---|
-| GET /environment | R | sourceProfile? | live state, profile, lease and evidence for this server boot, optionally the saved source order |
-| POST /environment/prepare | W! | bound request, sourceProfile, testProfile, runtime, vfsPins?, orderSha256?, copiedProfileMods?, saveFixture? | create a disposable profile and verify the requested environment |
+| GET /environment | R | sourceProfile?, resources? or saves and launchOperationId | live state and lease, optional source order and registry, or an owned save snapshot |
+| POST /environment/prepare | W! | bound request, sourceProfile, testProfile, runtime, vfsPins?, orderSha256?, copiedProfileMods?, saveFixture?, ownedSaves?, vrCalibration?, stagedPlugins?, screenshots?, activationHandStartupFixture? | create a disposable profile and verify the requested environment |
+| POST /environment/checkpoint | W! | bound request, launchOperationId, pairs | confirm the complete save set after exit and recheck readiness |
 | POST /environment/restore | W! | bound request | return to the original profile and remove only the verified temporary copy |
 
-Use these routes only when `capabilities.environment` is `mo2-environment/1`
-and `environmentScope` is `profile-vfs-deployment/1`. Hold exclusive permission
+These routes require the full token, the Skyrim SE or VR adapter and VFS
+verification. Check for `capabilities.environment="mo2-environment/1"` and
+`capabilities.environmentScope="profile-vfs-deployment/1"`. Check each
+optional capability only when its input is needed. Hold exclusive permission
 to use this instance. A lease identifies work within a single server boot.
 It cannot replace permission, a queue reservation or a durable recovery record.
 
 1. Resolve the instance, current boot and active profile as above. Check the
    environment for `idle` or a completed `restored` state. Do not take over another lease.
 2. Save a fresh random `leaseId` of 32 lowercase hexadecimal digits before the
-   first request. Both environment writes require this value, `expectedInstance`,
+   first request. All environment writes require this value, `expectedInstance`,
    `expectedServerBootId`, the *currently active* `expectedProfile`, a distinct
    `operationId` per change and the [acknowledgement](#irreversible-operations).
-   Keep the same lease for prepare, each authorized launch and restore.
+   Keep the same lease for prepare, every authorized launch, checkpoint and restore.
    If a reply is lost, look up the operation and read back the environment.
    Do not repeat a launch or create a second test profile to resolve uncertainty.
 3. Prepare with an existing `sourceProfile`, an unused `testProfile` of the form
    `Autotest-YYYYMMDD-HHMMSS-xxxxxx` (six lowercase hex digits), and `runtime`
    equal to `se`, `vr-hardware` or `vr-virtual`. The source and originally
    selected profile may differ. The temporary copy has local settings and
-   local saves. Its `saves` directory starts empty unless you explicitly request
-   the pair described below. Unsupported options are refused.
+   local saves. Its `saves` directory starts empty unless you request a verified
+   pair or the mapping probe for new saves. Unsupported options are refused.
 4. To pin the source order, send `orderSha256` with three SHA-256 strings keyed
    by `modlist.txt`, `plugins.txt` and `loadorder.txt`. Each entry of `vfsPins`
    specifies either `{"path":"Data-relative/name","absent":true}` or a
@@ -64,7 +67,9 @@ It cannot replace permission, a queue reservation or a durable recovery record.
    starts no game. Any separately authorized launch must use the registered
    `SKSE` entry, a fresh operation, this lease and current session bindings,
    with no extra arguments or working directory. The server rechecks readiness.
-6. Wait for all owned processes to exit. Where deployment has to be returned,
+6. Wait for all owned processes to exit. With `ownedSaves`, follow the
+   [checkpoint procedure](#new-saves-and-restarts-in-the-same-lease) before
+   restarting or restoring. For other runs requiring deployment return,
    `state="restoring"`, `ready=false`, `reason="deploymentReturnPending"`
    and `recoveryRequired=false` mean to wait and poll within a deadline.
    Recheck the same lease before any further action. During this phase another
@@ -158,6 +163,152 @@ Keep the files and the lease. A failed operation ID always returns its
 original outcome. After the conflict is resolved, recheck the instance,
 boot, current profile and lease before requesting restore with a new
 operation ID. Never remove a newly created save to clear a failed check.
+
+### New saves and restarts in the same lease
+
+Require `environmentOwnedSaves="lease-save-pairs/1"` for a new run that
+can produce saves. Request `ownedSaves` with `mode="devbench-files"` and
+`devbenchSha256`. Omit `saveFixture`. The host adds a VFS check for
+`SKSE/Plugins/devbench.dll` and retains the verified provider path for the
+lease. A conflicting explicit pin, unsupported mapping or missing provider
+blocks the scenario. Test game-side mapping support separately for each
+runtime before relying on it.
+
+1. Read `evidence.profile.ownedSaves`. On prepare expect an isolated
+   `localDirectory`, `pairs=[]`, null `launchOperationId` and
+   `checkpointLaunchOperationId`. The host writes one probe before launch.
+   Its `mapping` contains the 32-digit lowercase hexadecimal `marker` and
+   `nonce`, the SHA-256 of the ASCII nonce and `preparedBeforeLaunch=true`.
+   Verify `probeVerified`. The game client must independently confirm that
+   the game can read `__MO_Saves/Autotest_Map_<marker>.probe`. Never send
+   the expected nonce as the answer to that check.
+2. For each permitted `POST /run`, set `callerRunId` to the test profile
+   name with the initial `Autotest-` removed. Keep the new launch
+   `operationId`. The previous checkpoint remains visible until a newer
+   one succeeds. The states `running`, `restoring` and `awaitingCheckpoint`
+   with `reason="saveCheckpointPending"` all have `ready=false`. Activity
+   in MO2 alone cannot establish that the game ran or exited.
+3. Use `GET /environment?saves=<leaseId>&launchOperationId=<operationId>`
+   with the full token. This specific read can also run during gameplay.
+   Match the instance, boot, profile, lease and latest launch. Require both
+   `complete=true` and `probeVerified=true` in the owned save record before
+   using its `candidates`. A plain status read during this phase does not
+   verify the probe. Incomplete observations may have an empty list.
+4. Match each new candidate to a save event from this run. A name must
+   start with `Autotest_<run>_`, with hyphens in the run ID converted to
+   underscores. The rest of the name is required. The full stem allows
+   up to 160 ASCII letters, digits, underscores and hyphens. Each candidate
+   has `saveStem`, `essSha256`, `skseSha256`, `essBytes` and `skseBytes`.
+   Bridge checks headers, sizes, identities and digests twice at least
+   150 ms apart. It accepts at most eight pairs, up to 256 MiB per file.
+   A ninth pair, a partial write, a replaced file or any unrelated entry
+   invalidates the observation. Never truncate the list.
+5. After process exit, wait for `awaitingCheckpoint`. Read the candidates
+   again and submit the entire confirmed array unchanged as `pairs` to
+   `POST /environment/checkpoint`, including all earlier pairs. Send
+   `launchOperationId` for the last launch and a **new** `operationId`
+   for the checkpoint. An empty array needs a complete, empty observation
+   and no unaccounted game events. A successful checkpoint returns
+   `prepared` after the profile, saves, deployment and VFS pass again.
+   If the reply was lost, read the operation and `GET /environment`.
+   Require the same lease, `prepared`, the exact pairs and the matching
+   `checkpointLaunchOperationId`. Do not blindly resubmit.
+6. Restart only after confirmation. A final restore also requires a
+   checkpoint for every dispatched owned-save launch. Bridge verifies
+   independent copies in
+   `plugins/data/MO2ApIBridge/environment-results/<leaseId>` before removing
+   the private files. Require `archiveVerified=true` and compare `pairs`.
+   `archiveDirectory` is absolute, or null if there are no pairs.
+   A conflicting file blocks cleanup and stays in place.
+
+### Registered resources
+
+With `environmentResources="mo2-environment-resources/1"`, the operator can
+create `plugins/mo2aibridge/environment-resources.json` next to this manual.
+Only register trusted local files. The server accepts an ID and expected
+digest over HTTP. It takes the absolute source path from the local registry.
+The following example uses placeholder paths and digests.
+
+```json
+{
+  "schema": "mo2-environment-resources/1",
+  "entries": [
+    {
+      "kind": "vrCalibration",
+      "resourceId": "headless-vr",
+      "source": "D:/Fixtures/SkyrimPrefs.ini",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "kind": "stagedPlugin",
+      "resourceId": "sample-test",
+      "source": "D:/Fixtures/Sample.dll",
+      "destination": "SKSE/Plugins/Sample.dll",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  ]
+}
+```
+
+Use UTF-8 JSON up to 256 KiB with up to 256 entries. Each ID begins with
+an ASCII letter or digit. The remaining characters can also include
+`.`, `_` and `-`. IDs have at most 64 characters, cannot end in a dot
+and must be unique ignoring case. Use the exact spelling when requesting
+a resource. Use 64 lowercase hexadecimal digits per SHA-256 digest.
+
+Before preparing a lease, call `GET /environment?resources=1` with the full
+token. You can include `sourceProfile` in the same query. Check
+`resources.state` for `loaded`, `absent` or `invalid`. The inventory shows
+the registered IDs, kinds, hashes and any plugin destinations. It omits
+source paths. Listing an entry does not verify its bytes. The host checks
+selected files during preparation and on recheck. Other scenarios do not
+require a registry.
+
+| Capability | Optional prepare input | Scope and evidence |
+|---|---|---|
+| `environmentVrCalibration="registered-preferences/1"` | `vrCalibration` with `resourceId` and `sourceSha256` | Only `vr-virtual`. Read a registered UTF-8 INI no larger than 1 MiB. Require `bOneTimeCalibrationCompleted=1` and a decimal `fCharacterHeightOffset` under `[VR]`. Existing calibration keys in the donor preferences block this request. |
+| `environmentStagedPlugins="registered-overwrite/1"` | Nonempty `stagedPlugins` array with `resourceId`, `sha256` and `destination` per item | Each registered DLL goes to one unoccupied `SKSE/Plugins/<name>.dll` under Overwrite. Each file must be nonempty and at most 256 MiB. The combined VFS limits still apply. |
+
+For calibration compare `evidence.profile.vrCalibration` with the request.
+`heightOffset` is a string retaining the source precision. The parser
+accepts an optional sign, one to three integral digits and an optional
+fraction of one to eight digits. Check `sourceVerified` and
+`preferencesVerified`. The fields `beforePresent`, `beforeSha256` and
+`preparedSha256` describe the donor preferences and final private copy
+before profile selection. An absent input uses the digest of empty bytes.
+
+For test plugins inspect `evidence.stagedPlugins`. Before launch, require
+`sourceVerified`, `copyVerified` and `vfsVerified` on every requested row.
+On restore, require `removed` and `vfsRestored` on every row. The host
+compares the original VFS observations after switching back. It leaves
+foreign files and replacements intact, including replacements with the
+same bytes.
+
+### Capture and virtual controller preferences
+
+* With `environmentScreenshots="profile-counter/1"`, request
+  `screenshots={"mode":"native"}` only for capture into the client's
+  private output directory with cleanup enabled. Bridge writes the
+  disposable `[Display]` counter and requires the default screenshot
+  base name. It holds read handles denying writes and deletion of
+  existing BMP, PNG, JPG, JPEG and DDS files in the game root and its
+  `Screenshots` subdirectory. Check `evidence.profile.screenshots` for
+  `initialIndex`, `protectedFiles`, `originalsVerified=true`,
+  `preferencesVerified=true` and `defaultBaseNameVerified=true`.
+  `protectionActive` stays true across restarts and turns false after
+  restoration. Bridge never claims a new image in a shared directory.
+  The capture client must verify the frame, artifact and destination.
+* With `environmentActivationHand="virtual-vr-wands/1"`, an explicit
+  `activationHandStartupFixture=true` applies only to `vr-virtual`. Omit
+  the field for other tests. It sets `bActivateWithBothWands=1` under
+  `[VRInput]` in the copy of `skyrim.ini` and `skyrimprefs.ini`.
+  Check `evidence.profile.activationHandStartupFixture` for
+  `setting="bActivateWithBothWands:VRInput"`, `value=true`,
+  `sourceVerified=true` and `preferencesVerified=true`. The two
+  `files` entries in that order give `name`, `sourcePresent`,
+  `sourceSha256` and `preparedSha256`. Missing originals use the empty
+  digest convention above. The receipt confirms settings only. Actual
+  controller input requires a separate in-game observation.
 
 ### Native installation evidence
 

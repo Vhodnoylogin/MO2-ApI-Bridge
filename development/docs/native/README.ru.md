@@ -12,7 +12,10 @@ Bridge и Research используют библиотеки Qt и UIBase из M
    включая старый `mo2aibridge/__init__.py` и прежний каталог Research.
 2. Распакуйте основной архив в **plugins**. В этой папке появятся
    `mo2aibridge-native.dll`, `mo2aibridge-installer.dll` и каталог
-   `mo2aibridge`. Верните в него только свой `mo2aibridge-config.json`.
+   `mo2aibridge`. Верните в него свой `mo2aibridge-config.json`.
+   Если вы регистрировали ресурсы тестов в предыдущей нативной сборке,
+   проверьте пути и контрольные суммы перед возвратом локального файла
+   [environment-resources.json](API.md#registered-resources).
    Старый параметр `researchPython` игнорируется. Токены не переносите.
 3. Для анализа профилей распакуйте архив Research той же сборки в **plugins**.
    Запустите MO2. Откройте **MO2 ApI Bridge** в меню инструментов.

@@ -207,6 +207,41 @@ directory and refuses to remove replacement entries under the same names.
 An independent NTFS probe checks a held ancestor and rejects junctions at
 the source and destination.
 
+### Optional profile and resource requests
+
+The offline build also runs `compare_resources.py`, `compare_saves.py`
+and `compare_screenshots.py` on private roots. Each accepts the same
+environment server executable. To include public client checks and both
+virtual VR paths, supply the client source and a verified stock OpenVR
+library as the last two arguments.
+
+```powershell
+$client = '../skyrim-autotest/development/common/src/main'
+$stock = 'D:\path\to\backup\openvr_api.dll'
+foreach ($test in 'resources', 'saves', 'screenshots') {
+    python -I -B -X utf8 "development/src/test/native/compare_$test.py" target/native/environment_server.exe $client $stock
+    if ($LASTEXITCODE) { throw "Failed $test" }
+}
+```
+
+On 2026-12-31 the server at `e4da8c9` passed the registered resource,
+selection, actor-independent save and recovery tests with client
+`7104935`. The client checked the same lease through two simulated
+dispatches and reconciled a lost checkpoint response with one POST.
+The server accepted a complete empty set and eight pairs and rejected
+a ninth, a missing cosave, an unrelated entry, changed bytes and a
+replacement with identical bytes. The tests also cover interrupted
+cleanup and occupied archive destinations.
+
+The screenshot and two-controller tests use direct HTTP. Existing images
+resisted attempts to write and rename them before and after the second
+dispatch. A late image stayed in place during a failed restore. The
+virtual VR test combined both INIs, calibration, a save pair and capture
+settings. A changed donor or copied wand preference revoked readiness.
+The subsequent saved input replay at `e4da8c9` included the explicit
+two-controller option in all 30 virtual VR cases. Hardware VR and SE
+reject that option. These tests never simulate actual game input.
+
 ### Saved profile copies
 
 Use `compare_profile_copies.py` to check the complete profile writer on

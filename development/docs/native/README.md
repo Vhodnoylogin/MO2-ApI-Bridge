@@ -12,9 +12,11 @@ installation. Other MO2 plugins can still require the Python proxy.
    `mo2aibridge/__init__.py` or its Research directory in place.
 2. Extract the main archive into the MO2 **plugins** directory. You should
    see `mo2aibridge-native.dll`, `mo2aibridge-installer.dll` and the
-   `mo2aibridge` data directory alongside them. Restore only your own
-   `mo2aibridge-config.json` into the data directory. An old
-   `researchPython` value is ignored. Never transfer token files.
+   `mo2aibridge` data directory alongside them. Restore your own
+   `mo2aibridge-config.json` into that directory. If you registered test
+   resources in a previous native build, review the paths and hashes before
+   restoring your local [environment-resources.json](API.md#registered-resources).
+   An old `researchPython` value is ignored. Never transfer token files.
 3. For optional profile analysis, extract the matching Research archive
    into the same **plugins** directory. Start MO2 and open **MO2 ApI Bridge**
    in the tools menu. Check the instance and the selected profile. Only

@@ -72,6 +72,18 @@ check the lease in `GET /environment`. Follow the environment section of
 `API.md` for preparation and return. Use `saveFixture` only with
 `environmentSaveFixture="source-profile-pair/1"` and a verified source pair.
 Never substitute a different source or copy an entire saves directory.
+
+- Request only capabilities the scenario requires. Keep registered plugin
+  and calibration sources under operator control. Never invent a path,
+  generate a substitute digest or silently drop a required setting.
+- With `ownedSaves`, keep the same lease until all dispatched launches
+  have checkpoints. Match stable candidates with the client's save events.
+  An incomplete observation cannot confirm an empty set. After a lost
+  response, reconcile the operation and lease before doing anything else.
+- Capture to a private output directory with cleanup enabled. Leave unknown
+  images in place. The two-controller startup fixture and registered height
+  settings apply only to virtual VR.
+
 Keep unexpected saves intact. If recovery is required, retain the lease,
 operation IDs and observations. Do not hand off or close the instance.
 

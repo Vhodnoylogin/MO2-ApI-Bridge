@@ -15,6 +15,7 @@ PREVIOUS = {
     "mo2aibridge-research-2.7.0-windows-x64.7z": "571435080b687c737b5d270cff639b0d7189a5cf9c4d1040f5dbe1de42c7eb6d",
 }
 CONFIG = "mo2aibridge/mo2aibridge-config.json"
+REGISTRY = "mo2aibridge/environment-resources.json"
 TEST_CONFIG = b'{"port":21263, "researchPython":"unused", "otherSetting":45}\r\n'
 
 
@@ -46,6 +47,15 @@ def check_manifest(host, addon):
         pkg.BRIDGE, pkg.INSTALLER, pkg.MENU, pkg.RESEARCH + pkg.WORKER}
     assert all(k.endswith((".json", ".dll", ".exe", ".md", "/LICENSE")) for k in all_paths)
     assert not any("token" in k.lower() or "config" in k.lower() or "python" in k.lower() for k in all_paths)
+    assert REGISTRY not in all_paths
+    manual = host[pkg.DATA + "API.md"].decode("utf-8")
+    assert len(manual.encode()) <= 1 << 20
+    for route in ("GET /environment", "POST /environment/prepare", "POST /environment/checkpoint",
+                  "POST /environment/restore"):
+        assert manual.count("| " + route + " |") == 1
+    for key in ("environmentOwnedSaves", "environmentActivationHand", "environmentStagedPlugins",
+                "environmentVrCalibration", "environmentScreenshots", "environmentResources"):
+        assert key in manual
     assert not any(k.startswith(pkg.RESEARCH) for k in host)
     assert all(k == pkg.MENU or k.startswith(pkg.RESEARCH) for k in addon)
     guide = host[pkg.DATA + "AGENTS.md"].decode("utf-8")
@@ -99,12 +109,24 @@ def check(directory, seven, previous=None):
                 (plugins / CONFIG).write_bytes((root / "previous" / Path(CONFIG).name).read_bytes()
                                                if previous else TEST_CONFIG)
             print(name, hashes[name], "reproducible", len(files))
-        settings = {CONFIG: pkg.sha(TEST_CONFIG)}
+        config = b'{"schema":"mo2-environment-resources/1","entries":[]}\r\n'
+        (plugins / REGISTRY).write_bytes(config)
+        settings = {CONFIG: pkg.sha(TEST_CONFIG), REGISTRY: pkg.sha(config)}
         assert inventory(plugins) == {**pkg.inventory(host), **pkg.inventory(addon), **settings}
         (plugins / pkg.RESEARCH).rename(root / "addon")
         (plugins / pkg.MENU).rename(root / "menu")
         assert inventory(plugins) == {**pkg.inventory(host), **settings}
         extract(seven, directory / optional, plugins, hashes[optional])
+        assert inventory(plugins) == {**pkg.inventory(host), **pkg.inventory(addon), **settings}
+        # Model an edition switch with the main archive installed in a clean
+        # plugin directory. Only the two operator-managed files are carried over.
+        plugins.rename(root / "prior-native")
+        plugins.mkdir()
+        extract(seven, directory / primary, plugins, hashes[primary])
+        extract(seven, directory / optional, plugins, hashes[optional])
+        for item in settings:
+            with (plugins / item).open("xb") as target:
+                target.write((root / "prior-native" / item).read_bytes())
         assert inventory(plugins) == {**pkg.inventory(host), **pkg.inventory(addon), **settings}
         if original:
             plugins.rename(root / "native")
@@ -112,7 +134,7 @@ def check(directory, seven, previous=None):
             (root / "previous").rename(plugins / pkg.DATA)
             assert inventory(plugins) == original
             print("2.7.0 upgrade and rollback", len(original), "original files unchanged")
-        print("main only, add, remove and reinstall Research, preserved settings")
+        print("main only, add, remove and reinstall Research, clean native switch, preserved settings and registry")
     return hashes
 
 
