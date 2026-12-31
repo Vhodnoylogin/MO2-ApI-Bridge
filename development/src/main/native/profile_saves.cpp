@@ -1,8 +1,6 @@
 #include "profile_saves.h"
 #include "guarded_file.h"
 #include "host_files.h"
-#include <QFile>
-#include <windows.h>
 
 namespace bridge::environment {
 namespace {
@@ -22,45 +20,6 @@ void verifyFile(const QString& path, const FileStamp& stamp, const QString& hash
     require(stamp.regular && stamp.size > 0 && stamp.size <= (2LL << 30) &&
             verifiedDigest(path, stamp, QDeadlineTimer(30000)) == hash, "Save fixture size or digest mismatch");
 }
-
-// Never publish a partial pair to an active profile. Both source streams
-// have already been pinned and hashed. Until commit, the only permitted
-// rollback is by the exact handles returned by CREATE_NEW.
-struct Pending {
-    HANDLE handle = INVALID_HANDLE_VALUE;
-    bool committed = false;
-    Pending() = default;
-    Pending(const Pending&) = delete;
-    Pending& operator=(const Pending&) = delete;
-    ~Pending() {
-        if (handle == INVALID_HANDLE_VALUE) return;
-        if (!committed) {
-            FILE_DISPOSITION_INFO drop{TRUE};
-            SetFileInformationByHandle(handle, FileDispositionInfo, &drop, sizeof drop);
-        }
-        CloseHandle(handle);
-    }
-    void copy(const QString& from, const QString& to, const FileStamp& stamp) {
-        QFile input(from);
-        require(input.open(QIODevice::ReadOnly) && input.size() == stamp.size, "Cannot read save fixture");
-        handle = CreateFileW(reinterpret_cast<LPCWSTR>(("\\\\?\\" + to).utf16()), DELETE | GENERIC_WRITE,
-                             FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-        require(handle != INVALID_HANDLE_VALUE, "Cannot create private save");
-        QDeadlineTimer deadline(30000);
-        QByteArray buffer(256 * 1024, Qt::Uninitialized);
-        for (qint64 remaining = stamp.size; remaining > 0;) {
-            const auto count = DWORD(qMin<qint64>(remaining, buffer.size()));
-            DWORD written = 0;
-            require(!deadline.hasExpired() && input.read(buffer.data(), count) == count &&
-                    WriteFile(handle, buffer.constData(), count, &written, nullptr) && count == written,
-                    "Incomplete private save copy");
-            remaining -= count;
-        }
-        const FILETIME modified{DWORD(stamp.modified), DWORD(quint64(stamp.modified) >> 32)};
-        require(FlushFileBuffers(handle) && SetFileTime(handle, nullptr, nullptr, &modified),
-                "Cannot finish private save");
-    }
-};
 
 void checkFile(const LocalFolder& folder, const QString& name, const FileStamp& expected) {
     require(folder.stamp(name) == expected && linkCount(childPath(folder.path(), name)) == 1,
@@ -84,7 +43,9 @@ SaveFixture SaveFixture::stage(const SaveSpec& spec, const QString& source, cons
         member.original = from.stamp(member.name);
         verifyFile(childPath(source, member.name), member.original, member.digest);
     }
-    std::array<Pending, 2> pending;
+    // Both sources are pinned. Keep both new handles until both copies
+    // have been verified so a failure rolls back only our own files.
+    std::array<files::PendingFile, 2> pending;
     for (size_t i = 0; i < result.pair.size(); ++i) {
         auto& member = result.pair[i];
         const auto path = childPath(local, member.name);
@@ -93,7 +54,7 @@ SaveFixture SaveFixture::stage(const SaveSpec& spec, const QString& source, cons
         verifyFile(path, member.copy, member.digest);
     }
     result.check();
-    for (auto& file : pending) file.committed = true;
+    for (auto& file : pending) file.commit();
     return result;
 }
 

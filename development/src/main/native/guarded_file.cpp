@@ -1,6 +1,7 @@
 #include "guarded_file.h"
 #include "text.h"
 #include <QScopeGuard>
+#include <QFile>
 #include <cstring>
 #include <QUuid>
 #include <stdexcept>
@@ -73,6 +74,56 @@ static void move(void* entry, const QString& path) {
            "Cannot move verified file");
 }
 
+PendingFile::~PendingFile() {
+    if (!handle) return;
+    if (!committed) {
+        FILE_DISPOSITION_INFO drop{TRUE};
+        SetFileInformationByHandle(handle, FileDispositionInfo, &drop, sizeof drop);
+    }
+    CloseHandle(handle);
+}
+
+void PendingFile::create(const QString& path) {
+    ensure(!handle, "Temporary file already open");
+    auto h = CreateFileW(reinterpret_cast<LPCWSTR>(("\\\\?\\" + path).utf16()), DELETE | GENERIC_WRITE,
+                         FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    ensure(h != INVALID_HANDLE_VALUE, "Cannot reserve a new file");
+    handle = h;
+}
+
+void PendingFile::copy(const QString& from, const QString& to, const research::FileStamp& stamp) {
+    QFile input(from);
+    ensure(stamp.regular && input.open(QIODevice::ReadOnly) && input.size() == stamp.size, "Cannot read source");
+    create(to);
+    QDeadlineTimer deadline(30000);
+    QByteArray buffer(256 * 1024, Qt::Uninitialized);
+    for (qint64 remaining = stamp.size; remaining > 0;) {
+        const auto count = DWORD(qMin<qint64>(remaining, buffer.size()));
+        DWORD written = 0;
+        ensure(!deadline.hasExpired() && input.read(buffer.data(), count) == count &&
+               WriteFile(handle, buffer.constData(), count, &written, nullptr) && count == written,
+               "Incomplete file copy");
+        remaining -= count;
+    }
+    const FILETIME modified{DWORD(stamp.modified), DWORD(quint64(stamp.modified) >> 32)};
+    ensure(FlushFileBuffers(handle) && SetFileTime(handle, nullptr, nullptr, &modified),
+           "Cannot finish file copy");
+}
+
+void PendingFile::write(const QString& to, const QByteArray& content) {
+    create(to);
+    DWORD n = 0;
+    ensure(content.size() <= UINT32_MAX && WriteFile(handle, content.constData(), DWORD(content.size()), &n, nullptr) &&
+           n == content.size() && FlushFileBuffers(handle) &&
+           research::verifiedDigest(to, stamp(to), QDeadlineTimer(30000)) == research::sha256(content),
+           "Could not verify staged bytes");
+}
+
+void PendingFile::publish(const QString& path) {
+    ensure(handle && !committed, "Temporary file not available");
+    move(handle, path);
+}
+
 void Guard::replace(const QByteArray& replacement) {
     // No overwrites. In a name collision keep the old data under its
     // recovery name if even the conditional rollback becomes impossible.
@@ -81,26 +132,12 @@ void Guard::replace(const QByteArray& replacement) {
         ".bridge-previous-" + QUuid::createUuid().toString(QUuid::Id128));
     const auto source = research::childPath(directory.path(),
         ".bridge-write-" + QUuid::createUuid().toString(QUuid::Id128));
-    auto h = CreateFileW(reinterpret_cast<LPCWSTR>(("\\\\?\\" + source).utf16()), DELETE | GENERIC_WRITE,
-                         FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-    ensure(h != INVALID_HANDLE_VALUE, "Cannot stage replacement");
-    bool published = false;
-    auto cleanup = qScopeGuard([&] {
-        if (!published) {
-            FILE_DISPOSITION_INFO dispose{TRUE};
-            SetFileInformationByHandle(h, FileDispositionInfo, &dispose, sizeof dispose);
-        }
-        CloseHandle(h);
-    });
-    DWORD n = 0;
-    ensure(replacement.size() <= UINT32_MAX && WriteFile(h, replacement.constData(), DWORD(replacement.size()), &n, nullptr) &&
-           n == replacement.size() && FlushFileBuffers(h) &&
-           research::verifiedDigest(source, stamp(source), QDeadlineTimer(30000)) == research::sha256(replacement),
-           "Could not verify staged bytes");
+    PendingFile pending;
+    pending.write(source, replacement);
     move(handle.get(), receipt);
     try {
-        move(h, target);
-        published = true;
+        pending.publish(target);
+        pending.commit();
     } catch (...) {
         move(handle.get(), target);
         throw;
