@@ -24,3 +24,15 @@ Run from repository root in a clean target/native directory:
 
 The probe targets MO2 2.5.2 only. Exit code zero from load.exe means the
 three plugin identities loaded and unloaded in a standalone Qt process.
+
+The build also compiles plugins.exe to check the native saved-profile state
+calculation. Pass -Python with the reference CPython executable (tested with
+3.12) to generate its Unicode case-folding table at build time. Neither the
+probe DLLs nor plugins.exe link Python. Set PATH to include the MO2 root and
+its dlls directory, then run with the same reference Python:
+
+    python -B -I development/src/test/native/compare_plugins.py target/native/plugins.exe 'D:\path\MO2'
+
+The test reads installed Research and saved profiles. Python supplies parsed
+documents and expected rows. C++ independently merges the lists and classifies
+each plugin. No profile writes or live VFS calls are made.

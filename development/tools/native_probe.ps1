@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Sdk, [Parameter(Mandatory)][string]$Mo2)
+param([Parameter(Mandatory)][string]$Sdk, [Parameter(Mandatory)][string]$Mo2, [string]$Python = "python.exe")
 $ErrorActionPreference = 'Stop'
 $qt = Join-Path (Resolve-Path $Sdk) '6.7.1/msvc2019_64'
 $ui = Join-Path (Resolve-Path $Sdk) 'uibase/src'
@@ -29,6 +29,11 @@ try {
     }
     cl.exe @flags @includes "$src\load.cpp" @libs
     if ($LASTEXITCODE) { throw 'Loader compilation failed' }
+    & $Python -I -B "$PSScriptRoot/native_casefold.py" casefold.inc
+    if ($LASTEXITCODE) { throw 'Case folding table generation failed' }
+    $native = "$src/../../main/native"
+    cl.exe @flags @includes "-I$native" "$src\plugins.cpp" "$native\saved_plugins.cpp" @libs
+    if ($LASTEXITCODE) { throw 'Plugin test compilation failed' }
     $env:Path = "$hostDir;$hostDir\dlls;$env:Path"
     .\load.exe .\probe_BRIDGE.dll .\probe_RESEARCH.dll .\probe_INSTALLER.dll
     if ($LASTEXITCODE) { throw "Load test failed $LASTEXITCODE" }
