@@ -242,6 +242,35 @@ The subsequent saved input replay at `e4da8c9` included the explicit
 two-controller option in all 30 virtual VR cases. Hardware VR and SE
 reject that option. These tests never simulate actual game input.
 
+### Optional manager archive replay
+
+`compare_manager_archives.py` accepts the environment server, a trusted
+`7z.exe` and the three original archives in this order. The script checks
+the SHA-256 constants in the test before extraction. Keep the archives
+outside the repository. None of the third-party plugin code is imported or
+packaged by Bridge. The native planner identifies the scripts by digest,
+independently of a download or internal package version.
+
+| Project and Nexus file | Download | Code used by this check |
+|---|---|---|
+| [Root Builder](https://www.nexusmods.com/skyrimspecialedition/mods/31720?tab=files&file_id=707262) | 5.1.1 ZIP | Pinned Root Builder tree with the SE passive and VR copy settings |
+| [RootDNA](https://www.nexusmods.com/skyrimspecialedition/mods/192430?tab=files&file_id=836534) | 1.2 7z | Plugin declares 2.0.0, module API 1 |
+| [File Watchdog](https://www.nexusmods.com/skyrimspecialedition/mods/182070?tab=files&file_id=860221) | 4.3.1 7z | Plugin declares 4.3.1, internal package JSON says 4.1.3 |
+
+```powershell
+python -I -B -X utf8 development/src/test/native/compare_manager_archives.py target/native/environment_server.exe $sevenZip $builderArchive $dnaArchive $watchdogArchive
+```
+
+On 2026-12-31 all seven nonempty combinations passed on each adapter
+(SE and VR hardware). The synthetic organizer reports presence and
+expected settings. The native host reads the unpacked files, exercises
+the physical hard link, marker, backup and stock game evidence, tests
+output isolation and compares file identities, timestamps and contents
+after restore. The VR root has a predeployed inert loader. Actual
+autobuild, user interface events, callbacks and game behavior are outside
+this check. Use the separate live protocol below to verify those parts
+of MO2 that do not require a game launch.
+
 ### Saved profile copies
 
 Use `compare_profile_copies.py` to check the complete profile writer on

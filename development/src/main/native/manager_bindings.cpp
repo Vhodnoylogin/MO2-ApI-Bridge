@@ -18,18 +18,46 @@ QJsonArray list(const QJsonObject& value, const char* name) {
     return value.value(name).toArray();
 }
 
-void verifyCode(const Layout& host, const QString& directory, const QMap<QString, QString>& pins) {
-    for (auto it = pins.begin(); it != pins.end(); ++it)
+QJsonObject verifyCode(const Layout& host, const QString& directory, const QString& version,
+                       const QMap<QString, QString>& pins) {
+    QJsonObject hashes;
+    for (auto it = pins.begin(); it != pins.end(); ++it) {
         require(sha256(readFile(join(host.plugins, directory + '/' + it.key()))) == it.value(),
                 "Unverified manager implementation: " + directory);
+        hashes.insert(it.key(), it.value());
+    }
+    // version() in the referenced plugin can differ from the archive label.
+    return {{"declaredVersion", version}, {"sha256", hashes}};
+}
+
+void checkIdentity(const Layout& host, const QJsonObject& identity) {
+    require(key(member(identity, "root")) == key(host.game), "Manager game root changed");
+    if (!identity.contains("name")) return; // older records can identify only the root
+    const auto name = member(identity, "name");
+    require(name == host.gameId || (host.gameId == "SkyrimVR" && name == "Skyrim VR") ||
+            (host.gameId == "SkyrimSE" && name == "Skyrim Special Edition"), "Wrong managed game");
 }
 
 void checkGame(const Layout& host, const QJsonObject& object, const QString& profile) {
     require(object.value("profile") == profile && object.value("schema_version") == 1 &&
             key(member(object, "game_root")) == key(host.game), "RootDNA game or profile mismatch");
-    if (object.contains("game_identity"))
-        require(key(member(object.value("game_identity").toObject(), "root")) == key(host.game),
-                "RootDNA game identity changed");
+    if (object.contains("game_identity")) checkIdentity(host, object.value("game_identity").toObject());
+}
+
+QJsonObject stockGame(const Layout& host, const QJsonObject& stock) {
+    const auto mod = member(stock, "mod");
+    const auto from = member(stock, "source");
+    const auto exe = member(stock, "game");
+    require(validPart(mod) && (from == "." || from == "root") &&
+            !exe.compare(host.gameId + ".exe", Qt::CaseInsensitive), "Invalid RootDNA stock game registration");
+    const auto parent = join(host.mods, mod);
+    const auto source = from == "." ? parent : join(parent, from);
+    require(folder(join(source, "Data")) && folder(join(host.game, "Data")), "Missing RootDNA stock game layout");
+    const auto original = pin(join(source, exe));
+    const auto active = pin(join(host.game, exe));
+    require(original.value("size") == active.value("size"), "RootDNA stock game size differs");
+    return {{"mod", mod}, {"game", exe}, {"sha256", original.value("sha256")},
+            {"size", original.value("size")}, {"sameBytes", original == active}};
 }
 
 void foreignOwners(const Layout& host, const QString& owner) {
@@ -59,6 +87,7 @@ QJsonObject physical(const QString& path, bool directory) {
 
 struct OwnedLink {
     QString id, kind, target, source;
+    bool returnOnRemove;
     QString signature() const {
         return sha256(("rootdna-v1|" + id + '|' + kind + '|' + key(source) + '|' + key(target)).toUtf8());
     }
@@ -79,13 +108,18 @@ QMap<QString, OwnedLink> planned(const Layout& host, const Lease& lease, const Q
             require(current.contains(mod, Qt::CaseInsensitive) == enabled, "RootDNA provider status differs in copied profile");
             if (!enabled) continue;
         }
+        const auto id = member(payload, "id");
+        const bool remove = payload.value("return_to_game_on_remove").toBool();
+        const auto links = list(payload, "links");
+        require(!remove || !id.startsWith("unclassified-") || links.size() <= 1,
+                "RootDNA no longer accepts a broad unclassified payload");
         const auto parent = join(host.mods, mod);
         const auto source = member(payload, "source");
         const auto base = source == "." ? parent : join(parent, source);
-        for (const auto& spec : list(payload, "links")) {
+        for (const auto& spec : links) {
             const auto row = spec.toObject();
-            OwnedLink link{member(payload, "id"), member(row, "kind"), join(host.game, member(row, "game")),
-                           join(base, member(row, "source"))};
+            OwnedLink link{id, member(row, "kind"), join(host.game, member(row, "game")),
+                           join(base, member(row, "source")), remove};
             require(link.kind == "file" || link.kind == "directory", "Unsupported RootDNA target");
             const auto dest = key(link.target);
             const auto gameMember = dest.mid(host.game.size() + 1).section('\\', 0, 0);
@@ -107,20 +141,26 @@ void dna(const Layout& host, const Lease& lease, Bindings& bindings) {
     if (!raw) raw = legacy;
     const auto config = optional(join(base, "rootdna_definition.json"));
     const bool loaded = host.managers.value(Dna).toBool();
+    bindings.dna = {{"enabled", loaded}, {"activeLinks", 0}, {"sourceProfile", lease.source}};
     if (loaded) {
-        verifyCode(host, "root_dna", {
+        const auto code = verifyCode(host, "root_dna", "2.0.0", {
             {"__init__.py", "f9391eae66457507d3fadea9697e28164129e463142d6be60e3a5f221cc3c71f"},
             {"root_dna.py", "ad2aa5751b85b4060c1896d586457a03b9b2a83579067d5349c6d60858a3cdb9"},
             {"scanner.py", "78a36ba4e9f8e399e5b343851ab6a6327c2656d02eccb2582b33baee2a17b5dc"}});
+        bindings.dna.insert("implementation", code);
         const auto module = document(join(host.plugins, "root_dna/root_dna.module.json"));
         require(module.value("module") == Dna && module.value("api") == 1 && module.value("entry") == "root_dna.py",
                 "RootDNA module identity mismatch");
     }
-    bindings.dna = {{"enabled", loaded}, {"activeLinks", 0}, {"sourceProfile", lease.source}};
     if (!config && !raw) return;
     require(config.has_value(), "RootDNA manifest has no definition");
     const auto definition = parseObject(*config);
     checkGame(host, definition, lease.source);
+    const auto stock = definition.value("stock_game");
+    if (!stock.isNull() && !stock.isUndefined()) {
+        require(stock.isObject(), "Invalid RootDNA stock game definition");
+        if (!stock.toObject().isEmpty()) bindings.dna.insert("stockGame", stockGame(host, stock.toObject()));
+    }
     auto plans = planned(host, lease, definition);
     bindings.dna.insert("definitionSha256", sha256(*config));
     if (!raw) {
@@ -138,6 +178,9 @@ void dna(const Layout& host, const Lease& lease, Bindings& bindings) {
         const bool directory = plan.kind == "directory";
         const auto mode = member(record, "link_mode");
         const auto signature = plan.signature();
+        const auto removal = record.value("return_to_game_on_remove");
+        require((removal.isUndefined() && !plan.returnOnRemove) || removal == plan.returnOnRemove,
+                "RootDNA removal policy changed");
         require(record.value("id") == plan.id && record.value("kind") == plan.kind &&
                 key(member(record, "source")) == key(plan.source) && record.value("signature") == signature &&
                 (directory ? mode == "junction" : (mode == "hardlink" || mode == "symlink")),
@@ -149,6 +192,7 @@ void dna(const Layout& host, const Lease& lease, Bindings& bindings) {
                 stamp.value("source") == record.value("source"), "RootDNA ownership mismatch");
         requireLink(plan.target, plan.source, mode);
         QJsonObject proof{{"mode", mode}, {"marker", digest(stamp)}, {"source", physical(plan.source, directory)}};
+        require(!record.contains("backup") || record.value("backup").isString(), "Malformed RootDNA backup");
         if (!record.value("backup").toString().isEmpty()) {
             const auto backup = member(record, "backup");
             require(below(backup, join(base, "backups")), "RootDNA backup outside profile");
@@ -175,14 +219,25 @@ QString output(const Layout& host, const QString& profile, const QString& title)
 }
 void watchdog(const Layout& host, const Lease& lease, Bindings& bindings, bool returning) {
     const bool loaded = host.managers.value(Watchdog).toBool();
-    if (loaded)
-        verifyCode(host, "file_watchdog", {{"__init__.py", "5a9aa112f28123118fba389ee0aef7751d10824875fd22fe03f217bec811bf48"}});
     const auto staging = output(host, lease.source, "SKSE");
     const auto runtime = staging.startsWith("FileWatchdog - Runtime Staging Output", Qt::CaseInsensitive);
     require(!runtime || (loaded && validPart(staging) && folder(join(host.mods, staging))),
             "Missing File Watchdog runtime staging");
     bindings.watchdog = {{"enabled", loaded}, {"staging", runtime ? staging : QString{}},
                          {"cleanup", loaded ? "verify-isolated-overwrite" : "none"}};
+    if (loaded) {
+        const auto code = verifyCode(host, "file_watchdog", "4.3.1", {
+            {"__init__.py", "5a9aa112f28123118fba389ee0aef7751d10824875fd22fe03f217bec811bf48"}});
+        bindings.watchdog.insert("implementation", code);
+        // The lock is per profile, but Overwrite and generated mods are shared.
+        const auto all = join(host.plugins, "data/file_watchdog/profiles");
+        if (folder(all)) for (const auto& entry : children(all)) {
+            require(!entry.redirected, "Redirected File Watchdog profile");
+            if (entry.directory)
+                require(!optional(join(childPath(all, entry.name), "fw_operation.lock")),
+                        "File Watchdog has an unfinished operation");
+        }
+    }
     if (loaded && host.profile != lease.source) {
         require(output(host, host.profile, "SKSE").isEmpty() &&
                 output(host, host.profile, "Start the Mayhem!").isEmpty(),
@@ -211,8 +266,8 @@ void watchdog(const Layout& host, const Lease& lease, Bindings& bindings, bool r
         if (!raw) continue;
         const auto manifest = parseObject(*raw);
         const auto identity = manifest.value("game_identity").toObject();
-        require(manifest.value("version") == 7 && key(member(identity, "root")) == key(host.game),
-                "File Watchdog game or version mismatch");
+        require(manifest.value("version") == 7, "Unsupported File Watchdog manifest version");
+        checkIdentity(host, identity);
         const auto routes = list(manifest, "routes");
         require(routes.size() <= 4096, "Oversized File Watchdog manifest");
         QSet<QString> links;

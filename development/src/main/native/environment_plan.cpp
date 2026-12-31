@@ -246,6 +246,9 @@ QSet<QString> returnBindings(const Layout& prepared, const Lease& lease, const P
     const auto bindings = integrations(prepared, lease, true);
     require(expected.value("rootDNA") == bindings.dna, "RootDNA ownership or deployment changed");
     const auto prior = expected.value("fileWatchdog").toObject();
+    require(prior.value("staging") == bindings.watchdog.value("staging") &&
+            prior.value("implementation") == bindings.watchdog.value("implementation"),
+            "File Watchdog source binding or implementation changed");
     const auto routes = bindings.watchdog.value("profiles").toArray();
     for (const auto& item : prior.value("profiles").toArray())
         require(routes.contains(item), "File Watchdog route changed");

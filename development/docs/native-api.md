@@ -86,6 +86,38 @@ snapshot with `mutation.op="run"`. The process handle may still be pending.
 Wait for the operation to finish and check the session and processes again
 before considering a handoff or a close.
 
+### Game root and output ownership
+
+Read `evidence.rootBuilder`, `evidence.rootDNA` and
+`evidence.fileWatchdog` before relying on a prepared environment. These
+integrations are optional. The host accepts an already deployed loader,
+a verified RootDNA deployment or the supported Root Builder workflow.
+An existing build of unknown ownership must be resolved by its owner.
+
+- In SE the host temporarily suspends Root Builder 5.1.1 autobuild and
+  redirect, checks that enabled mods have no pending root payloads and
+  restores the original settings afterwards. VR supports the pinned
+  copy configuration. The host compares the copy plan to the deployment,
+  rechecks the inputs and backups after exit and returns only changes
+  it can attribute to the lease. It never requests a blanket Clear.
+- For RootDNA the host verifies the source profile definition, live link
+  targets, markers, removal policy, recorded backups and foreign ownership.
+  If the operator registered a stock game copy, inspect `stockGame`. The
+  stock executable must have the expected name and size. `sameBytes`
+  independently reports whether its digest matches the active executable.
+- File Watchdog uses the current profile's output routes. Bridge drops an
+  inherited Watchdog output assignment only in the test copy. It checks
+  for outstanding operations across profiles, requires an isolated empty
+  Overwrite and refuses `stagedPlugins` when File Watchdog is active.
+  Use an installed test mod for such a setup. Bridge does not move files
+  on behalf of a second cleanup pass.
+
+When RootDNA or File Watchdog is enabled, `implementation.declaredVersion`
+identifies the version declared by the pinned plugin code. Its sibling
+`sha256` maps checked source names to hashes. A download label can differ
+from this version. These checks cannot establish that external callbacks
+will run, or guarantee recovery after a manager crash.
+
 ### Obtaining the source order
 
 When `capabilities.environmentSourceOrder` is `profile-order/1`, use the

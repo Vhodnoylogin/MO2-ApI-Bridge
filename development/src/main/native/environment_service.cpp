@@ -197,6 +197,10 @@ Future Service::prepare(const Ticket& ticket, const Change& change) {
     const auto& lease = ticket->request.lease;
     require(layout.gameId == (lease.vr() ? "SkyrimVR" : "SkyrimSE"), "Runtime and game do not match");
     const auto& request = ticket->request;
+    // File Watchdog drains Overwrite after SKSE exits. Refuse this combination
+    // before publishing even a temporary DLL or selecting a disposable profile.
+    require(request.plugins.isEmpty() || layout.managers.value(Watchdog) != true,
+            "File Watchdog owns Overwrite during a run. Use a dedicated test mod instead of stagedPlugins");
     if (request.calibration.isEmpty() && request.plugins.isEmpty() && !request.screenshots)
         return createCopy(ticket, change);
     struct Resolved {

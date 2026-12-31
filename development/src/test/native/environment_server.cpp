@@ -72,6 +72,19 @@ struct Model {
 
     Layout capture() const {
         auto current = layout;
+        // Optional data-only manager checks. Opening an archive cannot activate
+        // a plugin in this fixture. Only report the expected adapter flags.
+        for (const auto& mod : {QPair{Builder, "rootbuilder"}, QPair{Dna, "root_dna"},
+                                QPair{Watchdog, "file_watchdog"}}) {
+            if (QFile::exists(join(current.plugins, QString::fromLatin1(mod.second) + "/__init__.py")))
+                current.managers.insert(mod.first, true);
+        }
+        if (current.managers.value(Builder) == true)
+            current.managers.insert("settings", QJsonObject{
+                {"copyfiles","**"}, {"linkfiles",""}, {"usvfsfiles",""}, {"migrated",true},
+                {"autobuild",current.gameId == "SkyrimVR"}, {"redirect",false},
+                {"backup",true}, {"cache",true}, {"hash",true},
+                {"exclusions","Data,Data Files,Morrowind.ini,Saves"}});
         current.enabled = QJsonArray::fromStringList(active(current, current.profile));
         current.menu.profile = current.profile;
         current.menu.settings = join(profilePath(current, current.profile), "settings.ini");

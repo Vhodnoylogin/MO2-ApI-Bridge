@@ -98,6 +98,15 @@ def fixtures(exe, root):
     os.link(source, target)
     check = inspect(*args)
     assert check.get('rootDNA', {}).get('activeLinks') == 1, check
+    # A matching root path does not authorize another game or a different
+    # removal policy. An undeclared backup cannot just be ignored.
+    manifest_file = dna/'rootdna_manifest.json'
+    for item in (dict(manifest, game_identity=dict(root=str(game), name='Fallout4')),
+                 dict(manifest, links=[dict(manifest['links'][0], return_to_game_on_remove=True)]),
+                 dict(manifest, links=[dict(manifest['links'][0], backup=123)])):
+        manifest_file.write_text(json.dumps(item))
+        assert 'error' in inspect(*args)
+    manifest_file.write_text(json.dumps(manifest))
     marker.write_text('{}')
     assert 'error' in inspect(*args)
     marker.write_text(json.dumps(record))
@@ -113,6 +122,9 @@ def fixtures(exe, root):
     route = dict(version=7, game_identity={'root':str(game)}, routes=[])
     managed.write_text(json.dumps(route))
     assert 'error' not in inspect(*args)
+    managed.write_text(json.dumps(dict(route, game_identity=dict(root=str(game), name='Skyrim VR'))))
+    assert 'error' in inspect(*args)
+    managed.write_text(json.dumps(route))
     lock = fw/'fw_operation.lock'
     lock.touch()
     assert 'error' in inspect(*args)
