@@ -1,0 +1,118 @@
+"""Test the native pair from the original 7z files in disposable plugin directories."""
+import argparse
+import json
+from pathlib import Path
+import stat
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+import pack_native as pkg
+
+PREVIOUS = {
+    "mo2aibridge-2.7.0.7z": "9b371414884667e50aa36c6e96ba966a3527e903707f7640e056b1d3215cf68d",
+    "mo2aibridge-research-2.7.0-windows-x64.7z": "571435080b687c737b5d270cff639b0d7189a5cf9c4d1040f5dbe1de42c7eb6d",
+}
+CONFIG = "mo2aibridge/mo2aibridge-config.json"
+TEST_CONFIG = b'{"port":21263, "researchPython":"unused", "otherSetting":45}\r\n'
+
+
+def inventory(root):
+    files = {}
+    for path in root.rglob("*"):
+        mode = pkg.pack.checked_mode(path)
+        if stat.S_ISDIR(mode):
+            continue
+        assert stat.S_ISREG(mode)
+        name = path.relative_to(root).as_posix()
+        files[name] = pkg.sha(path.read_bytes())
+    assert len(files) == len({name.casefold() for name in files})
+    return files
+
+
+def extract(seven, archive, destination, digest):
+    assert pkg.sha(archive.read_bytes()) == digest, archive.name
+    subprocess.run([seven, "x", "-bso0", "-aos", str(archive.resolve())], check=True,
+                   cwd=destination, creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+def check_manifest(host, addon):
+    assert not (host.keys() & addon.keys())
+    all_paths = {**host, **addon}
+    assert {k for k in all_paths if not k.startswith(pkg.DATA)} == {
+        pkg.BRIDGE, pkg.INSTALLER, pkg.MENU}
+    assert {k for k in all_paths if k.endswith((".exe", ".dll"))} == {
+        pkg.BRIDGE, pkg.INSTALLER, pkg.MENU, pkg.RESEARCH + pkg.WORKER}
+    assert all(k.endswith((".json", ".dll", ".exe", ".md", "/LICENSE")) for k in all_paths)
+    assert not any("token" in k.lower() or "config" in k.lower() or "python" in k.lower() for k in all_paths)
+    assert not any(k.startswith(pkg.RESEARCH) for k in host)
+    assert all(k == pkg.MENU or k.startswith(pkg.RESEARCH) for k in addon)
+    base = json.loads(host[pkg.DATA + "native-manifest.json"])
+    research = json.loads(addon[pkg.RESEARCH + "manifest.json"])
+    assert base["version"] == research["version"]
+    assert base["target"] == research["target"] == "windows-x64"
+    assert research["protocolVersion"] == 2 and research["worker"] == pkg.WORKER
+    assert research["menu"] == {pkg.MENU: pkg.sha(addon[pkg.MENU])}
+    assert base["sha256"] == {k: pkg.sha(v) for k, v in host.items() if k != pkg.DATA + "native-manifest.json"}
+    assert research["sha256"] == {
+        k.removeprefix(pkg.RESEARCH): pkg.sha(v) for k, v in addon.items()
+        if k not in {pkg.MENU, pkg.RESEARCH + "manifest.json"}}
+    assert host[pkg.DATA + "LICENSE"] == addon[pkg.RESEARCH + "LICENSE"]
+    assert all(b"research.python" not in content for k, content in host.items() if "/locale/" in k)
+
+
+def check(directory, seven, previous=None):
+    if not __debug__:
+        raise RuntimeError("Assertions must be enabled")
+    packages = pkg.build()
+    (primary, host), (optional, addon) = packages.items()
+    check_manifest(host, addon)
+    with tempfile.TemporaryDirectory(dir=pkg.ROOT / "target", prefix="native-check-") as work:
+        root = Path(work)
+        plugins = root / "plugins"
+        plugins.mkdir()
+        original = {}
+        if previous is not None:
+            for name, sha in PREVIOUS.items():
+                extract(seven, previous / name, plugins, sha)
+            assert (plugins / pkg.DATA / "__init__.py").is_file()
+            assert (plugins / pkg.RESEARCH / "manifest.json").is_file()
+            (plugins / CONFIG).write_bytes(TEST_CONFIG)
+            original = inventory(plugins)
+            (plugins / pkg.DATA).rename(root / "previous")
+            assert inventory(plugins) == {}
+        hashes = {}
+        for name, files in packages.items():
+            rebuilt = pkg.pack.write_7z(root, name, "", files, str(seven))
+            hashes[name] = pkg.sha(rebuilt.read_bytes())
+            extract(seven, directory / name, plugins, hashes[name])
+            if name == primary:
+                assert inventory(plugins) == pkg.inventory(host)
+                (plugins / CONFIG).write_bytes((root / "previous" / Path(CONFIG).name).read_bytes()
+                                               if previous else TEST_CONFIG)
+            print(name, hashes[name], "reproducible", len(files))
+        settings = {CONFIG: pkg.sha(TEST_CONFIG)}
+        assert inventory(plugins) == {**pkg.inventory(host), **pkg.inventory(addon), **settings}
+        (plugins / pkg.RESEARCH).rename(root / "addon")
+        (plugins / pkg.MENU).rename(root / "menu")
+        assert inventory(plugins) == {**pkg.inventory(host), **settings}
+        extract(seven, directory / optional, plugins, hashes[optional])
+        assert inventory(plugins) == {**pkg.inventory(host), **pkg.inventory(addon), **settings}
+        if original:
+            plugins.rename(root / "native")
+            plugins.mkdir()
+            (root / "previous").rename(plugins / pkg.DATA)
+            assert inventory(plugins) == original
+            print("2.7.0 upgrade and rollback", len(original), "original files unchanged")
+        print("main only, add, remove and reinstall Research, preserved settings")
+    return hashes
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seven-zip", type=Path, required=True)
+    parser.add_argument("--packages", type=Path, default=pkg.ROOT / "target/native-packages")
+    parser.add_argument("--previous", type=Path, help="Original pair of 2.7.0 archives")
+    args = parser.parse_args()
+    check(args.packages.resolve(strict=True), args.seven_zip.resolve(strict=True), args.previous)

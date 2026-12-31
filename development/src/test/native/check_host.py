@@ -51,6 +51,28 @@ def wait_for(get, seconds=60):
     raise TimeoutError(get)
 
 
+def check_base_only(base, pid, port, key_path):
+    """Use the same dedicated fixture with only the primary archive present."""
+    assert base.name in ('native-test-se', 'native-test-vr')
+    assert key_path.parent == base / 'plugins/mo2aibridge'
+    ready = json.loads((base / 'ready.json').read_bytes())
+    assert ready['pid'] == pid and ready['installer'] and ready['bridge'] and 'menu' not in ready
+    key = key_path.read_text('ascii')
+    first = call(port, key, 'session?include=ping')
+    assert first['mo2Pid'] == pid and Path(first['profilesPath']) == base / 'profiles'
+    assert first['ping']['profile'] == 'Bridge Native'
+    cap = first['capabilities']['research']
+    assert not cap['installed'] and not cap['available'] and cap['reason'] == 'notInstalled'
+    assert cap['manifestSha256'] is None
+    assert call(port, key, 'help')['markdown'] == (key_path.parent / 'API.md').read_text('utf-8')
+    assert call(port, key, 'mods?name=Higher&fields=active')['mods'] == [dict(mod='Higher', active=True)]
+    failure = call(port, key, 'research/start', dict(mode='saved'), status=400)
+    assert 'notInstalled' in str(failure)
+    assert call(port, key, 'research/status?select=summary') == dict(state='idle', terminal=True)
+    assert not (key_path.parent / 'research').exists()
+    print('Main archive only, plugin menu, installer, HTTP, absent add-on refusal', flush=True)
+
+
 def run(base, client_root, reference, pid, port, key_path):
     assert base.name in ('native-test-se', 'native-test-vr') and (base / 'portable.txt').is_file()
     sys.path[:0] = [str(client_root.resolve()), str(reference.resolve())]

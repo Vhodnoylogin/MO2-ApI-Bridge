@@ -56,7 +56,7 @@
  "err.noOperation": "Unknown or expired operation/job ID: %(id)s",
  "err.runnerClosed": "The MO2 main-thread runner is stopping.",
  "err.expectedMismatch": "Expected target mismatch: %(field)s; actual: %(actual)s",
- "err.profileCapabilities": "MO2 2.5 Python exposes no safe public setter for local saves/settings and no supported Root Builder service. Remembered native deletion prompts must not be bypassed.",
+ "err.profileCapabilities": "The profile routes cannot change local saves or INI settings in place or manage Root Builder. Use clone flags for a new profile. Respect the user's deletion preferences.",
  "err.profileSelectFailed": "MO2 did not select profile %(profile)s; inspect /profiles.",
  "err.processWait": "Cannot read process wait/exit status (Windows error %(code)d).",
  "err.runArgv": "argv must be a list of strings without NUL; do not also supply args.",

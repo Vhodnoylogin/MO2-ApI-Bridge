@@ -131,14 +131,24 @@ def collect(pkg, plugin_id=None):
 
 def write_7z(output, name, folder, files, seven):
     """Write only the supplied files. Never scan the destination or a live installation."""
+    if not files:
+        raise ValueError('Empty archive')
+    roots = set()
+    for key in files:
+        entry = Path(folder, key)
+        if (entry.anchor or '..' in entry.parts or not entry.parts
+                or any(not part or part[0] in '@-' or any(c in part for c in ':?*') for part in entry.parts)):
+            raise ValueError(f'Invalid package path {entry}')
+        roots.add(entry.parts[0])
+    silent = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}
     with tempfile.TemporaryDirectory(dir=output, prefix='.bridge-pack-') as tmp:
         for key, data in files.items():
             dest = Path(tmp, folder, key)
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(data)
         subprocess.run([seven, 'a', '-t7z', '-mx=7', '-mmt=1', '-mtc=off', '-mta=off',
-                        '-mtm=off', '-bso0', name, folder.split('/')[0]], cwd=tmp, check=True)
-        subprocess.run([seven, 't', '-bso0', name], cwd=tmp, check=True)
+                        '-mtm=off', '-bso0', name, *sorted(roots)], cwd=tmp, check=True, **silent)
+        subprocess.run([seven, 't', '-bso0', name], cwd=tmp, check=True, **silent)
         Path(tmp, name).replace(output / name)
     return output / name
 
