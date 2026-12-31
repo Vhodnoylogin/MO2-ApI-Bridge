@@ -1,15 +1,10 @@
 #include "environment_service.h"
 #include "environment_return.h"
-#include "host_config.h"
-#include "profile_actions.h"
-#include "host_signals.h"
-#include "organizer_read.h"
+#include "session.h"
 #include <QDeadlineTimer>
 #include <QException>
-#include <QMainWindow>
 #include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
-#include <imoinfo.h>
 
 namespace bridge::environment {
 namespace {
@@ -64,21 +59,15 @@ struct Service::Assignment {
     QString fault;
 };
 
-Service::Service(MOBase::IOrganizer& organizer, QMainWindow* main, HostSignals& signalsHost,
-                 OrganizerRead& observer, const HostConfig& config, QObject* parent)
-    : QObject(parent), host(organizer), window(main), hooks(signalsHost), reader(observer),
-      instance(config.options.instance), boot(config.options.boot), capacity(config.options.pathLimit),
-      timeout(config.verifyMs), budget(config.verifyBytes) {}
+Service::Service(Adapter adapter, const SessionOptions& options, QObject* parent)
+    : QObject(parent), ui(std::move(adapter)), instance(options.instance), boot(options.boot),
+      capacity(options.pathLimit) {}
 
-Layout Service::sample() const {
-    require(window, "MO2 window unavailable");
-    return capture(host, window, instance, boot);
-}
 void Service::check(const Ticket& ticket, const Writer& writer) const {
     require(current == ticket, "Environment lease changed");
     if (writer) writer->check();
-    else require(hooks.mutations.readable().has_value(), "Environment mutation active");
-    require(available(host, window, hooks), "MO2, its profile or a process is busy");
+    else require(ui.mutations.readable().has_value(), "Environment mutation active");
+    require(ui.idle(), "MO2, its profile or a process is busy");
 }
 QJsonObject Service::status(const Ticket& ticket, QString state, QJsonObject evidence) const {
     QJsonObject row{{"schema", Schema}, {"instanceId", instance}, {"serverBootId", boot}, {"leaseId", QJsonValue::Null}};
@@ -87,7 +76,7 @@ QJsonObject Service::status(const Ticket& ticket, QString state, QJsonObject evi
         row.insert("originalProfile", ticket->before.profile);
         row.insert("testProfile", ticket->profile.name);
     }
-    row.insert("profile", host.profileName());
+    row.insert("profile", ui.profile());
     row.insert("state", state);
     row.insert("ready", state == "prepared" || state == "restored");
     row.insert("recoveryRequired", false);
@@ -112,7 +101,7 @@ QJsonObject Service::blocked(const Ticket& ticket, const QString& why, bool reco
 }
 QFuture<bool> Service::settled() {
     auto wait = std::make_shared<Wait>();
-    wait->ready = [this] { return available(host, window, hooks); };
+    wait->ready = [this] { return ui.idle(); };
     auto result = wait->reply.future();
     wait->reply.start();
     QTimer::singleShot(50, this, [this, wait] { wait->poll(this); });
@@ -121,11 +110,11 @@ QFuture<bool> Service::settled() {
 
 Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool initial) {
     check(ticket, writer);
-    const auto layout = sample();
+    const auto layout = ui.sample();
     require(layout.profile == ticket->profile.name && layout.profiles == ticket->before.profiles &&
             layout.game == ticket->before.game && layout.gameId == ticket->before.gameId,
             "Active test profile or game changed");
-    const auto order = observe(reader);
+    const auto order = ui.order();
     require(initial || (ticket->confirmed && layout.sameHost(ticket->prepared) && order == ticket->order),
             "Manager, profile or in-memory order changed");
     if (writer) writer->record->stage("checkEnvironment");
@@ -136,13 +125,13 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
         return proof;
     }).then(this, [this, ticket, writer, initial, layout, order](const Proof& proof) -> Future {
         check(ticket, writer);
-        require(layout.sameHost(sample()) && order == observe(reader), "Environment changed during root audit");
+        require(layout.sameHost(ui.sample()) && order == ui.order(), "Environment changed during root audit");
         require(initial || ticket->proof == proof, "Deployment, inputs or manager settings changed");
         if (writer) writer->record->stage("checkVfs");
-        return vfs(reader, layout, ticket->request.pins, budget, timeout, writer ? &*writer : nullptr)
+        return vfs(ui.verify, layout, ticket->request.pins, writer ? &*writer : nullptr)
             .then(this, [this, ticket, writer, initial, layout, order, proof](const QJsonObject& checks) {
                 check(ticket, writer);
-                require(layout.sameHost(sample()) && order == observe(reader), "Environment changed during VFS audit");
+                require(layout.sameHost(ui.sample()) && order == ui.order(), "Environment changed during VFS audit");
                 ticket->profile.verify(layout, ticket->request.lease, true);
                 auto evidence = proof.evidence;
                 evidence.insert("profile", ticket->profile.receipt());
@@ -173,13 +162,13 @@ Future Service::prepare(const Ticket& ticket, const Change& change) {
     auto activate = [this, ticket, change]() -> Future {
         check(ticket, change);
         const auto& layout = ticket->before;
-        require(layout.sameHost(sample()), "Source session changed before activation");
+        require(layout.sameHost(ui.sample()), "Source session changed before activation");
         ticket->profile.checkOriginal(layout);
-        ticket->passive.suspend(host, layout);
-        profiles::registerTemporary(window, ticket->profile.name, true, change.messages);
+        ui.suspend(ticket->passive, layout);
+        ui.registration(ticket->profile.name, true, change.messages);
         ticket->registered = true;
         change.record->stage("selectTestProfile");
-        choose(host, window, change, ticket->profile.name);
+        ui.select(change, ticket->profile.name);
         return settled().then(this, [this, ticket, change](bool idle) {
             require(idle, "MO2 did not settle on the test profile");
             return inspectNow(ticket, change, true);
@@ -230,23 +219,23 @@ Future Service::release(const Ticket& ticket, const Change& change, const QStrin
             return done(blocked(ticket, failure, false));
         }
         check(ticket, change);
-        const auto observed = sample();
+        const auto observed = ui.sample();
         require(observed.profiles == ticket->before.profiles && observed.game == ticket->before.game &&
                 (observed.profile == profile.name || observed.profile == profile.original),
                 "Cannot identify managed profile for restoration");
         change.record->stage(failure.isEmpty() ? "restoreProfile" : "rollbackProfile");
-        if (observed.profile == profile.name) choose(host, window, change, profile.original);
+        if (observed.profile == profile.name) ui.select(change, profile.original);
         auto claims = settled().then(this, [this, ticket, change](bool idle) -> QFuture<SaveFixture::Claim> {
             require(idle, "MO2 did not settle on the original profile");
             check(ticket, change);
             auto& profile = ticket->profile;
-            const auto currentHost = sample();
+            const auto currentHost = ui.sample();
             require(currentHost.profile == ticket->before.profile && currentHost.profiles == ticket->before.profiles,
                     "Original MO2 profile not restored");
-            ticket->passive.restore(host);
+            ui.resume(ticket->passive);
             profile.checkOriginal(currentHost);
             if (ticket->registered) {
-                profiles::registerTemporary(window, profile.name, false, change.messages);
+                ui.registration(profile.name, false, change.messages);
                 ticket->registered = false;
             }
             if (!profile.fixture) return QtFuture::makeReadyValueFuture(SaveFixture::Claim{});
@@ -255,14 +244,14 @@ Future Service::release(const Ticket& ticket, const Change& change, const QStrin
         }).unwrap();
         auto finish = claims.then(this, [this, ticket, change, failure](const SaveFixture::Claim& claim) {
             check(ticket, change);
-            const auto currentHost = sample();
-            require(currentHost.sameHost(ticket->before) && ticket->originalOrder == observe(reader),
+            const auto currentHost = ui.sample();
+            require(currentHost.sameHost(ticket->before) && ticket->originalOrder == ui.order(),
                     "Original MO2 state changed before profile removal");
             auto& profile = ticket->profile;
             profile.checkOriginal(currentHost);
             const auto receipt = profile.receipt();
             profile.discard(currentHost, claim);
-            require(ticket->before.sameHost(sample()) && ticket->originalOrder == observe(reader),
+            require(ticket->before.sameHost(ui.sample()) && ticket->originalOrder == ui.order(),
                     "Original MO2 state or active order not restored");
             profile.checkOriginal(currentHost);
             if (!failure.isEmpty()) {
@@ -280,7 +269,7 @@ Future Service::release(const Ticket& ticket, const Change& change, const QStrin
 
 Future Service::apply(const Change& change) {
     if (const auto danger = change.danger(); !danger.isEmpty()) return done(danger);
-    change.requireProfile(host.profileName());
+    change.requireProfile(ui.profile());
     const bool creating = change.route == "/environment/prepare";
     if (inspecting || returning() || (creating && current)) return done(blocked(current, "Environment is reserved", bool(current)));
     try {
@@ -294,8 +283,8 @@ Future Service::apply(const Change& change) {
         require(!retired.contains(options.lease.id), "Lease identifier already used");
         auto ticket = std::make_shared<Assignment>();
         ticket->request = options;
-        ticket->before = sample();
-        ticket->originalOrder = observe(reader);
+        ticket->before = ui.sample();
+        ticket->originalOrder = ui.order();
         ticket->profile.name = options.target;
         current = ticket;
         retired.insert(options.lease.id);
@@ -329,11 +318,11 @@ void Service::follow(const Ticket& ticket, int stable) {
     try {
         const auto live = ticket->process.alive();
         require(live.isBool(), "Process status lost before deployment return");
-        if (live == false && available(host, window, hooks)) {
+        if (live == false && ui.idle()) {
             const auto process = ticket->process.observe();
             require(process.same(ticket->process.identity) && process.exited > 0, "Loader exit not confirmed");
             if (++stable >= 4) {
-                auto hold = hooks.mutations.acquire("environmentFinish", boot);
+                auto hold = ui.mutations.acquire("environmentFinish", boot);
                 if (hold) {
                     finish(ticket, hold);
                     return;
@@ -350,8 +339,8 @@ void Service::follow(const Ticket& ticket, int stable) {
 
 void Service::finish(const Ticket& ticket, const MutationGate::Hold& hold) {
     auto ensure = [this, ticket, hold] {
-        require(current == ticket && hooks.mutations.active(hold, boot) && available(host, window, hooks) &&
-                ticket->prepared.sameHost(sample()) && observe(reader) == ticket->order, "MO2 changed during deployment return");
+        require(current == ticket && ui.mutations.active(hold, boot) && ui.idle() &&
+                ticket->prepared.sameHost(ui.sample()) && ui.order() == ticket->order, "MO2 changed during deployment return");
         ticket->profile.verify(ticket->prepared, ticket->request.lease, false);
     };
     ensure();
@@ -402,7 +391,7 @@ Future Service::authorize(const Change& change, const QJsonObject& request) {
 
 Future Service::read() {
     if (!current) {
-        if (!last.isEmpty() && last.value("profile") == host.profileName()) return done(last);
+        if (!last.isEmpty() && last.value("profile") == ui.profile()) return done(last);
         return done(status({}, "idle"));
     }
     const auto ticket = current;

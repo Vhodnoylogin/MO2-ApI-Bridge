@@ -158,6 +158,30 @@ disabled mods, nested directories and a download. No test writes
 to an installed profile. The worker is under development and is not selected
 by the production plugin.
 
+## Native environment control without an organizer
+
+The build runs `compare_control.py` against `environment_server.exe`. The
+test adapter replaces the UIBase callbacks with a private profile list,
+an inert program registration and deterministic missing VFS paths. The
+HTTP server, operation records, lease, profile files, save verification,
+launch preconditions and recovery use the production C++ implementations.
+The test-only authorization route never dispatches an executable.
+
+To include the matching external client, put the MO2 distribution and its
+`dlls` directory on the current process's DLL search path, then run from
+the Bridge repository root with the client source as the last argument.
+
+```powershell
+python -I -B -X utf8 development/src/test/native/compare_control.py target/native/environment_server.exe ../skyrim-autotest/development/common/src/main
+```
+
+On 2026-12-31 the public client at `5c18e50` prepared, verified and
+restored SE and VR hardware scenarios with and without a pinned pair.
+The HTTP suite also checks refusal before selection, VFS rollback,
+operation readback and replay after failure, recovery on the same lease,
+and refusal to reuse a retired lease. The filesystem probe additionally
+covers virtual VR. No test in this section exercises in-game save loading.
+
 ## Live ABI test
 
 Use a new private base directory with a name starting with `native-test-`

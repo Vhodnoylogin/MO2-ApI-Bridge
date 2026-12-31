@@ -65,6 +65,16 @@ does not grant permission.
   window closed. Saved data, predicted archive order and actual VFS
   observations are distinct kinds of evidence.
 
+## Managed test profiles
+
+When the server advertises `environmentScope="profile-vfs-deployment/1"`,
+check the lease in `GET /environment`. Follow the environment section of
+`API.md` for preparation and return. Use `saveFixture` only with
+`environmentSaveFixture="source-profile-pair/1"` and a verified source pair.
+Never substitute a different source or copy an entire saves directory.
+Keep unexpected saves intact. If recovery is required, retain the lease,
+operation IDs and observations. Do not hand off or close the instance.
+
 ## Changing state
 
 Stay within the owner's task. Pin the intended instance, boot and profile.

@@ -4,6 +4,9 @@
 namespace bridge {
 class OrganizerRead;
 class HostSignals;
+struct HostConfig;
+struct SessionOptions;
+struct Host;
 }
 
 namespace bridge::environment {
@@ -22,7 +25,24 @@ struct Options {
     std::optional<SaveSpec> fixture;
 };
 Options parse(const Change& change, int capacity);
-QJsonObject observe(OrganizerRead& reader);
-QFuture<QJsonObject> vfs(OrganizerRead& reader, const Layout& host, const QJsonArray& pins,
-                         qint64 budget, int timeout, const Change* writer);
+// The service controls the lease and file policy. Only the adapter calls
+// UIBase or touches the main window. All callbacks execute on Qt.
+using Verify = std::function<QFuture<QJsonObject>(const QJsonObject&, const Change*)>;
+struct Adapter {
+    MutationGate& mutations;
+    std::function<QString()> profile;
+    std::function<bool()> idle;
+    std::function<Layout()> sample;
+    std::function<QJsonObject()> order;
+    Verify verify;
+    std::function<void(PassiveSettings&, const Layout&)> suspend;
+    std::function<void(PassiveSettings&)> resume;
+    std::function<void(const QString&, bool, const Catalog&)> registration;
+    std::function<void(const Change&, const QString&)> select;
+};
+Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignals& hooks,
+                         OrganizerRead& reader, const HostConfig& config);
+void capabilities(SessionOptions& options);
+void routes(Host& bindings);
+QFuture<QJsonObject> vfs(const Verify& verify, const Layout& host, const QJsonArray& pins, const Change* writer);
 }

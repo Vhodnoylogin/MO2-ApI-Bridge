@@ -120,11 +120,7 @@ Host HostController::bind(const HostConfig& config) {
                         {"/profiles/rename", "profileRename"}, {"/toggle", "toggle"}, {"/refresh", "refresh"},
                         {"/mods/priority", "priority"}, {"/mods/rename", "rename"}, {"/mods/remove", "remove"},
                         {"/plugins/state", "pluginState"}, {"/plugins/order", "pluginOrder"}, {"/install","install"}};
-    if (environmentService) {
-        bindings.queries.insert("/environment", Full);
-        bindings.changes.insert("/environment/prepare", "environmentPrepare");
-        bindings.changes.insert("/environment/restore", "environmentRestore");
-    }
+    if (environmentService) environment::routes(bindings);
     bindings.write = [this, installer, values=config.values](const Change& change) -> QFuture<QJsonObject> {
         if (change.route == "/run") return run(change, values.value("timeouts").toObject().value("runWait").toInt(3600));
         if (change.route.startsWith("/environment/")) return environmentService->apply(change);
@@ -260,9 +256,9 @@ void HostController::start() {
             [this] { return hooks.mutations.observation(); }, this);
         const auto game = host.managedGame() ? host.managedGame()->gameShortName() : QString{};
         if (options.pathLimit > 0 && (game == "SkyrimSE" || game == "SkyrimVR")) {
-            environmentService = std::make_unique<environment::Service>(host, window, hooks, *reader, config, this);
-            options.capabilities.insert("environment", environment::Schema);
-            options.capabilities.insert("environmentScope", "profile-vfs-deployment/1");
+            environmentService = std::make_unique<environment::Service>(
+                environment::organizerAdapter(host, window, hooks, *reader, config), options, this);
+            environment::capabilities(options);
         }
         launches = std::make_unique<process::Registry>(config.values, this);
         session = std::make_unique<Session>(options, bind(config), hooks.mutations, hooks.events, this);

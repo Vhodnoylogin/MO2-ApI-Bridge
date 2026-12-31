@@ -1,0 +1,165 @@
+// Exercise Session, Operations and the production environment state machine
+// without a manager. No service here can start a program. The only filesystem
+// roots are created by this executable and never supplied by an HTTP caller.
+#include "environment_service.h"
+#include "session.h"
+#include "text.h"
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QTemporaryDir>
+#include <QThread>
+#include <iostream>
+
+using namespace bridge;
+using namespace bridge::environment;
+namespace {
+void put(const QString& path, const QByteArray& data) {
+    QFile file(path);
+    require(file.open(QIODevice::WriteOnly | QIODevice::NewOnly) && file.write(data) == data.size(), "Seed failed");
+}
+
+struct Model {
+    Layout layout;
+    QString temporary;
+    explicit Model(const QString& root, bool vr) {
+        auto& h = layout;
+        h.instance = identifier();
+        h.boot = identifier();
+        h.gameId = vr ? "SkyrimVR" : "SkyrimSE";
+        h.profile = "Original";
+        h.profiles = join(root, "profiles");
+        h.mods = join(root, "mods");
+        h.overwrite = join(root, "overwrite");
+        h.plugins = join(root, "plugins");
+        h.game = join(root, "game");
+        h.hostExe = join(root, "manager.fixture");
+        for (const auto& folder : {h.game, h.mods, h.profiles, h.plugins, h.overwrite})
+            require(QDir().mkpath(folder), "Directory not created");
+        put(h.hostExe, "inert");
+        put(join(h.game, vr ? "SkyrimVR.exe" : "SkyrimSE.exe"), "inert");
+        const auto loader = join(h.game, vr ? "sksevr_loader.exe" : "skse64_loader.exe");
+        put(loader, "inert");
+        if (vr) put(join(h.game, "openvr_api.dll"), "test-hardware");
+        h.menu.game = h.game;
+        h.menu.instance = join(root, "ModOrganizer.ini");
+        h.menu.menu = QStringList{"SKSE"};
+        put(h.menu.instance, "[customExecutables]\nsize=1\n1\\title=SKSE\n1\\binary=" +
+            QDir::fromNativeSeparators(loader).toUtf8() + "\n1\\workingDirectory=" +
+            QDir::fromNativeSeparators(h.game).toUtf8() + "\n");
+        for (const auto& name : {h.profile, QString("Фикстура")}) {
+            const auto folder = join(h.profiles, name);
+            require(QDir().mkpath(join(folder, "saves")), "Cannot seed donor");
+            for (const auto* item : {"modlist.txt", "plugins.txt", "loadorder.txt"})
+                put(join(folder, item), "# fixture\r\n");
+        }
+        const auto donor = join(h.profiles, "Фикстура/saves");
+        put(join(donor, "Trial.ess"), "test-ess");
+        put(join(donor, "Trial.skse"), "test-skse");
+        put(join(donor, "Sibling.ess"), "do not copy");
+    }
+
+    Layout capture() const {
+        auto current = layout;
+        current.menu.profile = current.profile;
+        current.menu.settings = join(profilePath(current, current.profile), "settings.ini");
+        return current;
+    }
+    Adapter connect(MutationGate& mutations) {
+        return {
+            mutations,
+            [this] { return layout.profile; },
+            [] { return true; },
+            [this] { return capture(); },
+            [this] { return orderFiles(layout, layout.profile); },
+            [this](const QJsonObject& body, const Change* writer) {
+                if (writer) writer->check();
+                require(body.value("expectedInstance") == layout.instance &&
+                        body.value("expectedServerBootId") == layout.boot &&
+                        body.value("expectedProfile") == layout.profile, "Wrong VFS target");
+                QJsonArray rows;
+                for (const auto& name : body.value("paths").toArray())
+                    rows.append(QJsonObject{{"path", name}, {"status", "not-found"}});
+                return QtFuture::makeReadyValueFuture(QJsonObject{{"complete", true}, {"profile", layout.profile},
+                                                                  {"files", rows}});
+            },
+            [](PassiveSettings&, const Layout&) {},
+            [](PassiveSettings&) {},
+            [this](const QString& name, bool add, const Catalog&) {
+                require(add ? temporary.isEmpty() : temporary == name, "Registration ownership");
+                temporary = add ? name : QString{};
+            },
+            [this](const Change& change, const QString& name) {
+                change.check();
+                require(name == "Original" || name == temporary, "Unexpected profile switch");
+                layout.profile = name;
+            }
+        };
+    }
+};
+int run(QCoreApplication& app) {
+    const auto args = app.arguments();
+    std::string line;
+    if (args.size() != 3 || !std::getline(std::cin, line)) return 2;
+    const auto input = QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();
+    QTemporaryDir work(QDir::currentPath() + "/env-session-XXXXXX");
+    require(work.isValid(), "Missing staging directory");
+    Model model(research::localPath(work.path()), args.last() == "vr");
+    SessionOptions options;
+    options.version = "0.0.0-native";
+    options.build = research::sha256("environment host fixture");
+    options.messages = Catalog(args.at(1));
+    options.profiles = model.layout.profiles;
+    options.instance = model.layout.instance;
+    options.boot = model.layout.boot;
+    options.directory = work.filePath("disabled");
+    environment::capabilities(options);
+    Events events;
+    MutationGate mutations;
+    Service manager(model.connect(mutations), options, &app);
+    Host host;
+    environment::routes(host);
+    host.changes.insert("/test/authorize", "testAuthorize");
+    host.profile = [&] { return model.layout.profile; };
+    host.roots = [&](const QString&) { return QJsonObject{{"profiles", options.profiles}}; };
+    host.ping = [&] {
+        return QJsonObject{{"profile", model.layout.profile}, {"game", model.layout.gameId},
+                           {"ok", true}, {"busyKnown", true}, {"busy", QJsonValue::Null}};
+    };
+    host.read = [&](const QString& path, const QJsonObject&) {
+        require(path == "/environment", "Unimplemented read");
+        return manager.read();
+    };
+    host.write = [&](const Change& change) {
+        if (change.route == "/test/authorize")
+            return manager.authorize(change, {{"binary", "SKSE"}});
+        return manager.apply(change);
+    };
+    http::Settings settings;
+    settings.token = input.value("token").toString().toLatin1();
+    settings.researchToken = input.value("read").toString().toLatin1();
+    Session service(options, host, mutations, events, &app);
+    const auto port = service.start(settings, 0);
+    require(port != 0, "Listener unavailable");
+    std::cout << port << std::endl;
+    auto* waiter = QThread::create([&] {
+        std::string stop;
+        std::getline(std::cin, stop);
+        QMetaObject::invokeMethod(&app, &QCoreApplication::quit);
+    });
+    waiter->start();
+    app.exec();
+    service.stop();
+    waiter->wait();
+    delete waiter;
+    require(!manager.owned() && model.temporary.isEmpty() && model.layout.profile == "Original",
+            "Fixture lease was not released");
+    return 0;
+}
+}
+int main(int argc, char** argv) {
+    QCoreApplication app(argc, argv);
+    try { return run(app); }
+    catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
+}

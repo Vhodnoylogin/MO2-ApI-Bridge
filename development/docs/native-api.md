@@ -26,7 +26,7 @@ observations cannot exclude changes between samples or other disk writers.
 | Method | Effect | Inputs | Result |
 |---|---|---|---|
 | GET /environment | R | none | live state, profile, lease and evidence for this server boot |
-| POST /environment/prepare | W! | bound request, sourceProfile, testProfile, runtime, vfsPins?, orderSha256? | create a disposable profile and verify the requested environment |
+| POST /environment/prepare | W! | bound request, sourceProfile, testProfile, runtime, vfsPins?, orderSha256?, saveFixture? | create a disposable profile and verify the requested environment |
 | POST /environment/restore | W! | bound request | return to the original profile and remove only the verified temporary copy |
 
 Use these routes only when `capabilities.environment` is `mo2-environment/1`
@@ -47,7 +47,8 @@ It cannot replace permission, a queue reservation or a durable recovery record.
    `Autotest-YYYYMMDD-HHMMSS-xxxxxx` (six lowercase hex digits), and `runtime`
    equal to `se`, `vr-hardware` or `vr-virtual`. The source and originally
    selected profile may differ. The temporary copy has local settings and
-   local saves. No saved games are imported. Unsupported options are refused.
+   local saves. Its `saves` directory starts empty unless you explicitly request
+   the pair described below. Unsupported options are refused.
 4. To pin the source order, send `orderSha256` with three SHA-256 strings keyed
    by `modlist.txt`, `plugins.txt` and `loadorder.txt`. Each entry of `vfsPins`
    specifies either `{"path":"Data-relative/name","absent":true}` or a
@@ -79,6 +80,38 @@ During dispatch of a program in this server boot, `GET /procs` can return a
 snapshot with `mutation.op="run"`. The process handle may still be pending.
 Wait for the operation to finish and check the session and processes again
 before considering a handoff or a close.
+
+### Copying a verified save pair
+
+Check `capabilities.environmentSaveFixture` for `source-profile-pair/1` only
+when a scenario needs this feature. On prepare, supply `saveFixture` with
+exactly three strings.
+
+| Field | Meaning |
+|---|---|
+| `saveStem` | Shared filename without extension, 1 to 250 ASCII letters, digits, underscores or hyphens. Windows device names are invalid. |
+| `essSha256` | Expected SHA-256 of `<saveStem>.ess` as 64 hexadecimal digits |
+| `skseSha256` | Expected SHA-256 of `<saveStem>.skse` in the same format |
+
+The only source is the selected `sourceProfile`'s local `saves` directory.
+Bridge checks the two files and creates independent copies under the new
+profile before selection. Each file must be nonempty and at most 2 GiB.
+No alternate directory, extra file or link is accepted in place of the pair.
+An external fixture directory needs a separate workflow.
+
+Compare `evidence.profile.saveFixture` against the request on prepare,
+recheck and restore. Expect the same stem, lowercase hashes,
+`sourceVerified=true`, `copyVerified=true` and `localDirectory` equal to the
+absolute path of the private `saves` directory. On restore the copy result
+describes the last check before removal. The original is checked again.
+Only the game-side client can confirm visibility and successful loading.
+
+If either file changes or a new save appears, stop. Inspect the returned
+`state`, `recoveryRequired` and operation record even for an HTTP 500.
+Keep the files and the lease. A failed operation ID always returns its
+original outcome. After the conflict is resolved, recheck the instance,
+boot, current profile and lease before requesting restore with a new
+operation ID. Never remove a newly created save to clear a failed check.
 
 ### Native installation evidence
 

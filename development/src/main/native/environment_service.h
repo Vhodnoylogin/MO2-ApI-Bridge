@@ -1,11 +1,7 @@
 #pragma once
 #include "environment_host.h"
 #include "process_tree.h"
-#include <QPointer>
 
-namespace bridge {
-struct HostConfig;
-}
 
 namespace bridge::environment {
 // One process-bound lease. Only a matching restore may release a blocked
@@ -14,19 +10,14 @@ class Service final : public QObject {
     struct Assignment;
     using Ticket = std::shared_ptr<Assignment>;
     using Writer = std::optional<Change>;
-    MOBase::IOrganizer& host;
-    QPointer<QMainWindow> window;
-    HostSignals& hooks;
-    OrganizerRead& reader;
+    Adapter ui;
     QString instance, boot;
-    int capacity, timeout;
-    qint64 budget;
+    int capacity;
     Ticket current;
     QSet<QString> retired;
     QJsonObject last;
     bool inspecting = false;
 
-    Layout sample() const;
     void follow(const Ticket& ticket, int stable);
     void finish(const Ticket& ticket, const MutationGate::Hold& hold);
     void check(const Ticket& ticket, const Writer& writer) const;
@@ -38,8 +29,7 @@ class Service final : public QObject {
     QFuture<QJsonObject> restore(const Ticket& ticket, const Change& change);
     QFuture<QJsonObject> release(const Ticket& ticket, const Change& change, const QString& failure);
 public:
-    Service(MOBase::IOrganizer& host, QMainWindow* window, HostSignals& hooks, OrganizerRead& reader,
-            const HostConfig& config, QObject* parent);
+    Service(Adapter adapter, const SessionOptions& options, QObject* parent);
     void noteDispatch(const Change& change, const process::Reference& process) noexcept;
     bool returning() const;
     bool owned() const { return bool(current); }

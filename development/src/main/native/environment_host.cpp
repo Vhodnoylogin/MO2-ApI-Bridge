@@ -1,5 +1,7 @@
 #include "environment_host.h"
 #include "host_signals.h"
+#include "host_config.h"
+#include "profile_actions.h"
 #include "host_files.h"
 #include "organizer_read.h"
 #include "text.h"
@@ -168,20 +170,54 @@ Options parse(const Change& change, int capacity) {
     options.pins = normalize(body.value("vfsPins"), lease, capacity);
     return options;
 }
-QJsonObject observe(OrganizerRead& reader) {
-    auto observed = reader.order();
-    observed.remove("bridgeMutation");
-    return observed;
+Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignals& hooks,
+                         OrganizerRead& reader, const HostConfig& config) {
+    const QPointer<QMainWindow> window(main);
+    return {
+        hooks.mutations,
+        [&host] { return host.profileName(); },
+        [&host, window, &hooks] { return available(host, window, hooks); },
+        [&host, window, instance = config.options.instance, boot = config.options.boot] {
+            require(window, "MO2 window unavailable");
+            return capture(host, window, instance, boot);
+        },
+        [&reader] {
+            auto result = reader.order();
+            result.remove("bridgeMutation");
+            return result;
+        },
+        [&reader, budget = config.verifyBytes, timeout = config.verifyMs](const QJsonObject& body, const Change* writer) {
+            return reader.verify(body, budget, timeout, false, writer);
+        },
+        [&host](PassiveSettings& state, const Layout& layout) { state.suspend(host, layout); },
+        [&host](PassiveSettings& state) { state.restore(host); },
+        [window](const QString& name, bool add, const Catalog& messages) {
+            profiles::registerTemporary(window, name, add, messages);
+        },
+        [&host, window](const Change& change, const QString& name) { choose(host, window, change, name); }
+    };
 }
-QFuture<QJsonObject> vfs(OrganizerRead& reader, const Layout& host, const QJsonArray& pins,
-                         qint64 budget, int timeout, const Change* writer) {
+
+void capabilities(SessionOptions& options) {
+    options.capabilities.insert("environment", Schema);
+    options.capabilities.insert("environmentScope", "profile-vfs-deployment/1");
+    options.capabilities.insert("environmentSaveFixture", SaveFixtureSchema);
+}
+
+void routes(Host& bindings) {
+    bindings.queries.insert("/environment", http::Access::Full);
+    bindings.changes.insert("/environment/prepare", "environmentPrepare");
+    bindings.changes.insert("/environment/restore", "environmentRestore");
+}
+
+QFuture<QJsonObject> vfs(const Verify& verify, const Layout& host, const QJsonArray& pins, const Change* writer) {
     if (pins.isEmpty())
         return QtFuture::makeReadyValueFuture(QJsonObject{{"checked", 0}, {"mismatches", 0}, {"items", QJsonArray{}}});
     QJsonArray paths;
     for (const auto& pin : pins) paths.append(pin.toObject().value("path"));
     const QJsonObject request{{"paths", paths}, {"expectedInstance", host.instance},
                               {"expectedServerBootId", host.boot}, {"expectedProfile", host.profile}};
-    return reader.verify(request, budget, timeout, false, writer).then([pins, host](const QJsonObject& result) {
+    return verify(request, writer).then([pins, host](const QJsonObject& result) {
         const auto files = result.value("files").toArray();
         require(files.size() == pins.size() && result.value("profile") == host.profile &&
                 result.value("complete") == true, "VFS mapping or hash observation incomplete");
