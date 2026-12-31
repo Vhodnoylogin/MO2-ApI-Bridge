@@ -18,6 +18,10 @@ path ancestry, plugin stability, replacement testing and legacy HTTP coverage.
 They reached model preflight only. The [historical stopping point](graph/product-evidence/bridge-successor-inputs-1216.json)
 records the missing Qt input. No new host qualification or release follows from moving files.
 
+## Related managers
+
+[Vortex integration assessment](vortex-assessment.md) compares existing tools, deployment evidence, the Autotest prototype and possible distribution models.
+
 ## Reading the records
 
 - [Bridge history and source maps](graph/history/bridge-migration/README.md) identify
