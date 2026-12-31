@@ -42,6 +42,8 @@ def verify(instance, base, report):
         "downloads": {},
         "observe": dict(paths=paths),
         "verify": dict(pins=pins),
+        "generators": {},
+        "compatibility": {},
     }
     with patch.object(worker, "native_read", replay):
         for kind, options in requests.items():
@@ -50,8 +52,17 @@ def verify(instance, base, report):
                                       previous=None if kind == "saved" else r["saved"],
                                       request=dict(mode=mode, profile=profile, **options),
                                       endpoint=dict(token="private-fixture", port=3210))
-            assert expected == r[kind], f"Different {kind} report"
-            assert r[kind]["complete"] is True, f"Incomplete {kind} report"
+            normalized = json.loads(json.dumps(expected, ensure_ascii=False))
+            assert normalized == r[kind], f"Different {kind} report"
+            if kind == "compatibility":
+                assert r[kind]["source"] == "saved" and r[kind]["liveVerified"] is False
+                record, = r[kind]["profiles"]
+                assert record["profile"] == profile and record["observed"]["active"] > 0
+                assert r[kind]["readComplete"] and not r[kind]["projectionIssues"]
+            elif kind == "generators":
+                assert r[kind]["readComplete"] and r[kind]["alternativesComplete"]
+            else:
+                assert r[kind]["complete"] is True, f"Incomplete {kind} report"
     assert next(reads, None) is None
     assert r["downloads"]["archives"] == []
     project, = r["project"]["profiles"]
@@ -78,7 +89,8 @@ def verify(instance, base, report):
     assert _order_hash(plugins) == before["pluginOrderSha256"] and before["pluginCount"] == len(plugins)
     assert not r["observe"]["activationDifferences"]["mods"]
     assert all(item["observation"] == item["recheck"] for item in proof["batches"])
-    print("Research: 5/5, Qt ticks", r["ticks"], "read calls", len(r["reads"]),
+    print("Research: 7/7, Qt ticks", r["ticks"], "read calls", len(r["reads"]),
+          "max tick gap (ms)", r.get("maxTickGapMs", "unmeasured"),
           "order", len(mods), len(plugins), "activation differences", r["observe"]["activationDifferences"],
           "project vs lookup 4/4, split proof 2/2 with rechecks", flush=True)
 

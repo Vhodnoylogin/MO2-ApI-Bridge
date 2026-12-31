@@ -1,6 +1,8 @@
 #pragma once
 #include <QFutureWatcher>
 #include <QJsonObject>
+#include <QJsonArray>
+#include <QSet>
 #include <QProcess>
 #include <QTimer>
 #include <functional>
@@ -26,6 +28,10 @@ private:
     int port = 0;
     QJsonObject result;
     QString error, schema;
+    QJsonArray expectedProfiles, names, fragments;
+    QSet<QString> received;
+    qsizetype totalBytes = 0;
+    bool compatibility = false;
     QFutureWatcher<QJsonObject> response;
     Read read;
     Finished finished;

@@ -8,6 +8,7 @@
 #include <iplugingame.h>
 #include <QApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QUrlQuery>
@@ -27,8 +28,10 @@ class Analysis final : public QObject {
     QJsonArray reads;
     qsizetype step = 0;
     QTimer heartbeat;
+    QElapsedTimer interval;
+    qint64 longest = 0;
     int ticks = 0;
-    const QStringList jobs{"saved", "project", "downloads", "observe", "verify"};
+    const QStringList jobs{"saved", "project", "downloads", "observe", "verify", "generators", "compatibility"};
 
     bool valid() const {
         return !instance.isEmpty() && !boot.isEmpty() && profile == "Bridge Native" &&
@@ -105,6 +108,7 @@ class Analysis final : public QObject {
         if (!error.isEmpty()) results.insert("error", error);
         results.insert("reads", reads);
         results.insert("ticks", ticks);
+        results.insert("maxTickGapMs", qMax(longest, interval.elapsed()));
         window->setProperty("Bridge Native Results", results);
         deleteLater();
     }
@@ -141,7 +145,11 @@ public:
                  {"profiles", windows(QFileInfo(host.profilePath()).absolutePath())},
                  {"mods", windows(host.modsPath())}, {"downloads", windows(host.downloadsPath())},
                  {"overwrite", windows(host.overwritePath())}};
-        connect(&heartbeat, &QTimer::timeout, this, [this] { ++ticks; });
+        connect(&heartbeat, &QTimer::timeout, this, [this] {
+            ++ticks;
+            longest = qMax(longest, interval.restart());
+        });
+        interval.start();
         heartbeat.start(10);
         next();
     }

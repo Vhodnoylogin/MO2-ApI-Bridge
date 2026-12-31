@@ -13,6 +13,7 @@
 namespace bridge {
 namespace {
 constexpr qsizetype frameLimit = 16 * 1024 * 1024;
+constexpr qsizetype compatibilityLimit = 64 * 1024 * 1024;
 
 // Keep the actual child image open against replacement for the entire call
 // to CreateProcess. The containing directory is selected by the host.
@@ -93,11 +94,23 @@ void ResearchJob::start(const QString& executable, const QByteArray& digest, QJs
     started = true;
     finished = std::move(done);
     try {
-        const auto mode = inputs.value("request").toObject().value("mode").toString();
-        if ((mode != "saved" && mode != "project" && mode != "observe" && mode != "downloads" && mode != "generators") ||
+        const auto request = inputs.value("request").toObject();
+        const auto mode = request.value("mode").toString();
+        compatibility = mode == "compatibility";
+        if ((!compatibility && mode != "saved" && mode != "project" && mode != "observe" && mode != "downloads" && mode != "generators") ||
             inputs.contains("endpoint") || timeoutMs <= 0)
             throw std::runtime_error("Invalid Research job");
-        schema = "mo2-bridge/" + (mode == "observe" ? QString("observed") : mode) + "/1";
+        if (compatibility) {
+            schema = "skyrim-autotest/compatibility/1";
+            if (request.contains("profile")) {
+                if (request.value("profile").toString().isEmpty()) throw std::runtime_error("Expected a profile name");
+                expectedProfiles.append(request.value("profile"));
+            } else if (inputs.value("previous").isObject()) {
+                const auto rows = inputs.value("previous").toObject().value("profiles").toArray();
+                if (rows.isEmpty()) throw std::runtime_error("Expected saved profiles");
+                for (const auto& row : rows) expectedProfiles.append(row.toObject().value("profile"));
+            }
+        } else schema = "mo2-bridge/" + (mode == "observe" ? QString("observed") : mode) + "/1";
         if (mode == "observe") {
             if (!callback) throw std::runtime_error("Missing Research parent reader");
             read = std::move(callback);
@@ -142,10 +155,30 @@ void ResearchJob::handle(const QJsonObject& message) {
     if (!result.isEmpty()) throw std::runtime_error("Unexpected data after final Research result");
     if (message.size() == 1 && message.value("error").isString())
         throw std::runtime_error(("Research failed: " + message.value("error").toString().left(512)).toStdString());
+    if (compatibility && message.size() == 1 && message.value("profile").isObject()) {
+        const auto row = message.value("profile").toObject();
+        const auto name = row.value("profile").toString();
+        if (name.isEmpty() || received.contains(name) || !row.value("findings").isArray() ||
+            !row.value("observed").isObject() || !row.value("counts").isObject() || !row.value("generators").isObject() ||
+            (!expectedProfiles.isEmpty() && (names.size() >= expectedProfiles.size() || expectedProfiles.at(names.size()) != name)))
+            throw std::runtime_error("Invalid or unexpected compatibility profile");
+        received.insert(name);
+        names.append(name);
+        fragments.append(row);
+        return;
+    }
     if (message.size() == 1 && message.value("result").isObject()) {
-        const auto report = message.value("result").toObject();
-        if (report.value("schema") != schema || !report.value("complete").isBool())
+        auto report = message.value("result").toObject();
+        if (report.value("schema") != schema || !report.value(compatibility ? "readComplete" : "complete").isBool())
             throw std::runtime_error("Unexpected Research schema");
+        if (compatibility) {
+            if (names.isEmpty() || names != report.value("profiles").toArray() ||
+                (!expectedProfiles.isEmpty() && names != expectedProfiles) || report.value("source") != "saved" ||
+                report.value("liveVerified") != false || !report.value("recommendations").isObject() ||
+                !report.value("projectionIssues").isArray())
+                throw std::runtime_error("Incomplete or unordered compatibility report");
+            report.insert("profiles", fragments);
+        }
         result = report;
         return;
     }
@@ -164,7 +197,10 @@ void ResearchJob::handle(const QJsonObject& message) {
 void ResearchJob::receive() {
     if (terminal || !error.isEmpty()) return;
     try {
-        buffer += process.readAllStandardOutput();
+        const auto bytes = process.readAllStandardOutput();
+        if (compatibility && (totalBytes += bytes.size()) > compatibilityLimit)
+            throw std::runtime_error("Compatibility report exceeds 64 MiB. Select one profile.");
+        buffer += bytes;
         qsizetype end;
         while ((end = buffer.indexOf('\n')) >= 0) {
             if (end >= frameLimit) throw std::runtime_error("Oversized Research message");
@@ -196,6 +232,10 @@ void ResearchJob::finish() {
     timer.stop();
     if (!error.isEmpty()) result = {};
     accessKey.clear();
+    fragments = {};
+    names = {};
+    expectedProfiles = {};
+    received.clear();
     read = {};
     QTimer::singleShot(0, this, [this] {
         auto done = std::move(finished);
