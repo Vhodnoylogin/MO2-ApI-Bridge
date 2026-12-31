@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Sdk, [Parameter(Mandatory)][string]$Mo2, [string]$Python = "python.exe")
+param([Parameter(Mandatory)][string]$Sdk, [Parameter(Mandatory)][string]$Mo2)
 $ErrorActionPreference = 'Stop'
 $qt = Join-Path (Resolve-Path $Sdk) '6.7.1/msvc2019_64'
 $ui = Join-Path (Resolve-Path $Sdk) 'uibase/src'
@@ -35,10 +35,6 @@ try {
     }
     cl.exe @flags @includes "$src\load.cpp" @libs
     if ($LASTEXITCODE) { throw 'Loader compilation failed' }
-    & $Python -I -B "$PSScriptRoot/native_casefold.py" casefold.inc
-    if ($LASTEXITCODE) { throw 'Case folding table generation failed' }
-    cl.exe @flags @includes /MP "$src\plugins.cpp" "$native\saved_plugins.cpp" "$native\text.cpp" "$native\saved_document.cpp" @libs
-    if ($LASTEXITCODE) { throw 'Plugin test compilation failed' }
     cl.exe /nologo channel.obj download_state.obj download_channel.obj @libs
     if ($LASTEXITCODE) { throw 'Channel link failed' }
     cl.exe /nologo monitor.obj download_state.obj download_channel.obj download_monitor.obj @libs

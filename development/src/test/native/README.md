@@ -25,26 +25,36 @@ Run from repository root in a clean target/native directory:
 The probe targets MO2 2.5.2 only. Exit code zero from load.exe means the
 three plugin identities loaded and unloaded in a standalone Qt process.
 
-The build also compiles plugins.exe to check the native saved-profile state
-calculation. Pass -Python with the reference CPython executable (tested with
-3.12) to generate its Unicode case-folding table at build time. Neither the
-probe DLLs nor plugins.exe link Python. Set PATH to include the MO2 root and
-its dlls directory, then run with the same reference Python:
+Set PATH to include the MO2 root and its dlls directory before starting tests.
 
-    python -B -I development/src/test/native/compare_plugins.py target/native/plugins.exe 'D:\path\MO2'
-    python -B -I development/src/test/native/compare_documents.py target/native/plugins.exe 'D:\path\MO2'
     python -B -I development/src/test/native/check_channel.py target/native/channel.exe 'D:\path\Skyrim Dashboard'
 
-The test reads installed Research and saved profiles. Python supplies parsed
-documents and expected rows. C++ independently merges the lists and classifies
-each plugin. No profile writes or live VFS calls are made.
-
-The second comparison supplies raw bytes, including malformed inputs. The
-third test uses the installed Launch Queue decoder and five event subscriptions
+This test uses the installed Launch Queue decoder and five event subscriptions
 in one process. It never requests a reservation or opens the queue database.
 The build runs monitor.exe against synthetic Qt rows, including a duplicate
 empty pause, a resumed transfer, ambiguous translation and a single-row
 progress update in a 1,200-row list.
+
+## Native Research worker
+
+Build separately. Use the reference CPython (tested with 3.12) to generate
+the Unicode case-folding table at build time. The x64 worker links Qt Core
+and the MSVC runtime. It does not import Python, Qt Widgets or UIBase.
+
+    ./development/tools/native_research.ps1 -Sdk 'D:\path\sdk' -Python 'D:\path\python.exe'
+    python -B -I development/src/test/native/compare_plugins.py target/native-research/plugins.exe 'D:\path\MO2'
+    python -B -I development/src/test/native/compare_documents.py target/native-research/plugins.exe 'D:\path\MO2'
+    python -B -I development/src/test/native/compare_worker.py target/native-research/research_worker.exe 'D:\path\MO2' --fixtures
+    ./development/src/test/native/reparse.ps1 -Mo2 'D:\path\MO2'
+
+The first two tests check plugin state and raw order bytes against installed
+Research. The third checks the private JSON pipe, all profiles together and
+each individually. It compares the full normalized report, including file hashes,
+line numbers and completeness. The reader version identifies the reference
+grammar in readers.lock.json. Recheck tests change private inputs between
+reads. The last test creates and removes a junction on NTFS. No test writes
+to an installed profile. The worker is under development and is not selected
+by the production plugin.
 
 ## Live ABI test
 
