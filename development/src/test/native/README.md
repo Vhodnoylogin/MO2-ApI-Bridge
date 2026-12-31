@@ -604,6 +604,42 @@ replacement, unrelated additions and recovery without the organizer.
 This verifies the stand-in process. Actual game output and crash recovery
 are outside the observations.
 
+### Native archive verification on 2026-12-31
+
+Both 0.0.0-native archives built from `2e28a60` ran under MO2 2.5.2
+through Launch Queue 0.6.0. SHA-256 identifies the exact pair.
+
+| Archive | SHA-256 |
+| --- | --- |
+| Bridge | `47910ac0ebae3189894df82166f25702d05177ba5a259c3d23f5312dc5a2c9a3` |
+| Research | `dc0f9da927814788a840f4d4f3806f7f489175258d80e62aea1a0fe4638da08a` |
+
+All six Research modes ran on each organizer. The installed Autotest
+0.9.0 client read the complete compatibility reports for 5 SE, 5 VR,
+4 SE test and 25 VR test profiles. After mapping the copied profiles
+back to their original locations and sorting JSON object keys, the
+reports matched `44cd2a7` byte for byte. Against the published 2.7.0
+archives, the only changes were ParallaxGen provider evidence, links
+to that evidence and two recommendations. Both VFS batch routes
+accepted 256 paths and declined 257. All four previous installations,
+settings and original profiles were verified after rollback.
+
+The Autotest environment client at `7104935` exercised prepare, verify
+and restore independently of the game runner. One SE organizer required
+a separate empty Overwrite for the positive case. Both VR organizers
+refused to replace an existing deployment and passed with a private
+stock game tree. Those substitutions applied only to environment tests.
+The compatibility reports used the original mods, game and Overwrite.
+
+In private SE and VR installations, each of the eight combinations of
+Root Builder 5.1.1, RootDNA 1.2 (plugin version 2.0.0) and File Watchdog
+4.3.1 ran once per edition. Four combinations correctly refused dual
+root management. Each of the other twelve completed two guarded stand-in
+launches and restored the profile. The Research window and HTTP result
+referred to the same job in all sixteen cases. With no third-party
+manager the organizer also ran without the Python plugin. No game,
+real script extender, headset input or crash recovery was exercised.
+
 ### Environment regression tests on MO2 2.5.2
 
 Use the native host and the unmodified manager archives in a disposable
