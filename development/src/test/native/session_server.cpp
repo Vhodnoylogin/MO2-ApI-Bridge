@@ -23,7 +23,8 @@ int main(int argc, char** argv) {
     options.messages = Catalog(args.at(1));
     options.version = "0.0.0-native";
     options.build = research::sha256("test session");
-    options.directory = args.at(2);
+    options.directory = args.at(2) + "/research";
+    options.docs = args.at(2) + "/API.md";
     Events events;
     MutationGate mutations;
     Host host;

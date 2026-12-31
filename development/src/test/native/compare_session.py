@@ -112,6 +112,7 @@ def guarded_close(port, full_token, process, session, read):
     # Absence from the list at that point must not enable a close.
     read("/procs", expect=403)
     command("begin-run")
+    assert read("/help?topic=agents") == full("/help?topic=agents")
     starting = full("/procs")
     assert starting["procs"] == [] and starting["running"] == 0
     assert starting["mutation"] == dict(op="run", serverBootId=session["serverBootId"])
@@ -177,6 +178,24 @@ def exercise(root, first, second, stage, manifest):
             return api(port, token, path, data, expect)
 
         session = check_session(port, token, first.name)
+        caps = session["capabilities"]
+        assert caps["agentHelp"] == "/help?topic=agents" and caps["apiHelp"] == "/help"
+        assert http("/help") == http("/help?topic=api")
+        assert http("/help")["markdown"] == (stage / "API.md").read_text(encoding="utf-8")
+        guide = stage / "AGENTS.md"
+        route = caps["agentHelp"]
+        content = guide.read_bytes()
+        assert http(route) == {"version": session["bridgeVersion"], "markdown": content.decode()}
+        for query in ("topic=unknown", "topic=agents&topic=api", "topic=..%2fLICENSE", "path=API.md"):
+            http("/help?" + query, expect=400)
+        for invalid in (None, b"private text", content + b"\xff", content + b"x" * (1 << 20)):
+            if invalid is None:
+                guide.unlink()
+            else:
+                guide.write_bytes(invalid)
+            assert "private text" not in str(http(route, expect=500))
+        guide.write_bytes(content)
+        assert http(route)["markdown"] == content.decode()
         assert session["capabilities"]["research"]["pgDifferenceFilters"] == ["q"]
         invalid = http("/test/async", {}, 400)
         assert invalid["error"] == "Invalid snapshot rows"
@@ -251,7 +270,7 @@ def exercise(root, first, second, stage, manifest):
         http("/research/start", {"mode": "project", "savedId": saved["id"]}, 400)
         manifest.write_bytes(original)
         # A changed worker must never start successfully.
-        image = stage / exe.name
+        image = stage / "research" / exe.name
         with image.open("ab") as f:
             f.write(b"!")
         invalid = http("/research/start", {"mode": "saved"})
@@ -296,8 +315,21 @@ def full(root, stage, client_root, edition, profile=None):
 if __name__ == "__main__":
     with TemporaryDirectory(dir=exe.parent, prefix="session-test-") as temp:
         directory = Path(temp)
-        shutil.copyfile(exe, directory / exe.name)
-        manifest = directory / "manifest.json"
+        shutil.copyfile(server.parent / "API.md", directory / "API.md")
+        agent_doc = (Path(pkg.__file__).parent / "AGENTS.md").read_text(encoding="utf-8")
+        (directory / "AGENTS.md").write_bytes(agent_doc.encode())
+        if sys.argv[3:] == ["--fixtures"]:
+            with fixture() as (root, a, b, _), running(root, a.name, "vr", directory) as (port, key, _, _):
+                caps = check_session(port, key, a.name)["capabilities"]
+                assert not caps["research"]["installed"] and caps["research"]["reason"] == "notInstalled"
+                assert api(port, key, caps["agentHelp"])["markdown"] == agent_doc
+                api(port, key, "/window", {"target": "mo2", "action": "close"}, expect=403)
+                assert not (directory / "research").exists()
+                print("Base-only agent help readable with the limited token, window access refused")
+        plugin = directory / "research"
+        plugin.mkdir()
+        shutil.copyfile(exe, plugin / exe.name)
+        manifest = plugin / "manifest.json"
         manifest.write_bytes(encode(dict(extension="research", target="windows-x64", version="0.0.0-native",
                                          protocolVersion=2, worker=exe.name, sha256={exe.name: sha256(exe.read_bytes()).hexdigest()})))
         if sys.argv[3:] == ["--fixtures"]:

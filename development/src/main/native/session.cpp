@@ -1,5 +1,8 @@
 #include "session.h"
 #include "request_values.h"
+#include "local_input.h"
+#include <QFileInfo>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QCoreApplication>
 #include <QDir>
 #include <QUrlQuery>
@@ -70,6 +73,7 @@ quint16 Session::start(http::Settings settings, quint16 firstPort, int attempts)
     settings.get = {{"/session", Research}, {"/ping", Research}, {"/events", Research}, {"/operations", Full},
                     {"/research/status", Research}};
     settings.post = {{"/research/start", Research}, {"/research/cancel", Research}};
+    if (!options.docs.isEmpty()) settings.get.insert("/help", Research);
     if (host.closeWindow && host.canClose && host.refreshDownloads && host.activity)
         settings.post.insert("/window", Full);
     if (host.read) {
@@ -106,6 +110,10 @@ QJsonObject Session::session(const QJsonObject& ping) const {
     const auto current = mutations.current();
     const bool vfs = host.read && options.pathLimit > 0;
     auto caps = options.capabilities;
+    if (!options.docs.isEmpty()) {
+        caps.insert("apiHelp", "/help");
+        caps.insert("agentHelp", "/help?topic=agents");
+    }
     if (host.activity) caps.insert("downloadActivity", "mo2-download-state/1");
     if (host.closeWindow && host.canClose && host.refreshDownloads && host.activity) {
         caps.insert("guardedMO2Close", true);
@@ -157,8 +165,6 @@ ResearchBoundary Session::boundary(const QJsonObject& body) const {
 
 QFuture<QJsonObject> Session::nativeRead(QString path, QJsonObject args) {
     if (!host.read) throw std::invalid_argument("Organizer reads unavailable");
-    // Documentation is independent of the current profile and its write lease.
-    if (path == "/help") return host.read(path, args);
     if (path == "/procs" || path == "/windows" || path == "/windows/modals") {
         expected(args, host.profile());
         // The launch is registered on the Qt thread, after the HTTP thread
@@ -247,6 +253,27 @@ QFuture<Reply> Session::dispatch(const http::Request& request) {
                 return closeWindow(args, record);
             }, options.uiMs, record);
         });
+        // Static guides have no dependency on the current profile or the
+        // organizer. Never derive a filename from HTTP input.
+        if (path == "/help" && !options.docs.isEmpty()) {
+            const auto topics = args.value("topic").toArray();
+            if (!args.isEmpty() && (args.size() != 1 || topics.size() != 1 ||
+                                    (topics.first() != "api" && topics.first() != "agents")))
+                throw std::invalid_argument("Choose one help topic, api or agents");
+            const bool agents = topics.contains("agents");
+            const auto directory = QFileInfo(options.docs).absolutePath();
+            return jobs.submitAsync([directory, version = options.version, agents] {
+                return QtConcurrent::run([directory, version, agents] {
+                    const auto file = research::childPath(research::localPath(directory), agents ? "AGENTS.md" : "API.md");
+                    const auto doc = research::readRequired(file, 1 << 20);
+                    const QByteArray heading = agents ? QByteArray("# MO2 API Bridge guide for AI agents\n") :
+                        "# MO2 API Bridge " + version.toUtf8() + "\n";
+                    if (!doc.isValidUtf8() || !doc.startsWith(heading))
+                        throw std::runtime_error("Missing or incompatible Bridge guide");
+                    return Reply{200, QJsonObject{{"version", version}, {"markdown", QString::fromUtf8(doc)}}};
+                });
+            }, options.uiMs);
+        }
         if (path == "/research/status") return ready({200, api.status(args)});
         if (path == "/research/start" || path == "/research/cancel") {
             return jobs.submit([this, path, args] {
@@ -255,12 +282,6 @@ QFuture<Reply> Session::dispatch(const http::Request& request) {
         }
         if (path == "/snapshot" || path == "/vfs/verify" || path == "/vfs/lookup" ||
             preview || host.queries.contains(path) || host.fresh.contains(path)) {
-            if (path == "/help" && !args.isEmpty()) {
-                const auto topics = args.value("topic").toArray();
-                if (args.size() != 1 || topics.size() != 1 ||
-                    (topics.first() != "api" && topics.first() != "agents"))
-                    throw std::invalid_argument("Choose one help topic, api or agents");
-            }
             auto input = request.post ? args : parameters(args);
             if (!request.post && (path == "/mods" || path == "/plugins") && args.contains("name"))
                 input.insert("name", args.value("name"));
