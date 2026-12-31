@@ -50,9 +50,18 @@ try {
         throw 'The redirected mod or subdirectory was traversed or attributed to the wrong profile'
     }
     'Both redirected layers ignored, active and disabled coverage separated'
+    New-Item -ItemType Directory -Path "$root\downloads" | Out-Null
+    $archive = New-Item -ItemType Junction -Path "$root\downloads\link.zip" -Target $physical.FullName
+    $msg.request = @{mode='downloads';archives=@('link.zip')}
+    $result = ($msg | ConvertTo-Json -Compress -Depth 5 | & "$bin\research_worker.exe" | ConvertFrom-Json).result
+    if ($LASTEXITCODE -or $result.complete -or $result.archives.Count -or
+        $result.issues[-1].reason -ne 'unsafe-archive' -or (Get-FileHash "$physical\modlist.txt").Hash -ne $id) {
+        throw 'An archive must never be read through a junction'
+    }
+    'Unsafe Download junction excluded'
 } finally {
     $env:Path = $previous
-    foreach ($junction in $link,$top) {
+    foreach ($junction in $link,$top,$archive) {
         if ($junction -and (Get-Item -LiteralPath $junction.FullName).LinkType -eq 'Junction') {
             Remove-Item -LiteralPath $junction.FullName
         }

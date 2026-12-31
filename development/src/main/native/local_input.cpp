@@ -1,4 +1,6 @@
 #include "local_input.h"
+#include "text.h"
+#include <QCryptographicHash>
 #include <Windows.h>
 #include <memory>
 #include <stdexcept>
@@ -158,7 +160,24 @@ QList<DirectoryEntry> LocalFolder::entries() const {
     return entries;
 }
 
-std::optional<QByteArray> readOptional(const QString& path, int limit) {
+FileStamp LocalFolder::stamp(const QString& name) const {
+    if (!exists()) fail("Missing directory", directory);
+    const auto path = childPath(directory, name);
+    const auto h = CreateFileW(extended(path).c_str(), FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+        FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (h == INVALID_HANDLE_VALUE) fail("Cannot inspect file identity", path);
+    Handle guard(h);
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!GetFileInformationByHandle(h, &info)) fail("Cannot inspect file identity", path);
+    return {{info.dwVolumeSerialNumber, length(info.nFileIndexHigh, info.nFileIndexLow)},
+            static_cast<qint64>(length(info.nFileSizeHigh, info.nFileSizeLow)), timestamp(info.ftLastWriteTime),
+            GetFileType(h) == FILE_TYPE_DISK &&
+                !(info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))};
+}
+
+namespace {
+std::optional<QByteArray> readLocalFile(const QString& path, qint64 limit, QCryptographicHash* hash) {
     const auto split = path.lastIndexOf('\\');
     if (split < 2 || !simple(QStringView(path).mid(split + 1)) || limit < 0)
         fail("Invalid file input", path);
@@ -175,20 +194,60 @@ std::optional<QByteArray> readOptional(const QString& path, int limit) {
     const auto before = metadata(h, path);
     const auto size = length(before.nFileSizeHigh, before.nFileSizeLow);
     if (size > static_cast<quint64>(limit)) fail("Input exceeds byte limit", path);
-    QByteArray raw(static_cast<qsizetype>(size), Qt::Uninitialized);
-    DWORD received = 0;
-    if (size && (!ReadFile(h, raw.data(), static_cast<DWORD>(size), &received, nullptr) ||
-                 received != size)) fail("Incomplete input", path);
+    constexpr quint64 chunk = 256 * 1024;
+    QByteArray raw(static_cast<qsizetype>(hash ? qMin(chunk, size) : size), Qt::Uninitialized);
+    for (quint64 offset = 0; offset < size;) {
+        const auto take = static_cast<DWORD>(qMin(chunk, size - offset));
+        DWORD received = 0;
+        char* where = raw.data() + (hash ? 0 : offset);
+        if (!ReadFile(h, where, take, &received, nullptr) || received != take) fail("Incomplete input", path);
+        if (hash) hash->addData(QByteArrayView(where, received));
+        offset += received;
+    }
     const auto after = metadata(h, path);
     if (size != length(after.nFileSizeHigh, after.nFileSizeLow) ||
         timestamp(before.ftLastWriteTime) != timestamp(after.ftLastWriteTime))
         fail("Input changed during read", path);
-    return raw;
+    return hash ? QByteArray{} : std::move(raw);
+}
+
+QString fileDigest(const QString& path, qint64 limit) {
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!readLocalFile(path, limit, &hash)) return {};
+    return QString::fromLatin1(hash.result().toHex());
+}
+}
+
+std::optional<QByteArray> readOptional(const QString& path, int limit) {
+    return readLocalFile(path, limit, nullptr);
 }
 
 QByteArray readRequired(const QString& path, int limit) {
     auto input = readOptional(path, limit);
     if (!input) fail("Expected a regular file", path);
     return std::move(*input);
+}
+
+void PinnedInputs::remember(const QString& path, const QString& digest, qint64 limit) {
+    const auto it = pins.constFind(path);
+    if (it == pins.cend()) pins.insert(path, {digest, limit});
+    else if (it->digest != digest) fail("Evidence changed between reads", path);
+}
+
+std::optional<QByteArray> PinnedInputs::read(const QString& path, int limit) {
+    auto data = readOptional(path, limit);
+    remember(path, data ? sha256(*data) : QString{}, limit);
+    return data;
+}
+
+QString PinnedInputs::digest(const QString& path, qint64 limit) {
+    const auto result = fileDigest(path, limit);
+    remember(path, result, limit);
+    return result;
+}
+
+void PinnedInputs::recheck() const {
+    for (auto it = pins.cbegin(); it != pins.cend(); ++it)
+        if (it->digest != fileDigest(it.key(), it->limit)) fail("Evidence changed", it.key());
 }
 }

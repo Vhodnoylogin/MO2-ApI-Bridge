@@ -2,6 +2,7 @@
 // Never accept paths from a public query or start a process here.
 #include "saved_profiles.h"
 #include "profile_layers.h"
+#include "downloads.h"
 #include <QJsonDocument>
 #include <Windows.h>
 #include <array>
@@ -52,7 +53,8 @@ QJsonObject analyze(const QJsonObject& inputs) {
     const auto instance = inputs.value("instance").toString();
     const auto profile = request.value("profile");
     const auto mode = request.value("mode").toString();
-    if (mode != "saved" && mode != "project") throw std::runtime_error("Unknown research mode");
+    if (mode != "saved" && mode != "project" && mode != "downloads")
+        throw std::runtime_error("Unknown research mode");
     const auto previous = inputs.value("previous");
     const bool reuse = !previous.isUndefined() && !previous.isNull();
     if (instance.isEmpty() || roots.value("instance").toString() != instance ||
@@ -79,6 +81,7 @@ QJsonObject analyze(const QJsonObject& inputs) {
         }
     }
     if (mode == "project") return research::projectReport(saved, request);
+    if (mode == "downloads") return research::downloadsReport(saved, request);
     return saved;
 }
 }

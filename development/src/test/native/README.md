@@ -44,7 +44,7 @@ and the MSVC runtime. It does not import Python, Qt Widgets or UIBase.
     ./development/tools/native_research.ps1 -Sdk 'D:\path\sdk' -Python 'D:\path\python.exe'
     python -B -I development/src/test/native/compare_plugins.py target/native-research/plugins.exe 'D:\path\MO2'
     python -B -I development/src/test/native/compare_documents.py target/native-research/plugins.exe 'D:\path\MO2'
-    python -B -I development/src/test/native/compare_worker.py target/native-research/research_worker.exe 'D:\path\MO2' --fixtures --project
+    python -B -I development/src/test/native/compare_worker.py target/native-research/research_worker.exe 'D:\path\MO2' --fixtures --project --downloads
     ./development/src/test/native/reparse.ps1 -Mo2 'D:\path\MO2'
 
 The first two tests check plugin state and raw order bytes against installed
@@ -54,8 +54,12 @@ line numbers and completeness. The reader version identifies the reference
 grammar in readers.lock.json. Recheck tests change private inputs between
 reads. Use --project to compare physical and VFS projections against installed
 Research. The fixtures include overwritten files, Root, hidden files, DLC,
-case folding, active and disabled links, partial inputs and stale snapshots.
-The last test creates and removes junctions on NTFS. No test writes
+case folding, partial inputs and stale snapshots. Use --downloads to compare the
+entire archive directory by metadata and a bounded sample by SHA-256. Fixtures
+also cover ambiguous identifiers, duplicate payloads, metadata privacy and
+sidecars that appear between passes.
+The last test creates and removes junctions on NTFS for profiles, active and
+disabled mods, nested directories and a download. No test writes
 to an installed profile. The worker is under development and is not selected
 by the production plugin.
 

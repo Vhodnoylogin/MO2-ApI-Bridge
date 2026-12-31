@@ -9,10 +9,18 @@ int wmain(int argc, wchar_t** argv) {
     if (argc != 2 && argc != 3) return 2;
     const auto report = research::exportSaved(QString::fromWCharArray(argv[1]), {});
     std::optional<research::PhysicalIndex> index;
-    if (argc == 3) index.emplace(report);
+    research::PinnedInputs pins;
+    if (argc == 3 && QString::fromWCharArray(argv[2]) == "index") index.emplace(report);
+    else if (argc == 3) {
+        const auto path = research::childPath(report.value("paths").toObject().value("downloads").toString(),
+                                              "archive.zip");
+        pins.digest(path, 1024 * 1024);
+        pins.read(path + ".meta", 1024);
+    }
     std::cout << "ready" << std::endl;
     if (std::cin.get() != 'x') return 3;
     try {
+        pins.recheck();
         if (index) index->recheck();
         else research::recheckSaved(report);
     } catch (const std::runtime_error&) {

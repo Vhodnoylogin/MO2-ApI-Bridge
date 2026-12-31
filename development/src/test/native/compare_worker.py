@@ -71,8 +71,8 @@ def fixture():
         yield root, a, b, ini
 
 
-def check_mutation(root, mutate, expected, *, index=False):
-    args = [exe.with_name("recheck.exe"), root] + (["index"] if index else [])
+def check_mutation(root, mutate, expected, *, index=False, pins=False):
+    args = [exe.with_name("recheck.exe"), root] + (["index"] if index else ["pins"] if pins else [])
     with subprocess.Popen(args, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as p:
         assert p.stdout.readline().strip() == b"ready"
@@ -200,6 +200,68 @@ def project_fixtures():
     print("Projection views, aliases, inventory changes, previous reports and path bounds OK")
 
 
+def downloads_fixtures():
+    with fixture() as (root, a, b, _):
+        paths = ref.layout(root)["paths"]
+        mods, downloads = map(Path, (paths["mods"], paths["downloads"]))
+        downloads.mkdir()
+        (b / "modlist.txt").write_bytes(b"-Higher\n+Lower\n")
+        name = "Особый архив.zip"
+        exact = downloads / name
+        payload = bytes(range(256)) * 2049
+        exact.write_bytes(payload)
+        archive = downloads / "archive.zip"
+        archive.write_bytes(payload)
+        meta = downloads / (name + ".meta")
+        installed = mods / "Higher" / "meta.ini"
+        installed.parent.mkdir()
+        general = "\ufeff[General]\nmodID=12\nfileID=11\ninstalled=true\nuninstalled=true\nremoved=true\n"
+        identity = f'[General]\ninstallationFile="d:\\else\\{name}"\nmodid=12\n[installedFiles]\n1\\modid=12\n'
+        meta.write_text(general + "paused=true\nurl=do-not-emit\n", encoding="utf-8")
+        for trailing in ("size=1\n", "1\\fileid=11\n", "size=999999999\n"):
+            installed.write_text(identity + trailing, encoding="utf-8")
+            result = compare(root, mode="downloads")
+            assert result["incompleteIdentities"] == ["Higher"] and b"do-not-emit" not in encode(result)
+            row = result["archives"][-1]
+            assert row["downloadState"] == "paused" and row["hidden"] and row["statusMismatch"] is None
+            assert row["matches"][0]["enabled"] == {a.name: True, b.name: False}
+        other = mods / "Lower"
+        other.mkdir()
+        (other / "meta.ini").write_text(identity.replace(name, "other.7z") + "size=1\n1\\fileid=11\n",
+                                        encoding="utf-8")
+        installed.write_text(identity + "size=1\n1\\fileid=25\n", encoding="utf-8")
+        meta.write_text(general, encoding="utf-8")
+        result = compare(root, mode="downloads", archives=[name.upper(), "archive.zip", "no.rar"])
+        assert result["identicalArchives"] == [[name, "archive.zip"]]
+        assert result["issues"] == [{"archive": "no.rar", "reason": "not-found"}]
+        assert result["archives"][0]["sha256"] == sha256(payload).hexdigest()
+        assert [i["evidence"] for i in result["archives"][0]["matches"]] == ["conflict", "idsOnly"]
+        installed.write_text(identity + "size=1\n1\\fileid=11\n", encoding="utf-8")
+        row = compare(root, mode="downloads", archives=[name])["archives"][0]
+        assert row["matches"][0]["evidence"] == "nameAndIds" and row["statusMismatch"]
+        meta.write_text(general + "paused=invalid\n", encoding="utf-8")
+        assert not compare(root, mode="downloads")["complete"]
+        meta.write_bytes(b"gameName=\xff")
+        assert compare(root, mode="downloads")["issues"][0]["reason"] == "metadata-unreadable"
+        job = dict(instance=str(root), roots=paths)
+        for invalid in ([], ["..\\A.zip"], ["a.7z", "A.7Z"], ["video.exe"], ["CON.7z"], [1]):
+            invoke(dict(job, request=dict(mode="downloads", archives=invalid)), reject=True)
+        check_mutation(root, lambda: None, 0, pins=True)
+        check_mutation(root, lambda: archive.write_bytes(payload[::-1]), 1, pins=True)
+        check_mutation(root, lambda: (downloads / "archive.zip.meta").write_bytes(b"new"), 1, pins=True)
+    print("Download identity, incomplete IDs, state, privacy, streamed hashes and pin changes OK")
+
+
+def downloads():
+    saved = compare(instance, mode="saved")
+    result = compare(instance, mode="downloads", previous=saved)
+    names = [r["archive"] for r in result["archives"] if r["bytes"] < 500000][:128]
+    if names:
+        compare(instance, mode="downloads", archives=names)
+    print(instance.name, len(result["archives"]), "archives", len(names), "payload hashes",
+          sha256(encode(result)).hexdigest(), flush=True)
+
+
 def project():
     report = compare(instance, mode="saved")
     for view in ("physical", "vfs"):
@@ -217,5 +279,8 @@ if __name__ == "__main__":
     if "--fixtures" in sys.argv:
         synthetic()
         project_fixtures()
+        downloads_fixtures()
     if "--project" in sys.argv:
         project()
+    if "--downloads" in sys.argv:
+        downloads()
