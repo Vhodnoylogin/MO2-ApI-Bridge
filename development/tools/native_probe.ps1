@@ -34,7 +34,7 @@ try {
                  'mod_observation','mod_analysis','provenance','image_info','programs','program_settings','program_editor','request_values','window_info',
                  'profile_actions','change','order_evidence','plugin_markers','plugin_transitions','order_documents','plugin_actions','order_writer',
                  'native_refresh','mod_actions','install_paths','mod_removal','remove_ui','fomod','fomod_files','fomod_xml','archive_listing','archive_scan','fomod_live',
-                 'install_context','install_payload','install_audit',
+                 'install_context','install_payload','install_audit','install_apply',
                  'environment_input','environment_links','manager_bindings','environment_plan','managed_profile',
                  'environment_host','environment_service','guarded_file','environment_return','process_tree','launch_registry')
     $main = $sources.ForEach({"$native\$_.cpp"})

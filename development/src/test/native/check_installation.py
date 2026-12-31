@@ -21,13 +21,18 @@ XML = f'''<config>
 </config>'''.encode()
 
 
-def seed(base):
+def seed(base,with_ids=False,initial_archives=True):
     from check_plugin_edits import private, plugin
     private(base)
     for name in (REQUIRED,OTHER):
         with (base/'mods/Higher'/name).open('xb') as f:
             f.write(plugin(['Skyrim.esm'],name))
     folder = base/'profiles'/PROFILE
+    if initial_archives:
+        # The host replaces archives.txt via SafeWriteFile. A first save
+        # without any previous file can invoke Windows Shell in MO2 2.5.2.
+        with (folder/'archives.txt').open('xb'):
+            pass
     with (folder/'plugins.txt').open('ab') as f:
         f.write(f'*{REQUIRED}\r\n{OTHER}\r\n'.encode())
     with (folder/'loadorder.txt').open('ab') as f:
@@ -36,6 +41,11 @@ def seed(base):
         out.writestr('Root/fomod/ModuleConfig.xml',XML)
         out.writestr(PAYLOAD,b'From source')
         out.writestr('Root/Data/Other.txt',b'Excluded')
+    if with_ids:
+        game = 'SkyrimSE' if base.name.endswith('-se') else 'SkyrimVR'
+        with (base/'downloads'/(ARCHIVE+'.meta')).open('xb') as out:
+            out.write(('[General]\r\ngameName='+game+'\r\nmodID=85110\r\nfileID=75431\r\nversion=1.2.3.0\r\n'
+                       'installed=false\r\nuninstalled=false\r\ncustom=private-test\r\n').encode())
 
 
 def sample(base, request, limited, first, disabled):
@@ -108,27 +118,128 @@ def preview(base,request,limited,first,result):
     print('Preview, payload, 8 refusals, no destination created and no duplicate extraction OK',flush=True)
     return data
 
+
+def apply(base,request,first,data,with_ids):
+    from check_changes import idle
+    from uuid import uuid4
+    import json
+    from check_plugin_edits import private
+    private(base)
+    target = base/'mods'/data['name']
+    assert not target.exists()
+    invalid = dict(data,archiveSha256='f'*64)
+    request('install',invalid,400)
+    assert not target.exists()
+    body = dict(data,operationId=uuid4().hex)
+    outcome = request('install',body)
+    print('Selected install', {k:v for k,v in outcome.items()
+          if k in ('error','failureStage','native','files','checks','installationComplete','extractedMembers','reason')},flush=True)
+    assert outcome['applied'] and outcome['installationComplete'] and outcome['extractedMembers']==0
+    assert set(outcome['checks'].values())=={'verified'}
+    assert outcome['native']['progressWindowSuppressed']
+    assert outcome['native']['selectionPrepared'] and outcome['native']['selectedFiles']==1
+    assert outcome['native']['nativeStartObserved'] and outcome['native']['installerInvoked']
+    assert outcome['operation']['terminal'] and request('install',body) == outcome
+    assert outcome['undo'] == dict(route='/mods/remove',body=dict(mod=data['name']))
+    idle(request,PROFILE)
+    assert target.is_dir() and target.resolve()==target
+    dest = target / data['files'][0]['destination']
+    assert dest.read_bytes()==b'From source'
+    assert {f for f in target.rglob('*') if f.is_file()} == {dest,target/'meta.ini'}
+    assert b'private-test' not in json.dumps(outcome).encode()
+    request('install',dict(body,operationId=uuid4().hex),400)
+    audit = dict(data,originalOperationId=outcome['operation']['id'])
+    def verify():
+        result = request('install/verify',audit)
+        assert result.get('accepted') and result['originalOperation']['referenceAvailable'],result.get('refusal')
+        assert result['originalOperation']['outcome']['installationComplete'] and result['originalOperationUnchanged']
+        assert result['extractedMembers']==0 and not result['scratchWrites']
+        return result
+    result = verify()
+    checks = {row['check']:row['state'] for row in result['checks']}
+    print('Source IDs',with_ids,'audit',result['verified'],checks,flush=True)
+    assert result['verified'] == with_ids and checks['payload-hashes']=='verified'
+    assert checks['source-identity']==('verified' if with_ids else 'unavailable')
+    assert checks['download-sidecar']==checks['native-download-row']=='verified'
+    assert result['downloadObservation']['nativeRefreshInvoked'] is False
+    assert b'private-test' not in json.dumps(result).encode()
+    original = dest.read_bytes()
+    try:
+        dest.write_bytes(b'Bad payload')
+        altered = verify()
+        assert not altered['verified'] and next(row for row in altered['checks']
+                if row['check']=='payload-hashes')['mismatches']==[data['files'][0]['destination']]
+    finally:
+        dest.write_bytes(original)
+    assert verify()['verified'] == with_ids
+    marker = dest.with_name('ExtraFile.txt')
+    with marker.open('xb') as stream:stream.write(b'Unrecorded')
+    try:
+        changed = verify()
+        assert not changed['verified']
+        assert next(row for row in changed['checks'] if row['check']=='payload-inventory')['extraCount']==1
+    finally:
+        assert marker.resolve()==marker and marker.read_bytes()==b'Unrecorded'
+        marker.unlink()
+    assert verify()['verified']==with_ids
+    card = request('mod?'+urlencode(dict(name=data['name'])))
+    assert card['installProvenance']==outcome['installProvenance']
+    print('Replay, exact source, current payload, additional file, provenance and existing target guard OK',flush=True)
+
 def run(base,pid,port,token,variant):
     from check_host import call
     full = token.read_text('ascii')
     reader = (token.parent/('research-' + token.name)).read_text('ascii')
 
+    import ctypes
+    import time
+    tick = ctypes.windll.kernel32.GetTickCount
+    tick.restype = ctypes.c_uint
+    calls = []
     def request(route,body=None,expected=200):
-        return call(port,full,route,body,expected)
+        started = tick()
+        try:
+            return call(port,full,route,body,expected)
+        finally:
+            calls.append((started,tick(),route.split('?')[0]))
     def limited(route,body=None,expected=200):
         return call(port,reader,route,body,expected)
     first = request('session?include=ping')
     assert first['mo2Pid'] == pid and first['ping']['profile'] == PROFILE
     assert Path(first['profilesPath']) == base/'profiles'
-    result = sample(base,request,limited,first,'disabled' in variant)
-    if variant.startswith('install'):
-        data = preview(base,request,limited,first,result)
+    from check_foreground import foreground
+    from check_changes import idle
+    idle(request,PROFILE)
+    from check_foreground import foreground_process as active, background_organizer
+    with foreground(pid) as control:
+        time.sleep(2)
+    print('Idle activation control',control,flush=True)
+    if 'min' in variant:
+        assert background_organizer(pid), 'Could not obtain external foreground for the test'
+    previous = active()
+    wall = time.time_ns()//1000000
+    origin = tick()
+    with foreground(pid) as focus:
+        result = sample(base,request,limited,first,'disabled' in variant)
+        if variant.startswith('install'):
+            data = preview(base,request,limited,first,result)
+            if 'apply' in variant:
+                apply(base,request,first,data,'ids' in variant)
+    archive_file=base/'profiles'/PROFILE/'archives.txt'
+    changed=archive_file.stat().st_mtime_ns//1000000-wall+origin if archive_file.exists() else None
+    print('WinEvent foreground activations',focus,'archives.txt written',changed,
+          'external focus',previous not in (0,pid),'unchanged',previous==active(),flush=True)
+    for stamp,*_ in focus:
+        print('Requests near activation',[(a-stamp,b-stamp,k) for a,b,k in calls
+              if a-stamp<=100 and b-stamp>=-250],flush=True)
+    assert not focus,focus
     return result
 
 
 if __name__ == '__main__':
     sys.path.insert(0,str(Path(__file__).parent))
     if sys.argv[1] == '--seed':
-        seed(Path(sys.argv[2]))
+        variant = sys.argv[3] if len(sys.argv)>3 else ''
+        seed(Path(sys.argv[2]),'ids' in variant,'fresh' not in variant)
     else:
         run(Path(sys.argv[1]),int(sys.argv[2]),int(sys.argv[3]),Path(sys.argv[4]),sys.argv[5])

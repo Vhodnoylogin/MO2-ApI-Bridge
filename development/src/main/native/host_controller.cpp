@@ -104,17 +104,18 @@ Host HostController::bind(const HostConfig& config) {
     bindings.changes = {{"/run", "run"}, {"/programs/edit", "programs"}, {"/profiles/clone", "profileClone"}, {"/profiles/select", "profileSelect"},
                         {"/profiles/rename", "profileRename"}, {"/toggle", "toggle"}, {"/refresh", "refresh"},
                         {"/mods/priority", "priority"}, {"/mods/rename", "rename"}, {"/mods/remove", "remove"},
-                        {"/plugins/state", "pluginState"}, {"/plugins/order", "pluginOrder"}};
+                        {"/plugins/state", "pluginState"}, {"/plugins/order", "pluginOrder"}, {"/install","install"}};
     if (environmentService) {
         bindings.queries.insert("/environment", Full);
         bindings.changes.insert("/environment/prepare", "environmentPrepare");
         bindings.changes.insert("/environment/restore", "environmentRestore");
     }
-    bindings.write = [this, values=config.values](const Change& change) -> QFuture<QJsonObject> {
+    bindings.write = [this, installer, values=config.values](const Change& change) -> QFuture<QJsonObject> {
         if (change.route == "/run") return run(change, values.value("timeouts").toObject().value("runWait").toInt(3600));
         if (change.route.startsWith("/environment/")) return environmentService->apply(change);
         if (environmentService && environmentService->owned())
             return QtFuture::makeReadyValueFuture(QJsonObject{{"applied", false}, {"reason", "environmentBusy"}});
+        if (change.route == "/install") return installer.install(change);
         if (change.route == "/mods/remove")
             return mods::remove(host, window, hooks, change, values, this);
         if (change.route == "/programs/edit")
@@ -218,6 +219,8 @@ void HostController::start() {
     modFields.sort();
     options.capabilities = {{"modToggleBatchLimit", config.values.value("listLimit").toInt(200)},
                             {"modListFields", QJsonArray::fromStringList(modFields)},
+                            {"installBackends",QJsonArray{"native"}},{"currentInstallVerification",true},
+                            {"selectedInstallPreview",true},{"selectedSourcesUnderFomod",true},
                             {"profiles", profiles::capabilities(messages)}, {"launchOperationEvidence", true},
                             {"qtModalInspection", true}, {"vfsOriginsOnly", options.pathLimit > 0}, {"modPathAnalysis", options.pathLimit > 0},
                             {"vfsArchiveOriginCoverage", true}, {"retiredOperationReadback", true}, {"drainingRestart", true}};
