@@ -76,6 +76,8 @@ public:
 
 QJsonObject generatorReport(const QJsonObject& saved, const QString& name);
 QJsonObject parallax(GeneratorEvidence& ev, const MeshArchives&);
+QJsonObject meshProvider(const QJsonObject& layer, QJsonValue crc,
+                         const QString& archive = {}, const QString& relation = {});
 QJsonObject bodySlide(GeneratorEvidence& ev, const QJsonObject& settings);
 std::pair<QJsonObject, QJsonObject> behaviors(GeneratorEvidence& ev, const QJsonArray& bindings);
 }

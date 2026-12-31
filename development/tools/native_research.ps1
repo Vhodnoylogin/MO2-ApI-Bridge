@@ -24,10 +24,13 @@ try {
     $binary = @('compression','archives','records','vmad','pex')
     $readers = $binary.ForEach({"$src\$_.cpp"})
     $readerObjects = $binary.ForEach({"$_.obj"})
-    cl.exe @flags @includes /MP4 /c @files "$src\research_worker.cpp" "$tests\plugins.cpp" "$tests\recheck.cpp" "$tests\binary.cpp" @readers
+    $analysis = @('assets','mesh_archives','plugin_order')
+    $analyzers = $analysis.ForEach({"$src\$_.cpp"})
+    $analysisObjects = $analysis.ForEach({"$_.obj"})
+    cl.exe @flags @includes /MP4 /c @files "$src\research_worker.cpp" "$tests\plugins.cpp" "$tests\recheck.cpp" "$tests\binary.cpp" @readers @analyzers
     if ($LASTEXITCODE) { throw 'Native Research compilation failed' }
     $link = @('/nologo','/Brepro',"/LIBPATH:$qt\lib",'Qt6Core.lib')
-    link.exe @link /out:research_worker.exe research_worker.obj @objects
+    link.exe @link /out:research_worker.exe research_worker.obj @objects @readerObjects @analysisObjects
     if ($LASTEXITCODE) { throw 'Native Research link failed' }
     link.exe @link /out:plugins.exe plugins.obj @objects
     if ($LASTEXITCODE) { throw 'Saved reader test link failed' }

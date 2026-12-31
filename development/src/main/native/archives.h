@@ -17,6 +17,7 @@ struct Archive {
     explicit Archive(Bytes blob);
 };
 bool supportedMember(const QString& path);
+QStringList archiveLines(const QString& file, PinnedInputs& pins);
 QStringList primaryOrder(const QString& game, const QString& profile, bool vr, PinnedInputs& pins);
 struct Mounts {
     QStringList order;

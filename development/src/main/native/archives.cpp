@@ -80,18 +80,25 @@ QByteArray Member::read(Bytes blob, qsizetype limit) const {
     return payload.tail().toByteArray();
 }
 
+QStringList archiveLines(const QString& file, PinnedInputs& pins) {
+    const auto raw = pins.read(file, 4 * 1024 * 1024);
+    if (!raw) return {};
+    const bool wide = raw->startsWith("\xff\xfe") || raw->startsWith("\xfe\xff");
+    QStringDecoder decoder(wide ? QStringDecoder::Utf16 : QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
+    const auto lines = folded(decoder.decode(*raw)).split(QRegularExpression("\\r\\n|[\\r\\n]"));
+    if (decoder.hasError()) fail("invalid archive configuration encoding");
+    auto result = lines;
+    if (result.last().isEmpty()) result.removeLast();
+    return result;
+}
+
 QStringList primaryOrder(const QString& game, const QString& profile, bool vr, PinnedInputs& pins) {
     static const QRegularExpression key("^sresourcearchivelist[0-9]*$");
     QStringList order;
     QHash<QString, QStringList> named;
     for (const auto& file : {childPath(game, vr ? "Skyrim.ini" : "Skyrim_Default.ini"),
                             childPath(profile, vr ? "SkyrimVR.ini" : "Skyrim.ini"), childPath(profile, "SkyrimCustom.ini")}) {
-        const auto raw = pins.read(file, 4 * 1024 * 1024);
-        if (!raw) continue;
-        const bool wide = raw->startsWith("\xff\xfe") || raw->startsWith("\xfe\xff");
-        QStringDecoder decoder(wide ? QStringDecoder::Utf16 : QStringDecoder::Utf8, QStringDecoder::Flag::Stateless);
-        const auto lines = folded(decoder.decode(*raw)).split(QRegularExpression("[\\r\\n]+"));
-        if (decoder.hasError()) fail("invalid archive configuration encoding");
+        const auto lines = archiveLines(file, pins);
         QString section;
         for (const auto& rawLine : lines) {
             const auto line = rawLine.section(';', 0, 0).trimmed();

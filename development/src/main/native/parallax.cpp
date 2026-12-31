@@ -37,12 +37,18 @@ Fingerprint fingerprint(GeneratorEvidence& ev, const Provider* file, const Check
     return {};
 }
 
-QJsonObject provider(const QJsonObject& layer, QJsonValue crc) {
+}
+QJsonObject meshProvider(const QJsonObject& layer, QJsonValue crc,
+                         const QString& archive, const QString& relation) {
     const auto priority = layer.value("priority");
-    return {{"source", layer.value("name")}, {"layer", layer.value("kind")}, {"priority", priority},
+    QJsonObject result{{"source", layer.value("name")}, {"layer", layer.value("kind")}, {"priority", priority},
             {"enabled", priority.isNull() ? layer.value("enabled") : QJsonValue(true)}, {"crc32", crc}};
+    if (!archive.isEmpty()) result.insert("archive", archive);
+    if (!relation.isEmpty()) result.insert("relation", relation);
+    return result;
 }
 
+namespace {
 QString compare(const QJsonValue& actual, qint64 expected) {
     if (actual.isNull()) return "unresolved";
     return actual.toInteger() == expected ? "matched" : "changed";
@@ -139,7 +145,7 @@ QJsonObject manifest(GeneratorEvidence& ev, Provider layer, const MeshArchives& 
         if (other) {
             kind = "loose";
             source = ev.source(*other).name;
-            inputProvider = provider(ev.layer(*other), current.crc);
+            inputProvider = meshProvider(ev.layer(*other), current.crc);
         } else if (archives.lookup) {
             try {
                 if (const auto archive = archives.lookup(key)) {
@@ -175,7 +181,7 @@ QJsonObject manifest(GeneratorEvidence& ev, Provider layer, const MeshArchives& 
             if (&p == pg || &p == other) continue;
             const auto crc = fingerprint(ev, &p).crc;
             if (crc.toInteger(-1) != mesh.before) continue;
-            auto candidate = provider(ev.layer(p), crc);
+            auto candidate = meshProvider(ev.layer(p), crc);
             const auto enabled = candidate.value("enabled");
             candidate.insert("relation", enabled.isNull() ? "unlisted" : enabled.toBool() ? "overridden" : "disabled");
             matches.append(candidate);
@@ -185,7 +191,7 @@ QJsonObject manifest(GeneratorEvidence& ev, Provider layer, const MeshArchives& 
             {"actualOriginal", current.crc}, {"expectedPatched", mesh.after}, {"actualPatched", output.crc},
             {"actualWinner", actual}, {"winnerSource", winner ? QJsonValue(ev.source(*winner).name) : source},
             {"inputProvider", inputProvider}, {"originalMatches", matches},
-            {"winnerProvider", winner ? QJsonValue(provider(ev.layer(*winner), actual)) : inputProvider}});
+            {"winnerProvider", winner ? QJsonValue(meshProvider(ev.layer(*winner), actual)) : inputProvider}});
     }
     if (original.contains("unresolved"))
         ev.issue(path, "Original source not established for one or more meshes", "coverage");
