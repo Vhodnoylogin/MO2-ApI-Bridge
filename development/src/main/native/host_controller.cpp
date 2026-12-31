@@ -4,6 +4,7 @@
 #include "request_values.h"
 #include "programs.h"
 #include "profile_actions.h"
+#include "mod_actions.h"
 #include <QtConcurrent/QtConcurrentRun>
 #include <imoinfo.h>
 #include <QAction>
@@ -51,12 +52,15 @@ Host HostController::bind(const HostConfig& config) {
                         {"/mod/conflicts", Full}, {"/analyze", Full},
                         {"/programs", Full}, {"/windows/modals", Full}, {"/windows", Full}, {"/procs", Full},
                         {"/runtime/dll", Research}, {"/vfs", Research}, {"/origins", Full}, {"/resolve", Full}};
-    bindings.fresh = {{"/snapshot/diff", Research}, {"/analyze/paths", Research}, {"/run/preview", Full}};
+    bindings.fresh = {{"/snapshot/diff", Research}, {"/analyze/paths", Research}, {"/run/preview", Full}, {"/mods/preview", Full}};
     bindings.changes = {{"/profiles/clone", "profileClone"}, {"/profiles/select", "profileSelect"},
-                        {"/profiles/rename", "profileRename"}};
+                        {"/profiles/rename", "profileRename"}, {"/toggle", "toggle"}, {"/refresh", "refresh"},
+                        {"/mods/priority", "priority"}, {"/mods/rename", "rename"}};
     bindings.write = [this, values=config.values](const Change& change) -> QFuture<QJsonObject> {
         if (change.route.startsWith("/profiles/"))
             return QtFuture::makeReadyValueFuture(profiles::apply(host, window, change, values));
+        if (change.route == "/toggle" || change.route == "/refresh" || change.route.startsWith("/mods/"))
+            return mods::apply(host, change, values, hooks.refresh, this);
         input::invalid("Unsupported MO2 action");
     };
     bindings.profile = [this] { return host.profileName(); };
@@ -75,6 +79,9 @@ Host HostController::bind(const HostConfig& config) {
     bindings.closeWindow = [this] { if (window && !quitting) window->close(); };
     bindings.read = [this, boot=config.options.boot, budget=config.verifyBytes, timeout=config.verifyMs, values=config.values](const QString& path, const QJsonObject& args) {
         if (path == "/profiles/capabilities") return QtFuture::makeReadyValueFuture(profiles::capabilities(messages));
+        if (path == "/mods/preview") return QtFuture::makeReadyValueFuture(
+            mods::preview(host, args, messages, pingHost(host, window, hooks).value("busy"),
+                          values.value("listLimit").toInt(200)));
         if (path == "/programs" || path == "/run/preview") {
             const auto preview = path == "/run/preview";
             const auto request = preview ? input::runRequest(args, messages, values.value("timeouts").toObject()
@@ -116,7 +123,8 @@ void HostController::start() {
     auto& options = config.options;
     auto modFields = inventory::modFields.values();
     modFields.sort();
-    options.capabilities = {{"modListFields", QJsonArray::fromStringList(modFields)},
+    options.capabilities = {{"modToggleBatchLimit", config.values.value("listLimit").toInt(200)},
+                            {"modListFields", QJsonArray::fromStringList(modFields)},
                             {"profiles", profiles::capabilities(messages)}, {"qtModalInspection", true}, {"vfsOriginsOnly", options.pathLimit > 0}, {"modPathAnalysis", options.pathLimit > 0},
                             {"vfsArchiveOriginCoverage", true}, {"retiredOperationReadback", true}, {"drainingRestart", true}};
     options.profiles = hostRoots(host, {}).value("profiles").toString();

@@ -1,7 +1,7 @@
 """Drive the actual tools on a reserved, offline native-test-* MO2 fixture.
 
-The owner of the queue ticket starts and stops the host. This check runs no
-program, changes no MO2 configuration and cannot request a shutdown.
+The owner of the queue ticket starts and stops the host. The final phase
+changes only the disposable organizer. No game or shutdown is requested.
 """
 from hashlib import sha256
 from http.client import HTTPConnection
@@ -23,7 +23,7 @@ observations = []
 
 def call(port, key, route, body=None, status=200):
     start_ms = time_ns() // 1000000
-    conn = HTTPConnection('127.0.0.1', port, timeout=20)
+    conn = HTTPConnection('127.0.0.1', port, timeout=50)
     try:
         headers = {'X-Token': key}
         payload = None if body is None else encode(body)
@@ -366,6 +366,11 @@ def run(base, client_root, reference, pid, port, key_path):
         for operation in ('clone', 'select', 'rename'):
             api('profiles/' + operation, {}, expected=403)
         check_profiles(base, pid, trusted, first, profile)
+        if 'modToggleBatchLimit' in caps:
+            for operation in ('mods/preview', 'mods/rename', 'mods/priority', 'toggle', 'refresh'):
+                api(operation, {}, expected=403)
+            from check_changes import mod_actions
+            mod_actions(base, trusted, first, profile)
 
 
 if __name__ == '__main__':

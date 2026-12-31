@@ -58,7 +58,14 @@ HostSignals::HostSignals(MOBase::IOrganizer& host, QObject* parent) : QObject(pa
         [add](const auto& states) { add("plugins.state", keys(states)); }); });
     bind("onPluginMoved", [&] { return plugins && plugins->onPluginMoved(
         [add](const QString& name, int, int) { add("plugins.moved", {name}); }); });
-    bind("onRefreshed", [&] { return plugins && plugins->onRefreshed([add] { add("plugins.refreshed"); }); });
+    bind("onRefreshed", [&] {
+        const bool registered = plugins && plugins->onRefreshed([add, self] {
+            if (self) self->refresh.refreshed();
+            add("plugins.refreshed");
+        });
+        refresh.connected(registered);
+        return registered;
+    });
     bind("onProfileChanged", [&] { return host.onProfileChanged(
         [add](MOBase::IProfile*, MOBase::IProfile*) { add("profiles.changed"); }); });
     bind("onProfileCreated", [&] { return host.onProfileCreated(

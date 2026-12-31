@@ -163,7 +163,8 @@ QFuture<QJsonObject> Session::nativeRead(QString path, QJsonObject args) {
             throw std::invalid_argument("Expected SKSE/Plugins/*.dll");
         args.insert("paths", QJsonArray{member});
     }
-    if (path.startsWith("/vfs/") || path == "/analyze/paths" || path == "/runtime/dll") {
+    if (path.startsWith("/vfs/") || path == "/analyze/paths" || path == "/runtime/dll" ||
+        (path == "/mods/preview" && args.contains("paths"))) {
         requestedPaths(args.value("paths").toArray(), options.messages, options.pathLimit);
         args.insert("expectedInstance", options.instance);
         args.insert("expectedProfile", before.profile);

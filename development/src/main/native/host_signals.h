@@ -1,5 +1,6 @@
 #pragma once
 #include "session.h"
+#include "native_refresh.h"
 #include <QPointer>
 
 class QMainWindow;
@@ -13,6 +14,7 @@ class HostSignals final : public QObject {
     bool observedRuns = false;
 public:
     Events events;
+    RefreshClock refresh;
     MutationGate mutations;
     explicit HostSignals(MOBase::IOrganizer& host, QObject* parent);
     QJsonValue busy(const QString& game, QMainWindow* window);

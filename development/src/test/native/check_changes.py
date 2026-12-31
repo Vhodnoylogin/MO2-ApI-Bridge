@@ -73,3 +73,70 @@ def profiles(base, pid, request, first, profile):
     idle(request, profile)
     assert request('ping')['profile'] == profile and request('session')['mutation'] is None
     print('Native profile clone, flags, rename, UTF-8 selection, retry, refusals and restoration OK', flush=True)
+
+
+def mod_actions(base, request, first, profile):
+    assert base.name in ('native-test-se', 'native-test-vr') and Path(first['profilesPath']) == base/'profiles'
+    assert (base/'mods/Disabled').is_dir() and not (base/'mods/Renamed').exists()
+    opts = dict(expectedServerBootId=first['serverBootId'], expectedProfile=profile,
+                expectedInstance=first['instanceId'], iUnderstandTheRisk='yes-I-read-the-docs-and-accept-irreversible-changes')
+    path = 'BridgeNative/тест.txt'
+
+    def mutate(route, **args):
+        idle(request, profile)
+        result = request(route, dict(opts, **args))
+        assert result['applied'] and result['operation']['terminal'], result
+        return result
+
+    def undo(result):
+        return mutate(result['undo']['route'][1:], **result['undo']['body'])
+
+    def check_origin(expected):
+        idle(request, profile)
+        deadline = monotonic() + 10
+        while True:
+            refresh = request('refresh', opts)
+            if refresh.get('reason') != 'refreshInProgress' or monotonic() >= deadline:
+                break
+            assert not refresh['refreshRequested']
+            sleep(.25)
+        assert refresh['applied'] and refresh['refreshCompletion'] == 'observed', refresh
+        row, = request('vfs/lookup', dict(paths=[path], fields=['origins']))['files']
+        assert row['origins'][0] == expected, row
+
+    for invalid in (dict(mods=['Higher', 'Higher'], active=True), dict(mods=[], active=False),
+                    dict(mods=['Higher'], active=True, expectedStates={'Higher':1}),
+                    dict(mods=['Lower'], active=2), dict(mod='Absent', active=True)):
+        request('toggle', dict(opts, **invalid), 400)
+    request('mods/preview', dict(opts, mod='Higher', active=False, paths=['../abc']), 400)
+    request('mods/priority', dict(opts, mod='Higher', priority=1.0), 400)
+    request('mods/priority', dict(opts, mod='Higher', priority=1, expectedOrder=[]), 400)
+    request('mods/rename', dict(opts, mod='Disabled', newName='..'), 400)
+    assert request('mods/rename', dict(mod='Disabled', newName='Renamed'))['reason'] == 'danger'
+    state = {'Higher':True, 'Disabled':False}
+    wrong = request('toggle', dict(opts, mods=list(state), active=False,
+                                   expectedStates={'Higher':False, 'Disabled':False}))
+    assert not wrong['applied'] and wrong['reason'] == 'modStateChanged'
+    args = dict(mods=list(state), active=False, expectedStates=state)
+    preview = request('mods/preview', dict(opts, **args, paths=[path]))
+    assert preview['changedTargets'] == ['Higher'] and preview['files'][0]['remainingOrigins'] == ['Lower'], preview
+    check_origin('Higher')
+    changed = mutate('toggle', **args)
+    assert changed['changed'] == ['Higher'] and changed['nativeCount'] == 1, changed
+    check_origin('Lower')
+    undo(changed)
+    check_origin('Higher')
+    assert not mutate('toggle', mod='Higher', active=True)['changed']
+    priorities = {m['mod']: m['priority'] for m in request('mods')['mods']}
+    moved = mutate('mods/priority', mod='Higher', priority=priorities['Lower'])
+    check_origin('Lower')
+    undo(moved)
+    check_origin('Higher')
+    assert priorities == {m['mod']:m['priority'] for m in request('mods')['mods']}
+    print('Preview, stale refusal, batch enable, priority, conditional undo and refreshed VFS OK', flush=True)
+    renamed = mutate('mods/rename', mod='Disabled', newName='Renamed')
+    assert (base/'mods/Renamed').is_dir() and not (base/'mods/Disabled').exists()
+    undo(renamed)
+    assert (base/'mods/Disabled').is_dir() and not (base/'mods/Renamed').exists()
+    idle(request, profile)
+    print('Real MO2 mod rename and inverse OK', flush=True)
