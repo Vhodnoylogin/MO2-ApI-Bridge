@@ -28,7 +28,7 @@ def invoke(job, *, reject=False, timeout=120):
     answer = json.loads(p.stdout)
     if reject:
         assert p.returncode == 1 and list(answer) == ["error"] and answer["error"]
-        return
+        return answer["error"]
     if p.returncode or set(answer) != {"result"}:
         raise AssertionError(answer.get("error"))
     return answer["result"]
@@ -123,6 +123,50 @@ def synthetic():
         result = invoke(dict(instance=normal, roots=paths, request=dict(mode="saved")))
         assert result["profiles"][0]["plugins"][0]["state"] == "starred"
     print("Long paths, malformed frames, missing documents, roots and changed inputs OK")
+
+
+def game_fixtures():
+    # These markers exercise profile parsing and loose priority only. No game
+    # binary, archive decoder or live GamePlugins writer is involved.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from check_games import GAMES
+    for plugin, (name, binary, master, _) in GAMES.items():
+        modern_skyrim = plugin in ("game_skyrimse", "game_skyrimvr")
+        suffix = "ba2" if plugin in ("game_starfield", "game_fallout4") else "bsa"
+        with fixture() as (root, a, b, ini):
+            cfg = ini.read_text(encoding="utf-8").replace("gameName=Skyrim VR", f"gameName={name}")
+            ini.write_text(cfg, encoding="utf-8")
+            paths = ref.layout(root)["paths"]
+            data, mods = Path(paths["game"]) / "Data", Path(paths["mods"])
+            asset = "textures/Test.dds"
+            archive = "Sample - Main." + suffix
+            for folder in (data, mods / "Higher", mods / "Lower", mods / "Disabled"):
+                (folder / "textures").mkdir(parents=True)
+                (folder / asset).write_bytes(folder.name.encode())
+            (data / master).write_bytes(b"fixture")
+            (mods / "Lower" / archive).write_bytes(b"filename marker")
+            (mods / "Disabled" / "Only.esp").write_bytes(b"inactive")
+            (a / "loadorder.txt").write_text(master + "\nTest.esp\nOff.esp\n", encoding="utf-8")
+            (a / "plugins.txt").write_bytes(b"*Test.esp\nOff.esp\n")
+            saved_row = compare(root, mode="saved", profile=a.name)
+            assert saved_row["game"] == name
+            plugins = saved_row["profiles"][0]["plugins"]
+            assert [r["plugin"] for r in plugins] == [master, "Test.esp", "Off.esp"]
+            assert [r["state"] for r in plugins] == [
+                "implicit" if modern_skyrim else "unknown", "starred",
+                "unstarred" if modern_skyrim else "unknown"]
+            requested = ["Data/" + member for member in (master, archive, asset, "Only.esp", binary)]
+            view = compare(root, mode="project", view="vfs", paths=requested, previous=saved_row)
+            rows = view["profiles"][0]["selected"]
+            assert rows[requested[0]]["expectedOrigins"] == ["data"]
+            assert rows[requested[1]]["expectedOrigins"] == ["Lower"]
+            assert rows[requested[2]]["expectedOrigins"] == ["Higher", "data", "Lower"]
+            assert rows[requested[3]] is None and rows[requested[4]] is None
+            if not modern_skyrim:
+                message = invoke(dict(instance=str(root), roots=paths,
+                                      request=dict(mode="compatibility", profile=a.name)), reject=True)
+                assert "Only Skyrim SE and Skyrim VR" in message, message
+    print("Eight game identities, synthetic saved order, loose priorities, archive names and six compatibility refusals OK")
 
 
 def saved():
@@ -279,6 +323,7 @@ if __name__ == "__main__":
         saved()
     if "--fixtures" in sys.argv or "--fixtures-only" in sys.argv:
         synthetic()
+        game_fixtures()
         project_fixtures()
         downloads_fixtures()
     if "--project" in sys.argv:

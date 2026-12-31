@@ -486,3 +486,47 @@ constructor normally creates this file. See MO2 2.5.2
 [MessageDialog](https://github.com/ModOrganizer2/modorganizer/blob/v2.5.2/src/messagedialog.cpp)
 and [InstallationManager](https://github.com/ModOrganizer2/modorganizer/blob/v2.5.2/src/installationmanager.cpp).
 Manual FOMOD workflows and third-party dialogs remain outside this test.
+
+### Portable game checks
+
+Build `game_probe.exe` with `native_probe.ps1` and the worker with
+`native_research.ps1`. Use an x64 PowerShell at the repository root.
+The game DLL test is opt-in because it loads the games installed with the
+specified MO2. The second command needs a matching Python reference package.
+
+```powershell
+python -I -B development/src/test/native/check_games.py target/native/game_probe.exe $Mo2
+python -I -B development/src/test/native/compare_worker.py target/native-research/research_worker.exe $Mo2 --fixtures-only
+```
+
+The first check pins UIBase and eight game DLLs from MO2 2.5.2. Each
+separate process uses only the [documented pre-init methods](https://github.com/ModOrganizer2/modorganizer-uibase/blob/44201d70f7c1a6cda55da86458dc5b8b4665c47b/src/iplugingame.h)
+of a real plugin. It never starts MO2 or a game. On 2026-12-31 all four
+local distributions passed all eight probes. Skyrim SE and VR were
+detected. The other six were not detected. All eight rejected an empty
+directory and a master marker alone. With an empty Data directory, even
+a zero-byte file with the expected executable name passed `looksValid`.
+This demonstrates why directory recognition alone cannot verify a game.
+
+| Game reported by the DLL | Binary marker | Master marker | Container name tested | Compatibility mode |
+| --- | --- | --- | --- | --- |
+| Starfield | Starfield.exe | Starfield.esm | BA2 | Refused |
+| Fallout 4 | Fallout4.exe | Fallout4.esm | BA2 | Refused |
+| Skyrim (LE) | TESV.exe | Skyrim.esm | BSA | Refused |
+| Skyrim Special Edition (SE and AE share this plugin) | SkyrimSE.exe | Skyrim.esm | BSA | SE rules, check runtime separately |
+| Skyrim VR | SkyrimVR.exe | SkyrimVR.esm | BSA | VR rules |
+| Oblivion | Oblivion.exe | Oblivion.esm | BSA | Refused |
+| Fallout 3 | Fallout3.exe | Fallout3.esm | BSA | Refused |
+| New Vegas | FalloutNV.exe | FalloutNV.esm | BSA | Refused |
+
+The second check feeds each game identity to the native and Python
+readers. It compares saved rows, filenames, loose file precedence and
+disabled providers. The synthetic star marker is an input to the reader.
+For games other than SE and VR, unknown state for an unmarked line or an
+absent primary master stays explicit. The tests use synthetic archive-name
+markers, so no BA2 parsing or in-game archive lookup is implied. They do
+not call a live game plugin's order writer or establish plugin support for
+a particular edition. The six unsupported compatibility requests must
+return an explicit error. A synthetic session and a loaded pre-init DLL
+are both distinct from a running organizer with an initialized game and
+real profiles.

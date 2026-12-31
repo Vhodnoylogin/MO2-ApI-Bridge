@@ -41,7 +41,7 @@ try {
                  'environment_input','environment_links','manager_bindings','environment_plan','managed_profile',
                  'environment_host','environment_service','guarded_file','environment_return','process_tree','launch_registry')
     $main = $sources.ForEach({"$native\$_.cpp"})
-    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','model_probe','program_probe','order_probe','environment_probe','file_probe','process_probe','installer_probe','update_probe','update_service_probe','benign_tool').ForEach({"$src\$_.cpp"})
+    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','model_probe','game_probe','program_probe','order_probe','environment_probe','file_probe','process_probe','installer_probe','update_probe','update_service_probe','benign_tool').ForEach({"$src\$_.cpp"})
     cl.exe @flags @includes /MP4 /c @main @fixtures
     if ($LASTEXITCODE) { throw 'Native plugin compilation failed' }
     $hostObjects = $sources.ForEach({"$_.obj"}) + @('ws2_32.lib','user32.lib')
@@ -62,6 +62,8 @@ try {
     if ($LASTEXITCODE) { throw 'Native witness link failed' }
     cl.exe /nologo model_probe.obj research_details.obj research_selection.obj catalog.obj text.obj local_input.obj @libs
     if ($LASTEXITCODE) { throw 'ParallaxGen view test link failed' }
+    cl.exe /nologo game_probe.obj @libs
+    if ($LASTEXITCODE) { throw 'Pre-init game probe link failed' }
     cl.exe /nologo progress_probe.obj @libs
     if ($LASTEXITCODE) { throw 'Installer window fixture link failed' }
     cl.exe /nologo host_config_check.obj @hostObjects @libs
