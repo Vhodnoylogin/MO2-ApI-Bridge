@@ -24,6 +24,8 @@ class TestProfile {
     QString sourceName;
     std::optional<research::FileStamp> generatedTweaks;
     void verifyTweaks() const;
+    void projectPreferences(QMap<QString, QByteArray>& inputs, const Layout& host, const Lease& lease);
+    void verifyPreferences(const Lease& lease) const;
 public:
     QString name, original;
     std::optional<SaveFixture> fixture;
