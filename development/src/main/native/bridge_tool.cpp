@@ -1,7 +1,7 @@
 #include "host_controller.h"
 #include <iplugintool.h>
 #include <imoinfo.h>
-#include <QFileInfo>
+#include "native_module.h"
 
 class BridgeTool final : public MOBase::IPluginTool {
     Q_OBJECT
@@ -13,7 +13,7 @@ public:
     bool init(MOBase::IOrganizer* host) override {
         if (!host || controller) return false;
         try {
-            if (QFileInfo::exists(bridge::dataDirectory() + "/__init__.py"))
+            if (!bridge::nativeLayout(bridge::dataDirectory()))
                 throw std::runtime_error("Remove the previous Python plugin before enabling native Bridge");
             catalog = bridge::hostCatalog(host->pluginSetting(name(), "language").toString());
             controller = new bridge::HostController(*host, catalog, this);
@@ -24,7 +24,7 @@ public:
     }
     QString name() const override { return bridge::PluginName; }
     QString author() const override { return "Vhodnoylogin"; }
-    MOBase::VersionInfo version() const override { return {0, 0, 1}; }
+    MOBase::VersionInfo version() const override { return bridge::moduleVersion(); }
     QString description() const override { return catalog("plugin.description"); }
     QString displayName() const override { return catalog("plugin.displayName"); }
     QString tooltip() const override { return catalog("plugin.tooltip"); }

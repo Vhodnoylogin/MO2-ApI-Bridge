@@ -1,4 +1,4 @@
-#include "host_config.h"
+#include "native_module.h"
 #include <iplugintool.h>
 #include <imoinfo.h>
 #include <QAction>
@@ -16,6 +16,7 @@ public:
     bool init(MOBase::IOrganizer* host) override {
         if (!host) return false;
         try {
+            if (!bridge::nativeLayout(bridge::dataDirectory())) return false;
             catalog = bridge::hostCatalog(host->pluginSetting(master(), "language").toString());
             return true;
         } catch (...) { return false; }
@@ -23,7 +24,7 @@ public:
     QString name() const override { return master() + " Research"; }
     QString master() const override { return bridge::PluginName; }
     QString author() const override { return "Vhodnoylogin"; }
-    MOBase::VersionInfo version() const override { return {0, 0, 1}; }
+    MOBase::VersionInfo version() const override { return bridge::moduleVersion(); }
     QString description() const override { return catalog("research.description"); }
     QString displayName() const override { return catalog("research.title"); }
     QString tooltip() const override { return description(); }

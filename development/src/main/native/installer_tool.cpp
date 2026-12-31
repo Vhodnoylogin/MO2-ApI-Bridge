@@ -1,4 +1,4 @@
-#include "host_config.h"
+#include "native_module.h"
 #include "installer_channel.h"
 #include "install_paths.h"
 #include "install_progress.h"
@@ -91,7 +91,7 @@ class SelectionInstaller final : public IPluginInstallerSimple {
 public:
     ~SelectionInstaller() override { delete channel.data(); }
     bool init(IOrganizer* host) override {
-        if (!host || org || QFileInfo::exists(dataDirectory() + "/__init__.py")) return false;
+        if (!host || org || !nativeLayout(dataDirectory())) return false;
         org = host;
         return host->onUserInterfaceInitialized([self = QPointer<SelectionInstaller>(this)](QMainWindow* main) {
             if (!self || !main || self->channel || self->parentWidget() != main || !self->manager()) return;
@@ -102,7 +102,7 @@ public:
     QString name() const override { return InstallerName; }
     QString localizedName() const override { return messages("plugin.nativeInstallerName"); }
     QString author() const override { return "Vhodnoylogin"; }
-    VersionInfo version() const override { return {0,0,1}; }
+    VersionInfo version() const override { return moduleVersion(); }
     QString description() const override { return messages("plugin.nativeInstallerDescription"); }
     QList<PluginSetting> settings() const override { return {}; }
     unsigned int priority() const override { return UINT_MAX; }

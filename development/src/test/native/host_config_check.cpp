@@ -1,4 +1,4 @@
-#include "host_config.h"
+#include "native_module.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -43,6 +43,14 @@ int main(int argc, char** argv) {
         if (QFile::exists(file) || QDir(temp.path()).entryList(QDir::Files | QDir::Hidden).size() != 1) return 8;
         const auto home = bridge::dataDirectory();
         if (QFileInfo::exists(home) || !QDir().mkdir(home)) return 9;
+        if (!bridge::nativeLayout(home) || !bridge::moduleVersion().isValid()) return 13;
+        for (const auto& old : {home + "/__init__.py",home + "/__init__.pyc",home + ".py"}) {
+            QFile marker(old);
+            if (!marker.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return 14;
+            marker.close();
+            const bool accepted = bridge::nativeLayout(home);
+            if (!marker.remove() || accepted) return 15;
+        }
         bridge::HostConfig config({});
         const auto settings = QDir(home).filePath("mo2aibridge-config.json");
         if (config.port != 8930 || config.options.pathLimit != 256 || config.researchAccess ||
