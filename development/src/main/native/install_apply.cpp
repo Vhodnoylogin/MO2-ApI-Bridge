@@ -8,6 +8,8 @@
 #include <imodlist.h>
 #include <imoinfo.h>
 #include <QSettings>
+#include <QPromise>
+#include <QTimer>
 #include <QtConcurrent/QtConcurrentRun>
 
 namespace bridge::install {
@@ -55,6 +57,40 @@ Verified observed(const Archive& source, const QString& target, int limit) {
     } catch (...) { result.failure = result.files ? "archive-changed" : "payload-unavailable"; }
     return result;
 }
+
+// installMod starts its own asynchronous directory refresh. Before persisting
+// any further data, let MO2 finish handling the refresh and re-enable its
+// controls. A callback can fire synchronously, even when registration returns
+// false. Observe it only once and continue on a subsequent organizer turn.
+struct InstallationRefresh : std::enable_shared_from_this<InstallationRefresh> {
+    QPromise<bool> promise;
+    QDeadlineTimer deadline{30000};
+    std::atomic_bool signalled = false;
+
+    void observe(QObject* context, QPointer<QMainWindow> window) {
+        if (promise.isCanceled()) return;
+        if (signalled.load() && window && window->isEnabled()) promise.addResult(true);
+        else if (!window || deadline.hasExpired()) promise.addResult(false);
+        else {
+            QTimer::singleShot(25,context,[self=shared_from_this(),context,window] { self->observe(context,window); });
+            return;
+        }
+        promise.finish();
+    }
+
+    static QFuture<bool> wait(const Manager& manager) {
+        auto check = std::make_shared<InstallationRefresh>();
+        auto future = check->promise.future();
+        check->promise.start();
+        manager.host.onNextRefresh([weak=std::weak_ptr(check)] {
+            if (auto pending = weak.lock()) pending->signalled = true;
+        },true);
+        QTimer::singleShot(0,manager.context,[check,context=manager.context,window=manager.window] {
+            check->observe(context,window);
+        });
+        return future;
+    }
+};
 
 // Once MO2 has been invoked the result must be a receipt even after a
 // partial failure. Never erase a possibly changed target automatically.
@@ -125,7 +161,6 @@ struct Receipt {
         current(manager);
         result.insert("created",true);
         result.insert("undo",QJsonObject{{"route","/mods/remove"},{"body",QJsonObject{{"mod",name}}}});
-        stage("payload-inventory","payloadInventory");
     }
 
     void verify(const Verified& observed) {
@@ -243,22 +278,35 @@ QFuture<QJsonObject> Manager::install(const Change& change) const {
         const auto ready = preflight(manager,change,input);
         require(before.identity == ready.identity,"native-context-mismatch");
         Receipt receipt(change,ready.path,input.name,source);
+        receipt.result.insert("profileArchiveListPresent",ready.identity.value("profileArchiveListPresent"));
         receipt.result.insert("downloadBefore",manager.download(source.path,true,false));
         receipt.original = sourceSettings(source.path,true);
         receipt.original.remove("installed");
         receipt.original.remove("uninstalled");
         require(before.identity == preflight(manager,change,input).identity,"native-context-mismatch");
-        try { receipt.begin(manager,input); }
-        catch (...) { return QtFuture::makeReadyValueFuture(receipt.partial()); }
-        return QtConcurrent::run([source,path=ready.path,limit=manager.limit] {
-            return observed(source,path,limit);
-        }).then(manager.context,[manager,receipt=std::move(receipt)](const Verified& verified) mutable {
+        QFuture<bool> waiting;
+        try {
+            receipt.begin(manager,input);
+            receipt.stage("native-refresh");
+            waiting = InstallationRefresh::wait(manager);
+        } catch (...) { return QtFuture::makeReadyValueFuture(receipt.partial()); }
+        return waiting.then(manager.context,[manager,receipt=std::move(receipt)](bool ready) mutable {
             try {
-                receipt.verify(verified);
-                receipt.finish(manager);
-                return receipt.result;
-            } catch (...) { return receipt.partial(); }
-        });
+                require(ready,"native-refresh-timeout");
+                receipt.current(manager);
+                receipt.stage("payload-inventory","payloadInventory");
+            } catch (...) { return QtFuture::makeReadyValueFuture(receipt.partial()); }
+            auto verify = QtConcurrent::run([source=receipt.source,path=receipt.path,limit=manager.limit] {
+                return observed(source,path,limit);
+            });
+            return verify.then(manager.context,[manager,receipt=std::move(receipt)](const Verified& verified) mutable {
+                try {
+                    receipt.verify(verified);
+                    receipt.finish(manager);
+                    return receipt.result;
+                } catch (...) { return receipt.partial(); }
+            });
+        }).unwrap();
     }).unwrap();
 }
 }

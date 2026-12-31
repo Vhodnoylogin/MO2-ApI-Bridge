@@ -48,6 +48,17 @@ Target Manager::target(const QString& name, bool readiness, const Change* write)
     if (!base.exists()) throw Refusal("target-outside-mods","target","mismatch");
     const auto present = base.child(name).exists();
     identity.insert("downloadsPath",research::localPath(host.downloadsPath()));
+    // A hand-made profile may lack the file normally created by Profile.
+    // MO2's first save can then invoke a foreground Windows Shell operation.
+    // Report it without touching any owner profile files.
+    if (!existing.isObject()) {
+        QJsonValue presentList = QJsonValue::Null;
+        try {
+            const auto folder = research::localPath(host.profilePath());
+            presentList = !disk::ReadLock(research::childPath(folder,"archives.txt")).missing();
+        } catch (...) {}
+        identity.insert("profileArchiveListPresent",presentList);
+    }
     identity.insert("bridgeMutation",mutation);
     return {identity,path,present};
 }
@@ -69,7 +80,38 @@ QJsonObject Manager::companion(const QJsonObject& task) const {
     return reply;
 }
 
+namespace {
+// MO2's refreshList() also recycles unrelated orphan .meta files. Do not
+// initiate that housekeeping operation as a side effect of a Bridge install.
+void checkRefresh(const QString& root) {
+    const auto directory = research::LocalFolder(research::localPath(root));
+    const auto files = directory.entries();
+    QSet<QString> present;
+    for (const auto& row : files)
+        if (!row.directory && !row.redirected) present.insert(row.name.toCaseFolded());
+    for (const auto& row : files) {
+        if (row.directory || !row.name.endsWith(".meta",Qt::CaseInsensitive)) continue;
+        if (row.redirected || !present.contains(row.name.chopped(5).toCaseFolded()))
+            throw Refusal("download-refresh-would-remove-metadata","native-download-row");
+    }
+}
+}
+
 QJsonObject Manager::download(const QString& path, bool refresh, bool requireInstalled) const {
+    if (refresh) {
+        // A loaded, current row is already the independent observation we need.
+        // Refresh only for a missing or stale row. Never retry an installation.
+        try {
+            auto row = download(path,false,requireInstalled);
+            // An install by full path may update the sidecar only. Detect a
+            // conflicting refresh before creating the target in that case.
+            if (!requireInstalled && !row.value("installed").toBool()) checkRefresh(host.downloadsPath());
+            return row;
+        }
+        catch (const Refusal& error) {
+            if (error.reason != "download-row-missing" && error.reason != "download-not-installed") throw;
+        }
+    }
     QJsonObject result{{"verified",false},{"found",false},{"installed",false},
                        {"nativeRefreshInvoked",false},{"requireInstalled",requireInstalled}};
     const auto check = [&](bool ok, const QString& why) {
@@ -78,20 +120,21 @@ QJsonObject Manager::download(const QString& path, bool refresh, bool requireIns
     try {
         check(!QApplication::activeModalWidget(),"preexisting-modal");
         check(inDownloads(path,host.downloadsPath()),"archive-outside-downloads");
-        const auto controls = [&]() {
-            check(window && window->isEnabled(),"download-window-unavailable");
+        const auto controls = [&](bool clickable) {
+            check(window && (!clickable || window->isEnabled()),"download-window-unavailable");
             auto* model = downloadModel(window,host.appVersion().canonicalString());
             const auto buttons = window->findChildren<QPushButton*>("btnRefreshDownloads");
             const auto boxes = window->findChildren<QCheckBox*>("showHiddenBox");
-            check(model && buttons.size() == 1 && boxes.size() == 1 && buttons.first()->isEnabled(),
+            check(model && buttons.size() == 1 && boxes.size() == 1 && (!clickable || buttons.first()->isEnabled()),
                   "download-controls-unavailable");
             return std::tuple{model,buttons.first(),boxes.first()->isChecked()};
         };
-        auto [model,button,hidden] = controls();
+        auto [model,button,hidden] = controls(refresh);
         if (refresh) {
+            checkRefresh(host.downloadsPath());
             result.insert("nativeRefreshInvoked",true);
             button->click();
-            const auto current = controls();
+            const auto current = controls(false);
             model = std::get<0>(current);
             check(std::get<2>(current) == hidden,"download-preference-changed");
         }
@@ -108,7 +151,7 @@ QJsonObject Manager::download(const QString& path, bool refresh, bool requireIns
             match = row;
             archive = filename;
         }
-        check(match >= 0,"download-row-not-unique");
+        check(match >= 0,"download-row-missing");
         const auto raw = model->index(match,1).data();
         const auto label = raw.toString();
         const auto installed = QCoreApplication::translate("DownloadList","Installed");

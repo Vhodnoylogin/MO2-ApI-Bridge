@@ -175,6 +175,9 @@ void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObje
         inputs.insert(leaf, data);
     }
     for (const auto& leaf : donor.keys()) require(inputs.contains(leaf), "Missing order input");
+    // MO2's Profile constructor touches this file. Only initialize it
+    // in the new, owned directory. Preserve any list copied from the donor.
+    if (!inputs.contains("archives.txt")) inputs.insert("archives.txt",{});
     inputs["settings.ini"] = settings(inputs.value("settings.ini"), {{"LocalSaves","true"}, {"LocalSettings","true"}});
     if (host.managers.value(Watchdog) == true) inputs["settings.ini"] = detachWatchdog(inputs.value("settings.ini"));
     const Overrides autoSaves{{"bSaveOnPause", "0"}, {"bSaveOnTravel", "0"}, {"bSaveOnWait", "0"}, {"bSaveOnRest", "0"}};

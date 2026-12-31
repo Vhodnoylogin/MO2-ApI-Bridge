@@ -45,8 +45,8 @@ try {
     cl.exe @flags @includes /MP4 /c @main @fixtures
     if ($LASTEXITCODE) { throw 'Native plugin compilation failed' }
     $hostObjects = $sources.ForEach({"$_.obj"}) + @('ws2_32.lib','user32.lib')
-    foreach ($tool in 'bridge_tool','research_tool','installer_tool','witness') {
-        $files = if ($tool -eq 'witness') { $src } else { $native }
+    foreach ($tool in 'bridge_tool','research_tool','installer_tool','witness','progress_probe') {
+        $files = if ($tool -in 'witness','progress_probe') { $src } else { $native }
         & "$qt\bin\moc.exe" @includes "$files\$tool.cpp" -o "$tool.moc"
         if ($LASTEXITCODE) { throw "moc failed for $tool" }
         cl.exe @flags @includes /c "$files\$tool.cpp"
@@ -60,6 +60,8 @@ try {
     if ($LASTEXITCODE) { throw 'Native installer link failed' }
     cl.exe /nologo /LD witness.obj /Fe:witness.dll @libs /Brepro
     if ($LASTEXITCODE) { throw 'Native witness link failed' }
+    cl.exe /nologo progress_probe.obj @libs
+    if ($LASTEXITCODE) { throw 'Installer window fixture link failed' }
     cl.exe /nologo host_config_check.obj @hostObjects @libs
     if ($LASTEXITCODE) { throw 'Configuration fixture link failed' }
     foreach ($role in 'BRIDGE','RESEARCH','INSTALLER') {
@@ -109,6 +111,8 @@ try {
     cl.exe /nologo session_server.obj change.obj request_values.obj research_api.obj research_selection.obj session.obj guarded_close.obj text.obj local_input.obj research_job.obj main_jobs.obj operations.obj json_wire.obj @transport @libs
     if ($LASTEXITCODE) { throw 'Research HTTP fixture link failed' }
     $env:Path = "$hostDir;$hostDir\dlls;$env:Path"
+    .\progress_probe.exe -platform offscreen -platformpluginpath "$qt/plugins/platforms"
+    if ($LASTEXITCODE) { throw 'Installer window test failed' }
     .\file_probe.exe
     if ($LASTEXITCODE) { throw 'Conditional file changes failed' }
     .\process_probe.exe

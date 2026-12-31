@@ -89,3 +89,29 @@ If the directory or relevant metadata cannot be read, check
 authorize a version decision. The daily reserve applies to new requests.
 A reply already obtained is reusable within the same check, including the
 last allowed reply. Later checks re-read current inputs.
+
+### Background installation
+
+For an explicit file selection, use `/install/preview`, `/install` and
+`/install/verify`. Use only new targets. Do not repeat a partial install.
+On MO2 2.5.2 check `profileArchiveListPresent` in the target or preview
+response before a focus-sensitive task. If the value is not true, MO2 may
+open a Windows Shell status window when it first saves the profile's archive
+list. Bridge does not populate missing files in the user's profile.
+
+The console archiver and Research worker run without a console window.
+The native companion suppresses only its matching extraction progress and
+the host's installation success notice. See `native.progressWindowSuppressed`,
+`native.successNoticeSuppressed` and `native.activationGuard` in the receipt.
+Qt may log a rejected activation request. Interactive questions, errors,
+third-party plugins and arbitrary programs started through `/run` can still
+open windows. Do not hide them or assume a default answer.
+
+The preview can reuse a matching archive manifest. `extractedMembers`
+counts the members read by the inspection step. It does not measure MO2's
+actual installation. Verification independently compares the current
+inventory, file hashes, source identity, .meta and live Downloads row.
+A missing source ID can leave these bytes correct and `verified=false`.
+A stale Downloads row can require a refresh. MO2 can recycle orphan .meta
+files during that refresh. Bridge declines to trigger it if such a file
+is present. Investigate the source before requesting another operation.

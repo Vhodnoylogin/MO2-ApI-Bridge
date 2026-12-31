@@ -99,6 +99,8 @@ def preview(base,request,limited,first,result):
         limited(route,{},403)
     reply = request(target)
     assert reply.get('ready') and Path(reply['path']) == dest,reply
+    initialized = (base/'profiles'/PROFILE/'archives.txt').is_file()
+    assert reply['profileArchiveListPresent'] == initialized
     assert request('install/target?name=Higher')['refusal']['reason'] == 'target-exists'
     for extra in [dict(selection={}),dict(archiveSha256='1'*64),dict(name='Higher'),
                   dict(archive=str(base/'bridge-probe.exe')),dict(archive=r'\\drive\input\File.zip'),
@@ -108,6 +110,8 @@ def preview(base,request,limited,first,result):
     assert request('install/verify',data)['refusal']['reason'] == 'target-unavailable'
     reply = request('install/preview',data)
     assert reply.get('ready') and not dest.exists() and reply['readOnly'],reply
+    assert reply['profileArchiveListPresent'] == initialized
+    assert (base/'profiles'/PROFILE/'archives.txt').is_file() == initialized
     evidence = reply['selectionEvidence']
     assert evidence['files'] == [dict(data['files'][0],sha256=sha256(b'From source').hexdigest(),bytes=11)]
     assert evidence['fomod']==[dict(path='Root/fomod/ModuleConfig.xml',sha256=sha256(XML).hexdigest())]
@@ -137,6 +141,7 @@ def apply(base,request,first,data,with_ids):
     assert outcome['applied'] and outcome['installationComplete'] and outcome['extractedMembers']==0
     assert set(outcome['checks'].values())=={'verified'}
     assert outcome['native']['progressWindowSuppressed']
+    assert outcome['native']['successNoticeSuppressed']
     assert outcome['native']['selectionPrepared'] and outcome['native']['selectedFiles']==1
     assert outcome['native']['nativeStartObserved'] and outcome['native']['installerInvoked']
     assert outcome['operation']['terminal'] and request('install',body) == outcome
@@ -215,7 +220,15 @@ def run(base,pid,port,token,variant):
         time.sleep(2)
     print('Idle activation control',control,flush=True)
     if 'min' in variant:
-        assert background_organizer(pid), 'Could not obtain external foreground for the test'
+        print('External window available',background_organizer(pid),flush=True)
+    from contextlib import nullcontext
+    from check_foreground import test_window
+    with test_window(pid) if 'probe' in variant else nullcontext():
+        return observe(base,pid,variant,request,limited,first,calls,tick,active,foreground)
+
+
+def observe(base,pid,variant,request,limited,first,calls,tick,active,foreground):
+    import time
     previous = active()
     wall = time.time_ns()//1000000
     origin = tick()

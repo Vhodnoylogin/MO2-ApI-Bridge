@@ -1,14 +1,13 @@
 #include "host_config.h"
 #include "installer_channel.h"
 #include "install_paths.h"
+#include "install_progress.h"
 #include "local_input.h"
 #include <iplugininstallersimple.h>
 #include <imoinfo.h>
 #include <imodlist.h>
-#include <QApplication>
 #include <QMainWindow>
 #include <QPointer>
-#include <QProgressDialog>
 #include <QScopeGuard>
 #include <QThread>
 
@@ -23,37 +22,10 @@ struct Plan {
     bool started = false, bound = false, used = false;
     QJsonObject receipt{{"native",true},{"nativeStartObserved",false},{"installerInvoked",false},
                         {"selectionPrepared",false},{"selectedFiles",0},{"cancelledDialogs",QJsonArray{}},
-                        {"progressWindowSuppressed",false}};
+                        {"progressWindowSuppressed",false},{"successNoticeSuppressed",false},
+                        {"activationGuard",false}};
     void failure(const QString& code) {
         if (!receipt.contains("failure")) receipt.insert("failure",code);
-    }
-};
-
-// Only the exact MO2 2.5.2 installation progress dialog is eligible, and
-// only after our one-shot selection has been accepted. No prompt, warning,
-// password or error dialog is hidden, rejected or answered by this filter.
-class Progress final : public QObject {
-    QWidget* owner;
-    Plan& plan;
-    QPointer<QProgressDialog> recognized;
-public:
-    Progress(QWidget* parent, Plan& active) : owner(parent), plan(active) {
-        qApp->installEventFilter(this);
-    }
-    ~Progress() override { qApp->removeEventFilter(this); }
-    bool eventFilter(QObject* object, QEvent* event) override {
-        if (event->type() != QEvent::Polish && event->type() != QEvent::Show) return false;
-        if (plan.receipt.value("selectionPrepared") != true) return false;
-        auto* progress = qobject_cast<QProgressDialog*>(object);
-        if (!progress || progress->metaObject() != &QProgressDialog::staticMetaObject ||
-            progress->parentWidget() != owner || progress->autoReset() ||
-            progress->minimumSize() != QSize(600,100) || progress->maximumSize() != progress->minimumSize() ||
-            !progress->isModal() || (recognized && recognized != progress)) return false;
-        recognized = progress;
-        progress->setAttribute(Qt::WA_ShowWithoutActivating);
-        progress->setAttribute(Qt::WA_DontShowOnScreen);
-        plan.receipt.insert("progressWindowSuppressed",true);
-        return false;
     }
 };
 
@@ -105,7 +77,7 @@ class SelectionInstaller final : public IPluginInstallerSimple {
             return {{"failure","target-or-source-changed"}};
         plan = &active;
         const auto reset = qScopeGuard([this] { plan = nullptr; });
-        Progress progress(parentWidget(),active);
+        Progress progress(parentWidget(),active.receipt);
         try {
             auto* mod = org->installMod(active.archive,active.name);
             if (active.receipt.value("selectionPrepared") != true) active.failure("companion-not-invoked");

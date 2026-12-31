@@ -38,8 +38,16 @@ def background_organizer(pid):
         assert 'MainWindow' in name.value or (name.value.startswith('Qt') and 'Mod Organizer' in text.value),name.value
         assert hwnd == ui.GetForegroundWindow()
         assert ui.ShowWindowAsync(hwnd,6)
-        sleep(.6)
-    return foreground_process() not in (0,pid)
+        sleep(.5)
+    for _ in range(40):
+        previous = foreground_process()
+        if previous not in (0,pid):
+            sleep(.15)
+            if previous == foreground_process():
+                return True
+        sleep(.1)
+    print('Foreground control', 'none' if foreground_process() == 0 else 'same process',flush=True)
+    return False
 
 
 @contextmanager
@@ -88,3 +96,45 @@ def foreground(pid):
         stop.set()
         thread.join(4)
         assert not errors and not thread.is_alive(),errors
+
+
+@contextmanager
+def test_window(pid):
+    """Create a one-pixel foreground witness only when our own instance is active."""
+    import os
+    import threading
+    import time
+    stop = threading.Event()
+    ready = threading.Event()
+    def loop():
+        api = c.WinDLL('user32',use_last_error=True)
+        api.CreateWindowExW.argtypes = [w.DWORD,w.LPCWSTR,w.LPCWSTR,w.DWORD,c.c_int,c.c_int,c.c_int,c.c_int,w.HWND,w.HMENU,w.HINSTANCE,c.c_void_p]
+        api.CreateWindowExW.restype=w.HWND
+        api.ShowWindow.argtypes=[w.HWND,w.INT]
+        api.DestroyWindow.argtypes = [w.HWND]
+        api.PeekMessageW.argtypes=[c.POINTER(w.MSG),w.HWND,w.UINT,w.UINT,w.UINT]
+        api.DispatchMessageW.argtypes=[c.POINTER(w.MSG)]
+        wnd=api.CreateWindowExW(0x00000080,'STATIC','Bridge focus probe',0x80000000,0,0,1,1,None,None,None,None)
+        if not wnd:
+            print('Probe unavailable',c.get_last_error(),flush=True)
+            return
+        try:
+            # Place focus only when our disposable MO2 is the current foreground.
+            if foreground_process()==pid:
+                api.ShowWindow(wnd,5)
+            ready.set()
+            msg=w.MSG()
+            while not stop.wait(.01):
+                while api.PeekMessageW(c.byref(msg),None,0,0,1):
+                    api.DispatchMessageW(c.byref(msg))
+        finally:api.DestroyWindow(wnd)
+    worker=threading.Thread(target=loop,daemon=True)
+    worker.start()
+    try:
+        assert ready.wait(4)
+        time.sleep(.35)
+        print('Before run outside MO2',foreground_process() not in (0,pid),'observer owns foreground',foreground_process()==os.getpid(),flush=True)
+        yield
+    finally:
+        stop.set()
+        worker.join(4)

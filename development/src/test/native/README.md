@@ -432,3 +432,30 @@ Nexus account, credentials or network requests are used by these tests.
 On isolated MO2 2.5.2 SE and VR, `check_host.py` checks the read-only
 denial and repeated full-token lookups of local mods without Nexus IDs.
 A successful offline check does not certify remote API availability.
+
+### Installation and focus
+
+`check_installation.py --seed <portable> installapplyidsprobe` prepares a
+private fixture before launch. Use only the disposable host described above.
+Once it is ready, run the script with
+`<portable> <pid> <port> <token-file> installapplyidsprobe`. The probe
+creates its own focus witness only when this private host has the foreground.
+It records WinEvent changes from this MO2 PID even if Windows subsequently
+restores the original window. Confirm the witness actually started in front.
+The separate offscreen `progress_probe` checks a question, error, password,
+manual UI, unrelated progress controls and a lookalike notification. The
+guard must release its flag on exit. The tests never answer a real prompt.
+
+Two consecutive passes in each isolated SE and VR organizer installed five
+sample archives in distinct inactive directories per pass. The selected
+inventories held 27, 8, 300, 7 and 61 files. Each pass checked all 403 files
+against preview SHA-256, both FOMOD plans and all four ZIPs against Python
+ZIP reads. The external witness retained focus. In a separate negative
+control with no initial `archives.txt`, a Windows OperationStatusWindow
+briefly activated about 250 ms after the HTTP response. The stock Profile
+constructor normally creates this file. See MO2 2.5.2
+[Profile](https://github.com/ModOrganizer2/modorganizer/blob/v2.5.2/src/profile.cpp),
+[OrganizerCore](https://github.com/ModOrganizer2/modorganizer/blob/v2.5.2/src/organizercore.cpp),
+[MessageDialog](https://github.com/ModOrganizer2/modorganizer/blob/v2.5.2/src/messagedialog.cpp)
+and [InstallationManager](https://github.com/ModOrganizer2/modorganizer/blob/v2.5.2/src/installationmanager.cpp).
+Manual FOMOD workflows and third-party dialogs remain outside this test.

@@ -97,6 +97,7 @@ struct Audit {
         if (!existing && (before.exists || known)) throw Refusal("target-exists","target","mismatch");
         check("target","verified",{},{{"exists",existing}});
         if (!existing) {
+            result.insert("profileArchiveListPresent",before.identity.value("profileArchiveListPresent"));
             manager.companion({{"action","check"}});
             check("native-companion","verified");
         }

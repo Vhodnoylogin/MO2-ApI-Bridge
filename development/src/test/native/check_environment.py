@@ -125,6 +125,7 @@ def run(base, client_root, pid, port, key_path):
             assert case == 'success'
             elapsed = monotonic() - start
             assert temporary.is_dir() and (temporary/'saves').is_dir() and not list((temporary/'saves').iterdir())
+            assert (temporary/'archives.txt').is_file()
             start = monotonic()
             client.verify(s.state, key, transport.request, 3)
             verify_seconds = monotonic() - start
