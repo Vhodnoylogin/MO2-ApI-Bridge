@@ -242,7 +242,7 @@ def retry(api, first, profiles, runtime):
     print(runtime, 'preserved unknown result, locked source and replaced archive, then recovered')
 
 
-def client(api, first, profiles, runtime, port, token):
+def client(api, first, profiles, runtime, port, token, source=SOURCE, **options):
     from unittest.mock import patch
     from skyrim_autotest import bridge_environment as protocol, native, transport
     from skyrim_autotest.session_guard import Blocked
@@ -255,10 +255,10 @@ def client(api, first, profiles, runtime, port, token):
         cfg['vr_hardware'] = True
     run = '20261231-201102-' + token_hex(3)
     target = 'Autotest-' + run
-    state = dict(configuration=cfg, owned=[], testProfileName=target, id=run, preflight=dict(profile=SOURCE))
+    state = dict(configuration=cfg, owned=[], testProfileName=target, id=run, preflight=dict(profile=source))
     session = SimpleNamespace(state=state, save=lambda: None)
     protocol.prepare(session, first, native.identity(first['mo2Pid']), token,
-                     original_profile='Original', owned_saves=CONFIG)
+                     original_profile='Original', owned_saves=CONFIG, **options)
     protocol.verify(state, token, transport.request, 10)
     lease = state['environmentLease']
     saves = profiles/target/'saves'

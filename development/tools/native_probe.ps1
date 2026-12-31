@@ -134,6 +134,8 @@ try {
     if ($LASTEXITCODE) { throw 'Owned save HTTP checks failed' }
     & $Python -I -B -X utf8 "$src/compare_screenshots.py" ./environment_server.exe
     if ($LASTEXITCODE) { throw 'Private screenshot protection failed' }
+    & $Python -I -B -X utf8 "$src/compare_combined.py" ./environment_server.exe
+    if ($LASTEXITCODE) { throw 'Combined environment lifecycle failed' }
     .\save_probe.exe
     if ($LASTEXITCODE) { throw 'Save fixture and custody test failed' }
     .\file_probe.exe

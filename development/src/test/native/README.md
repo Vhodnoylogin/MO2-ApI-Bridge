@@ -216,8 +216,9 @@ must succeed again after restoring the verified input.
 
 ### Optional profile and resource requests
 
-The offline build also runs `compare_resources.py`, `compare_saves.py`
-and `compare_screenshots.py` on private roots. Each accepts the same
+The offline build also runs `compare_resources.py`, `compare_saves.py`,
+`compare_screenshots.py` and `compare_combined.py` on private roots.
+Each accepts the same
 environment server executable. To include public client checks and both
 virtual VR paths, supply the client source and a verified stock OpenVR
 library as the last two arguments.
@@ -225,7 +226,7 @@ library as the last two arguments.
 ```powershell
 $client = '../skyrim-autotest/development/common/src/main'
 $stock = 'D:\path\to\backup\openvr_api.dll'
-foreach ($test in 'resources', 'saves', 'screenshots') {
+foreach ($test in 'resources', 'saves', 'screenshots', 'combined') {
     python -I -B -X utf8 "development/src/test/native/compare_$test.py" target/native/environment_server.exe $client $stock
     if ($LASTEXITCODE) { throw "Failed $test" }
 }
@@ -248,6 +249,15 @@ settings. A changed donor or copied wand preference revoked readiness.
 The subsequent saved input replay at `e4da8c9` included the explicit
 two-controller option in all 30 virtual VR cases. Hardware VR and SE
 reject that option. These tests never simulate actual game input.
+
+The combined test at `c4adcc9` exercises the path limit with a registered
+DevBench provider, a second staged DLL, screenshots and new save pairs.
+It requests an SE subset or the virtual VR calibration and both-wands
+setting where appropriate. All three runtimes accepted 256 distinct
+checks, refused 257 before staging and preserved the old provider and
+protected files through two simulated dispatches and restore. A second
+pass uses the real Autotest client for its supported subset, including
+the lost checkpoint reply. DLLs and saves in this fixture are inert.
 
 ### Optional manager archive replay
 
@@ -339,7 +349,9 @@ private screenshot preferences. All 379 input documents were unchanged.
 | VR | 5 | 49 | 10 |
 | VR test | 25 | 235 | 50 |
 
-Each VR profile ran once per runtime. The test does not exercise the
+Each VR profile ran once per runtime. The follow-up at `c4adcc9` also
+matched all 30 virtual lists against the Autotest projection at `7104935`
+and retained the complete hardware lists. The test does not exercise the
 installed mod payloads, actual game roots, VFS or physical devices.
 
 ## Live ABI test
