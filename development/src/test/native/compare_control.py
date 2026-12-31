@@ -17,6 +17,9 @@ FIXTURE = dict(saveStem='Trial', essSha256=sha256(b'test-ess').hexdigest(),
                skseSha256=sha256(b'test-skse').hexdigest())
 LOCALE = Path(__file__).resolve().parents[2]/'main/plugin_mo2aibridge/locale'
 SOURCE = 'Фикстура исходная'
+SUBSET = 'Выбор SE + α'
+SELECTION = dict(enabledMods=['Основа', 'Выбрано'], enabledPlugins=['Use.esp', 'Base.esm'],
+                 reason='Test the two installed components in the private SE profile.')
 
 
 @contextmanager
@@ -186,6 +189,59 @@ def lifecycle(api, first, profiles, edition):
     print(edition, 'HTTP isolation, VFS rollback, replay, launch preconditions, late save and recovery OK')
 
 
+def reduction(api, first, profiles, edition):
+    before = contents(profiles)
+    target = 'Autotest-20261231-190104-01feaf'
+    folder = profiles/target
+    lookup = api('environment?' + urlencode(dict(sourceProfile=SUBSET)))
+    order = lookup['sourceOrder']
+    assert order['profile'] == SUBSET
+    fields = dict(sourceProfile=SUBSET, testProfile=target, runtime='se' if edition == 'se' else 'vr-hardware',
+                  orderSha256=order['orderSha256'], copiedProfileMods=SELECTION)
+    flag = first['capabilities'].get('environmentCopiedProfileMods')
+    if edition == 'vr':
+        assert flag is None
+        result = api('environment/prepare', dict(body(first), **fields))
+        assert not result['applied'] and not folder.exists() and before == contents(profiles)
+        return
+    assert flag == 'se-reduction/1'
+
+    def refused(request):
+        result = api('environment/prepare', dict(body(first), **request))
+        assert not result['applied'] and not result['recoveryRequired'], result
+        assert not folder.exists() and before == contents(profiles)
+
+    refused({k: v for k, v in fields.items() if k != 'orderSha256'})
+    for invalid in (None, {}, dict(SELECTION, reason=' '), dict(SELECTION, path='other'),
+                    dict(SELECTION, enabledMods=['A', 'a']), dict(SELECTION, enabledMods=['../Основа']),
+                    dict(SELECTION, enabledMods=['Неактивный']), dict(SELECTION, enabledMods=['основа']),
+                    dict(SELECTION, enabledMods=['Группа_separator']), dict(SELECTION, enabledPlugins=[]),
+                    dict(SELECTION, enabledPlugins=['Inactive.esl']), dict(SELECTION, enabledPlugins=['Unknown.esp']),
+                    # Both final cases pass the source check and fail the independent active-list check.
+                    dict(SELECTION, enabledPlugins=['Use.esp']), dict(SELECTION, enabledMods=['Основа'])):
+        refused(dict(fields, copiedProfileMods=invalid))
+
+    request = dict(body(first), **fields, saveFixture=FIXTURE)
+    result = api('environment/prepare', request)
+    assert result['ready'] and result['evidence']['profileReady'], result
+    profile = result['evidence']['profile']
+    expected = {'modlist.txt': ('\ufeff# header\r\n-Лишний\n+Группа_separator\r\n+Выбрано\n'
+                                '*DLC: Dawnguard\r\n; visible comment\r\n-Неактивный\n+Основа').encode(),
+                'plugins.txt': b'# test\r\n*Base.esm\r\n*Use.esp\n', 'loadorder.txt': b'Base.esm\r\nUse.esp\n'}
+    assert {key: (folder/key).read_bytes() for key in expected} == expected
+    assert profile['copiedProfileMods'] == dict(
+        enabledMods=['Выбрано', 'Основа'], enabledPlugins=['Base.esm', 'Use.esp'],
+        sourceHashes=order['orderSha256'], projectedHashes={k: sha256(v).hexdigest() for k, v in expected.items()})
+    assert profile['activationVerified'] and profile['additionalPrimaryPlugins'] == ['Skyrim.esm', 'Update.esm']
+    assert api('environment')['evidence']['profile'] == profile
+    assert (folder/'saves/Trial.ess').read_bytes() == b'test-ess'
+    assert api('test/authorize', body(first, target, request['leaseId']))['ready']
+    result = api('environment/restore', body(first, target, request['leaseId']))
+    assert result['evidence']['profile'] == profile and result['evidence']['profileRestored']
+    assert not folder.exists() and before == contents(profiles)
+    print('SE pinned source, projection, live mismatch rollback, save pair and restoration OK')
+
+
 def client_check(api, port, token, first, profiles, edition):
     # This test uses the checkout selected by the caller, never a live installation.
     from skyrim_autotest import bridge_environment, native, transport
@@ -212,6 +268,21 @@ def client_check(api, port, token, first, profiles, edition):
         bridge_environment.restore(session)
         assert state['environmentLease']['state'] == 'restored' and not (profiles/test).exists()
         assert contents(profiles) == prior
+    if edition == 'se':
+        from skyrim_autotest import copied_profile
+        test = 'Autotest-20261231-190105-' + token_hex(3)
+        state = dict(configuration=cfg, owned=[], testProfileName=test, preflight=dict(profile=SUBSET))
+        session = SimpleNamespace(state=state, save=lambda: None)
+        bridge_environment.prepare(session, first, manager, token, original_profile='Original',
+                                   save_fixture=FIXTURE, copied_profile_mods=SELECTION)
+        source = {name: (profiles / SUBSET / name).read_bytes()
+                  for name in ('modlist.txt', 'plugins.txt', 'loadorder.txt')}
+        proof = copied_profile.preview(source, SELECTION)
+        assert api('environment')['evidence']['profile']['copiedProfileMods'] == proof
+        bridge_environment.verify(state, token, transport.request, 10)
+        bridge_environment.restore(session)
+        assert state['environmentLease']['state'] == 'restored' and contents(profiles) == prior
+        print('Autotest SE public reduction and exact reference projection OK')
     print(edition, 'Autotest normal request and explicit fixture option via public client OK')
 
 
@@ -222,5 +293,6 @@ if __name__ == '__main__':
     for edition in ('se', 'vr'):
         with running(executable, edition) as (api, port, token, first, profiles):
             lifecycle(api, first, profiles, edition)
+            reduction(api, first, profiles, edition)
             if len(sys.argv) > 2:
                 client_check(api, port, token, first, profiles, edition)

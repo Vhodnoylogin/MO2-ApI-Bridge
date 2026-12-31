@@ -258,7 +258,7 @@ void HostController::start() {
         if (options.pathLimit > 0 && (game == "SkyrimSE" || game == "SkyrimVR")) {
             environmentService = std::make_unique<environment::Service>(
                 environment::organizerAdapter(host, window, hooks, *reader, config), options, this);
-            environment::capabilities(options);
+            environment::capabilities(options, game);
         }
         launches = std::make_unique<process::Registry>(config.values, this);
         session = std::make_unique<Session>(options, bind(config), hooks.mutations, hooks.events, this);

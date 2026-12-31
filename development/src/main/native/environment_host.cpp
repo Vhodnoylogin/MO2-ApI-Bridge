@@ -4,6 +4,9 @@
 #include "profile_actions.h"
 #include "host_files.h"
 #include "organizer_read.h"
+#include "organizer_lists.h"
+#include <imodinterface.h>
+#include <ipluginlist.h>
 #include "text.h"
 #include <QApplication>
 #include <QMainWindow>
@@ -130,7 +133,7 @@ Options parse(const Change& change, int capacity) {
     const auto& body = change.args;
     const bool prepare = change.route == "/environment/prepare";
     QSet<QString> keys{"expectedInstance","expectedServerBootId","expectedProfile","operationId",RiskKey,"leaseId"};
-    if (prepare) keys.unite({"sourceProfile","runtime","testProfile","vfsPins","orderSha256","saveFixture"});
+    if (prepare) keys.unite({"sourceProfile","runtime","testProfile","vfsPins","orderSha256","saveFixture","copiedProfileMods"});
     for (const auto& name : body.keys()) require(keys.contains(name), "Unsupported environment option: " + name);
     static const QRegularExpression leaseId(R"(\A[0-9a-f]{32}\z)");
     Options options;
@@ -157,6 +160,10 @@ Options parse(const Change& change, int capacity) {
             options.order.insert(file, value.toString().toLower());
         }
     }
+    if (body.contains("copiedProfileMods")) {
+        require(!lease.vr() && !options.order.isEmpty(), "Profile reduction requires SE and a pinned source order");
+        options.selection = Selection::parse(body.value("copiedProfileMods"));
+    }
     if (body.contains("saveFixture")) {
         const auto pair = body.value("saveFixture").toObject();
         const auto stem = pair.value("saveStem").toString();
@@ -181,6 +188,36 @@ Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignal
             require(game, "Game unavailable");
             return game->primaryPlugins();
         },
+        [&host] {
+            auto* list = host.modList();
+            auto* plugins = host.pluginList();
+            require(list && plugins, "Could not verify profile activation");
+            Activation state;
+            QMap<int, QString> mods, active;
+            for (const auto& name : list->allModsByProfilePriority()) {
+                if (!list->state(name).testFlag(MOBase::IModList::STATE_ACTIVE)) continue;
+                const auto* item = list->getMod(name);
+                require(item, "Active mod is unavailable");
+                if (item->isForeign() || item->isOverwrite() || item->isSeparator()) continue;
+                const auto priority = list->priority(name);
+                require(priority >= 0 && !mods.contains(-priority), "Ambiguous active mod priority");
+                mods.insert(-priority, name);
+            }
+            QSet<QString> identities;
+            for (const auto& name : plugins->pluginNames()) {
+                const auto id = research::folded(name);
+                require(!identities.contains(id), "Ambiguous plugin identity");
+                identities.insert(id);
+                state.registeredPlugins.insert(name);
+                if (!inventory::active(*plugins, name)) continue;
+                const auto index = plugins->loadOrder(name);
+                require(index >= 0 && !active.contains(index), "Ambiguous active plugin order");
+                active.insert(index, name);
+            }
+            state.mods = mods.values();
+            state.plugins = active.values();
+            return state;
+        },
         [&host, window, &hooks] { return available(host, window, hooks); },
         [&host, window, instance = config.options.instance, boot = config.options.boot] {
             require(window, "MO2 window unavailable");
@@ -203,7 +240,8 @@ Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignal
     };
 }
 
-void capabilities(SessionOptions& options) {
+void capabilities(SessionOptions& options, const QString& game) {
+    if (game == "SkyrimSE") options.capabilities.insert("environmentCopiedProfileMods", SelectionSchema);
     options.capabilities.insert("environment", Schema);
     options.capabilities.insert("environmentScope", "profile-vfs-deployment/1");
     options.capabilities.insert("environmentSaveFixture", SaveFixtureSchema);

@@ -89,10 +89,11 @@ QJsonObject Service::blocked(const Ticket& ticket, const QString& why, bool reco
         evidence.insert("profileReady", false);
         evidence.insert("vfsReady", false);
     }
-    if (ticket && ticket->request.fixture) {
-        // A past receipt cannot establish the integrity of a blocked pair.
+    if (ticket && (ticket->request.fixture || ticket->request.selection)) {
+        // A previous observation cannot establish current activation or save integrity.
         auto profile = evidence.value("profile").toObject();
         profile.remove("saveFixture");
+        if (ticket->request.selection) profile.insert("activationVerified", false);
         evidence.insert("profile", profile);
     }
     auto out = status(ticket, "blocked", evidence);
@@ -120,6 +121,8 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
     const auto order = ui.order();
     require(initial || (ticket->confirmed && layout.sameHost(ticket->prepared) && order == ticket->order),
             "Manager, profile or in-memory order changed");
+    if (auto& selection = ticket->profile.reduction)
+        selection->confirm(ui.activation(), ui.primary());
     if (writer) writer->record->stage("checkEnvironment");
     return QtConcurrent::run([layout, profile = ticket->profile, lease = ticket->request.lease] {
         profile.verify(layout, lease, true);
@@ -135,6 +138,8 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
             .then(this, [this, ticket, writer, initial, layout, order, proof](const QJsonObject& checks) {
                 check(ticket, writer);
                 require(layout.sameHost(ui.sample()) && order == ui.order(), "Environment changed during VFS audit");
+                if (auto& selection = ticket->profile.reduction)
+                    selection->confirm(ui.activation(), ui.primary());
                 ticket->profile.verify(layout, ticket->request.lease, true);
                 auto evidence = proof.evidence;
                 evidence.insert("profile", ticket->profile.receipt());
@@ -161,7 +166,10 @@ Future Service::prepare(const Ticket& ticket, const Change& change) {
     const auto& lease = ticket->request.lease;
     require(layout.gameId == (lease.vr() ? "SkyrimVR" : "SkyrimSE"), "Runtime and game do not match");
     change.record->stage("createTestProfile");
-    ticket->profile.create(layout, lease, ticket->request.order);
+    const auto& selected = ticket->request.selection;
+    if (selected)
+        require(sourceOrder(layout, lease.source, messages) == ticket->request.order, "Stale source order");
+    ticket->profile.create(layout, lease, ticket->request.order, selected, selected ? ui.primary() : QStringList{});
     auto activate = [this, ticket, change]() -> Future {
         check(ticket, change);
         const auto& layout = ticket->before;

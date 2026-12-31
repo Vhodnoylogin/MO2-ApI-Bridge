@@ -23,6 +23,7 @@ struct Options {
     QJsonObject order;
     QJsonArray pins;
     std::optional<SaveSpec> fixture;
+    std::optional<Selection> selection;
 };
 Options parse(const Change& change, int capacity);
 // The service controls the lease and file policy. Only the adapter calls
@@ -32,6 +33,7 @@ struct Adapter {
     MutationGate& mutations;
     std::function<QString()> profile;
     std::function<QStringList()> primary;
+    std::function<Activation()> activation;
     std::function<bool()> idle;
     std::function<Layout()> sample;
     std::function<QJsonObject()> order;
@@ -43,7 +45,7 @@ struct Adapter {
 };
 Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignals& hooks,
                          OrganizerRead& reader, const HostConfig& config);
-void capabilities(SessionOptions& options);
+void capabilities(SessionOptions& options, const QString& game);
 void routes(Host& bindings);
 QJsonObject sourceOrder(const Layout& host, const QString& source, const Catalog& messages);
 QFuture<QJsonObject> vfs(const Verify& verify, const Layout& host, const QJsonArray& pins, const Change* writer);

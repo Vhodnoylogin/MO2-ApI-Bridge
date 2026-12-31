@@ -25,7 +25,9 @@ std::optional<QString> legacyPlugins(const QByteArray& raw, QString& encoding) {
     return result;
 }
 
-bool validName(QStringView name, bool plugin) {
+}
+
+bool validOrderName(QStringView name, bool plugin) {
     if (name.isEmpty() || name.size() > 512 || name.trimmed() != name ||
         name == u"." || name == u".." || QStringView(u"+-*#;").contains(name.front()) ||
         name.endsWith(u"_separator", Qt::CaseInsensitive)) return false;
@@ -40,16 +42,17 @@ bool validName(QStringView name, bool plugin) {
     return true;
 }
 
+namespace {
 bool validMod(QChar marker, QStringView name) {
     if (marker == '*') {
         for (auto prefix : {u"DLC: ", u"Creation Club: ", u"Unmanaged: "}) {
             const QStringView part(prefix);
-            if (name.startsWith(part)) return validName(name.mid(part.size()), false);
+            if (name.startsWith(part)) return validOrderName(name.mid(part.size()), false);
         }
         return false;
     }
     if (marker != '+' && marker != '-') return false;
-    if (!name.endsWith(u"_separator", Qt::CaseInsensitive)) return validName(name, false);
+    if (!name.endsWith(u"_separator", Qt::CaseInsensitive)) return validOrderName(name, false);
     for (auto c : name)
         if (c.unicode() < 32 || QStringView(u"/\\:").contains(c)) return false;
     return name.trimmed() == name;
@@ -62,6 +65,38 @@ bool lineBreak(QChar c) {
     default: return false;
     }
 }
+}
+
+void visitOrder(const QString& name, QStringView source, const std::function<void(OrderLine)>& visit) {
+    const bool mods = name == "modlist.txt";
+    QSet<QString> seen;
+    for (qsizetype start = 0; start < source.size();) {
+        qsizetype end = start;
+        while (end < source.size() && !lineBreak(source[end])) ++end;
+        const auto line = source.mid(start, end - start);
+        start = end + 1;
+        if (start < source.size() && source[end] == '\r' && source[start] == '\n') ++start;
+        const auto ending = source.mid(end, qMin(start, source.size()) - end);
+        const auto body = (line.startsWith(QChar::ByteOrderMark) ? line.mid(1) : line).trimmed();
+        if (body.isEmpty() || body.startsWith('#') || body.startsWith(';')) {
+            visit({line, ending, {}, {}, true});
+            continue;
+        }
+        const qsizetype prefix = (mods || line.startsWith('*')) ? 1 : 0;
+        const auto item = line.mid(prefix);
+        const bool valid = !line.startsWith(QChar::ByteOrderMark) &&
+            (mods ? validMod(line.front(), item) :
+             (!(prefix && name == "loadorder.txt") && validOrderName(item, true)));
+        if (valid) {
+            const auto key = folded(item.toString());
+            if (!seen.contains(key)) {
+                visit({line, ending, line.left(prefix), item, true});
+                seen.insert(key);
+                continue;
+            }
+        }
+        visit({line, ending, {}, {}, false});
+    }
 }
 
 QJsonObject savedDocument(const QString& name, const std::optional<QByteArray>& raw) {
@@ -79,39 +114,19 @@ QJsonObject savedDocument(const QString& name, const std::optional<QByteArray>& 
         return doc;
     }
     doc.insert("encoding", encoding);
-    const bool mods = name == "modlist.txt";
-    QSet<QString> seen;
-    const QStringView source(*text);
-    for (qsizetype start = 0; start < source.size();) {
-        qsizetype end = start;
-        while (end < source.size() && !lineBreak(source[end])) ++end;
-        const auto line = source.mid(start, end - start);
-        start = end + 1;
-        if (start < source.size() && source[end] == '\r' && source[start] == '\n') ++start;
+    visitOrder(name, *text, [&](OrderLine row) {
         // Even an empty row consumes at least 12 bytes in the worker response.
         if (rows.size() > (16 * 1024 * 1024) / 12)
             throw std::runtime_error("Research report exceeds 16 MiB. Select one profile or fewer paths.");
-        const auto body = (line.startsWith(QChar::ByteOrderMark) ? line.mid(1) : line).trimmed();
-        if (body.isEmpty() || body.startsWith('#') || body.startsWith(';')) {
-            rows.append(QJsonObject{{"text", line.toString()}});
-            continue;
+        if (!row.valid) {
+            rows.append(QJsonObject{{"text", row.text.toString()}, {"unknown", true}});
+            doc.insert("status", "partial");
+        } else if (row.name.isEmpty()) {
+            rows.append(QJsonObject{{"text", row.text.toString()}});
+        } else {
+            rows.append(QJsonObject{{"name", row.name.toString()}, {"marker", row.marker.toString()}});
         }
-        const qsizetype prefix = (mods || line.startsWith('*')) ? 1 : 0;
-        const auto item = line.mid(prefix);
-        const bool valid = !line.startsWith(QChar::ByteOrderMark) &&
-            (mods ? validMod(line.front(), item) :
-             (!(prefix && name == "loadorder.txt") && validName(item, true)));
-        if (valid) {
-            const auto key = folded(item.toString());
-            if (!seen.contains(key)) {
-                rows.append(QJsonObject{{"name", item.toString()}, {"marker", line.left(prefix).toString()}});
-                seen.insert(key);
-                continue;
-            }
-        }
-        rows.append(QJsonObject{{"text", line.toString()}, {"unknown", true}});
-        doc.insert("status", "partial");
-    }
+    });
     doc.insert("rows", rows);
     return doc;
 }

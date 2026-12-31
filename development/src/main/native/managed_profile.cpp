@@ -145,7 +145,8 @@ QJsonObject directoryPin(const std::optional<DirectoryId>& id) {
     return {{"volume", qint64(id->volume)}, {"file", QString::number(id->file)}};
 }
 }
-void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObject& hashes) {
+void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObject& hashes,
+                         const std::optional<Selection>& selection, const QStringList& primary) {
     using namespace research;
     original = host.profile;
     sourceName = lease.source;
@@ -197,7 +198,10 @@ void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObje
         }
         inputs[leaf] = values.isEmpty() ? raw : settings(raw, values);
     }
-    inputs["modlist.txt"] = projectMods(inputs.value("modlist.txt"), lease.virtualVr());
+    if (selection) {
+        require(!lease.vr() && hashes == donor, "A reduced SE profile requires all three source order hashes");
+        reduction = Reduction::apply(inputs, *selection, donor, primary);
+    } else inputs["modlist.txt"] = projectMods(inputs.value("modlist.txt"), lease.virtualVr());
     for (const auto& leaf : donor.keys()) projected.insert(leaf, QJsonArray::fromStringList(orderRows(inputs[leaf])));
     require(QDir(host.profiles).mkdir(name), "Cannot reserve a new test profile");
     const LocalFolder target(path);
@@ -268,8 +272,13 @@ void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun)
         require(host.enabled.contains(title), "Enabled source mod unavailable in MO2: " + title);
     for (const auto& leaf : projected.keys()) {
         const auto expected = projected.value(leaf).toVariant().toStringList();
-        const auto actual = orderRows(readFile(join(path, leaf)));
+        const auto raw = readFile(join(path, leaf));
+        const auto actual = orderRows(raw);
         if (actual == expected) continue;
+        if (reduction && leaf != "modlist.txt") {
+            reduction->checkRewrite(leaf, raw);
+            continue;
+        }
         // MO2 may prepend or interleave disabled registrations at activation.
         // Each extra row must refer to a genuinely installed, inactive mod.
         require(leaf == "modlist.txt", "Plugin order changed in test profile: " + leaf);
@@ -310,6 +319,7 @@ QJsonObject TestProfile::receipt() const {
     QJsonObject out{{"testProfile", name}, {"originalProfile", original}, {"sourceOrder", donor},
                     {"profileId", directoryPin(identity)}, {"savesId", directoryPin(saves)}};
     if (fixture) out.insert("saveFixture", fixture->receipt());
+    if (reduction) reduction->describe(out);
     return out;
 }
 void TestProfile::discard(const Layout& host, const SaveFixture::Claim& claim) {

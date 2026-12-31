@@ -26,7 +26,7 @@ observations cannot exclude changes between samples or other disk writers.
 | Method | Effect | Inputs | Result |
 |---|---|---|---|
 | GET /environment | R | sourceProfile? | live state, profile, lease and evidence for this server boot, optionally the saved source order |
-| POST /environment/prepare | W! | bound request, sourceProfile, testProfile, runtime, vfsPins?, orderSha256?, saveFixture? | create a disposable profile and verify the requested environment |
+| POST /environment/prepare | W! | bound request, sourceProfile, testProfile, runtime, vfsPins?, orderSha256?, copiedProfileMods?, saveFixture? | create a disposable profile and verify the requested environment |
 | POST /environment/restore | W! | bound request | return to the original profile and remove only the verified temporary copy |
 
 Use these routes only when `capabilities.environment` is `mo2-environment/1`
@@ -96,6 +96,36 @@ the saved order documents held open together. Pass the object unchanged
 as `orderSha256` on prepare. A mismatch stops preparation. The game
 adapter supplies `sourceOrder.primaryPlugins`. This list describes the
 adapter's primary plugins, without asserting their live activation.
+
+### Selecting a subset for a disposable SE profile
+
+Use this only when `capabilities.environmentCopiedProfileMods` is
+`se-reduction/1`. Obtain the source order above. Pass all three hashes,
+`runtime="se"` and `copiedProfileMods` on prepare. Its only fields are
+`enabledMods`, `enabledPlugins` and a nonblank `reason` of up to 4096
+characters. Each array lists 1 to 256 distinct, exact names. Both lists
+describe subsets of the active source. Their order in the request does
+not change source priority. Hidden, missing or inactive selections fail.
+A missing plugin marker can represent an implicit master only when the
+game adapter lists it as primary and it occurs in the source load order.
+
+Bridge edits the order files in the new profile before selecting it. It
+preserves unmanaged entries, separators, comments, BOMs and line endings.
+The host compares active managed mods by priority and active plugins by
+load order with this plan before reporting readiness. Extra active
+plugins must belong to the game adapter's primary list. After activation
+MO2 may also register inactive plugin rows. An unexpected active plugin,
+order change or registration of an unknown plugin blocks preparation.
+
+On prepare and restore, compare `evidence.profile.copiedProfileMods` to
+your intent. Its `sourceHashes` identify the donor. The `projectedHashes`
+identify the three generated documents before MO2 selects the copy.
+`enabledMods` and `enabledPlugins` list the requested names in the order
+of the source documents. The sibling field `additionalPrimaryPlugins`
+lists forced active plugins outside the request. Require the sibling
+`activationVerified=true`. In a restored receipt this describes the
+last verified selection in the temporary profile. Review any master
+dependencies and VFS pins needed by the scenario separately.
 
 ### Copying a verified save pair
 

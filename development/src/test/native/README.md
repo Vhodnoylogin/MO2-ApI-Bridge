@@ -182,6 +182,29 @@ operation readback and replay after failure, recovery on the same lease,
 and refusal to reuse a retired lease. The filesystem probe additionally
 covers virtual VR. No test in this section exercises in-game save loading.
 
+The same HTTP fixture at Autotest `f748943` also prepared a reduced SE
+profile from an inactive donor with spaces, a plus sign and non-ASCII text
+in its name. The client obtained the order pins from the server. It
+verified the projected hashes, selected components, primary plugin
+exceptions and the save pair. VR refused the SE-only option. The build
+runs `compare_selection.py` against the test-only Autotest oracle at the
+reader lock revision. To also check order files from saved SE profiles
+without starting an organizer, pass one or more SE profiles directories.
+
+```powershell
+python -I -B -X utf8 development/src/test/native/compare_selection.py target/native/order_probe.exe ../skyrim-autotest/development/common/src/main 'D:\path\to\profiles'
+```
+
+On 2026-12-31 all 1,312 synthetic cases matched, including 1,051 refusals.
+Four subsets of each of five SE and four SE test profiles also matched.
+Those 36 checks use saved inputs and a simulated activation list. They do
+not exercise the organizer. The filesystem probe covers 48 lifecycles and
+116 expected refusals across SE, virtual VR and hardware VR. In particular
+it retries cleanup with a locked settings file, saves folder or profile
+directory and refuses to remove replacement entries under the same names.
+An independent NTFS probe checks a held ancestor and rejects junctions at
+the source and destination.
+
 ## Live ABI test
 
 Use a new private base directory with a name starting with `native-test-`

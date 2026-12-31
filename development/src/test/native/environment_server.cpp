@@ -54,6 +54,16 @@ struct Model {
             for (const auto* item : {"modlist.txt", "plugins.txt", "loadorder.txt"})
                 put(join(folder, item), "# fixture\r\n");
         }
+        const auto subset = join(h.profiles, "Выбор SE + α");
+        require(QDir().mkpath(join(subset, "saves")), "Cannot seed selection");
+        put(join(subset, "modlist.txt"), "\xef\xbb\xbf# header\r\n+Лишний\n+Группа_separator\r\n+Выбрано\n"
+            "*DLC: Dawnguard\r\n; visible comment\r\n-Неактивный\n+Основа");
+        put(join(subset, "plugins.txt"), "# test\r\n*Base.esm\r\n*Auxiliary.esp\n*Use.esp\nInactive.esl\n");
+        put(join(subset, "loadorder.txt"), "Skyrim.esm\nUpdate.esm\r\nBase.esm\r\nAuxiliary.esp\nUse.esp\nInactive.esl\n");
+        put(join(subset, "saves/Trial.ess"), "test-ess");
+        put(join(subset, "saves/Trial.skse"), "test-skse");
+        for (const auto* name : {"Лишний", "Выбрано", "Неактивный", "Основа"})
+            require(QDir().mkdir(join(h.mods, name)), "Cannot seed mod");
         const auto donor = join(h.profiles, "Фикстура исходная/saves");
         put(join(donor, "Trial.ess"), "test-ess");
         put(join(donor, "Trial.skse"), "test-skse");
@@ -62,6 +72,7 @@ struct Model {
 
     Layout capture() const {
         auto current = layout;
+        current.enabled = QJsonArray::fromStringList(active(current, current.profile));
         current.menu.profile = current.profile;
         current.menu.settings = join(profilePath(current, current.profile), "settings.ini");
         return current;
@@ -72,6 +83,11 @@ struct Model {
             [this] { return layout.profile; },
             [this] { return layout.gameId == "SkyrimSE" ? QStringList{"Skyrim.esm","Update.esm"}
                                                        : QStringList{"Skyrim.esm","Update.esm","SkyrimVR.esm"}; },
+            // Deliberately independent of the order documents being tested.
+            [] {
+                return Activation{{"Выбрано", "Основа"}, {"Skyrim.esm", "Update.esm", "Base.esm", "Use.esp"},
+                    {"Skyrim.esm", "Update.esm", "Base.esm", "Use.esp", "Inactive.esl"}};
+            },
             [] { return true; },
             [this] { return capture(); },
             [this] { return orderFiles(layout, layout.profile); },
@@ -116,7 +132,7 @@ int run(QCoreApplication& app) {
     options.instance = model.layout.instance;
     options.boot = model.layout.boot;
     options.directory = work.filePath("disabled");
-    environment::capabilities(options);
+    environment::capabilities(options, model.layout.gameId);
     Events events;
     MutationGate mutations;
     Service manager(model.connect(mutations), options, &app);
