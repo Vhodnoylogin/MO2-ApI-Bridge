@@ -879,8 +879,9 @@
       "goal": "Подготовить MO2 ApI Bridge и Research на общей странице Nexus Mods 194799 к участию в Donation Points (Opt-in).",
       "createdOn": "2026-12-31",
       "targetGameVersions": [],
-      "completedOn": "",
-      "status": "open",
+      "completedOn": "2026-12-31",
+      "status": "done",
+      "result": "По поручению владельца уточнены AI disclosure и File credits для 2.7.0. Nexus Mods подтвердил Opt-in на странице 194799 и в Mod Rewards, доля автора 100%.",
       "acceptance": "Сверить происхождение кода и материалов обоих архивов и страницы, включая три модуля из Skyrim Autotest, обложку и скриншоты. Подтвердить права на коммерческое использование или явное разрешение на DP для сторонних материалов, сохранить лицензии и указать источники. Сверить теги и описание роли ИИ с актуальными правилами Nexus. Устранить выявленные несоответствия и проверить доступность Opt-in в Mod Rewards. Решение о включении и подтверждение условий аккаунта оставить владельцу.",
       "sources": ["https://help.nexusmods.com/article/68-donation-points-system-terms-of-service", "https://help.nexusmods.com/article/180-ai-policy-changes-2026", "https://www.nexusmods.com/skyrimspecialedition/mods/194799"]
     }
