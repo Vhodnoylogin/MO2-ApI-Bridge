@@ -177,12 +177,32 @@ void watchdog(const Layout& host, const Lease& lease, Bindings& bindings) {
     const bool loaded = host.managers.value(Watchdog).toBool();
     if (loaded)
         verifyCode(host, "file_watchdog", {{"__init__.py", "5a9aa112f28123118fba389ee0aef7751d10824875fd22fe03f217bec811bf48"}});
-    const auto staging = output(host, host.profile, "SKSE");
+    const auto staging = output(host, lease.source, "SKSE");
     const auto runtime = staging.startsWith("FileWatchdog - Runtime Staging Output", Qt::CaseInsensitive);
     require(!runtime || (loaded && validPart(staging) && folder(join(host.mods, staging))),
             "Missing File Watchdog runtime staging");
     bindings.watchdog = {{"enabled", loaded}, {"staging", runtime ? staging : QString{}},
                          {"cleanup", loaded ? "onFinishedRun" : "none"}};
+    if (loaded && host.profile != lease.source) {
+        require(output(host, host.profile, "SKSE").isEmpty() &&
+                output(host, host.profile, "Start the Mayhem!").isEmpty(),
+                "An inherited output binding would bypass the test profile");
+        // 4.3.1 also drains unrelated Overwrite files and can prune existing
+        // empty output mods on its onFinishedRun hook. Never lend those to it.
+        require(children(host.overwrite).isEmpty(), "File Watchdog would process pre-existing Overwrite contents");
+        for (const auto* stem : {"Runtime Staging Output","Project Legacy Output","FAM Faces Output",
+                                 "Community Shaders Output","Faster File Copy Cache","Cell Offsets Cache",
+                                 "Other Overwrite Output"}) {
+            const auto shared = join(host.mods, "FileWatchdog - " + QString::fromLatin1(stem));
+            require(!folder(shared) && !folder(shared + " - " + host.profile),
+                    "File Watchdog could modify an existing output mod");
+        }
+        require(!folder(dataPath(host, "file_watchdog", host.profile)),
+                "Unclaimed Watchdog data for the test profile");
+        bindings.watchdog.insert("routing", "isolated-overwrite");
+        bindings.watchdog.insert("inheritedStaging", false);
+        bindings.watchdog.insert("outputProfile", host.profile);
+    }
     QJsonArray profiles;
     for (const auto& profile : sorted({lease.source, host.profile})) {
         const auto directory = dataPath(host, "file_watchdog", profile);
@@ -221,7 +241,7 @@ void watchdog(const Layout& host, const Lease& lease, Bindings& bindings) {
                 for (const auto& executable : list(row, "executables")) {
                     const auto title = executable.toString();
                     require((title == "Start the Mayhem!" || title == "SKSE") &&
-                            output(host, host.profile, title).toLower() == mod, "File Watchdog binding changed");
+                            output(host, profile, title).toLower() == mod, "File Watchdog binding changed");
                 }
             } else require(list(row, "executables").isEmpty(), "Unexpected executable binding");
             links.insert(link);

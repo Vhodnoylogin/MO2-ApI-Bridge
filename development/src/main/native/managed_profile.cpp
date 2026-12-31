@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QFile>
 #include <QSettings>
+#include <QUrl>
 #include <QMainWindow>
 #include <imoinfo.h>
 
@@ -53,6 +54,26 @@ QByteArray settings(QByteArray raw, const Overrides& overrides, const QByteArray
     if (!found) out += "[" + section + "]" + newline;
     for (const auto& key : pending.keys()) append(key);
     return out;
+}
+
+QByteArray detachWatchdog(QByteArray raw) {
+    // File Watchdog chooses its staging directory by the *current* profile.
+    // An inherited SKSE binding would instead send new files to the donor.
+    auto lines = raw.split('\n');
+    bool outputs = false;
+    for (auto& line : lines) {
+        const auto entry = line.trimmed();
+        if (entry.startsWith('[')) outputs = entry.toLower() == "[custom_overwrites]";
+        const auto separator = entry.indexOf('=');
+        if (!outputs || separator <= 0) continue;
+        const auto title = QUrl::fromPercentEncoding(entry.left(separator).trimmed());
+        if (title != "SKSE" && title != "Start the Mayhem!") continue;
+        auto name = entry.mid(separator + 1).trimmed();
+        if (name.startsWith('"')) name.remove(0, 1);
+        if (name.toLower().startsWith("filewatchdog - runtime staging output"))
+            line = line.endsWith('\r') ? "\r" : "";
+    }
+    return lines.join('\n');
 }
 
 QByteArray projectMods(const QByteArray& input, bool virtualVr) {
@@ -155,6 +176,7 @@ void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObje
     }
     for (const auto& leaf : donor.keys()) require(inputs.contains(leaf), "Missing order input");
     inputs["settings.ini"] = settings(inputs.value("settings.ini"), {{"LocalSaves","true"}, {"LocalSettings","true"}});
+    if (host.managers.value(Watchdog) == true) inputs["settings.ini"] = detachWatchdog(inputs.value("settings.ini"));
     const Overrides autoSaves{{"bSaveOnPause", "0"}, {"bSaveOnTravel", "0"}, {"bSaveOnWait", "0"}, {"bSaveOnRest", "0"}};
     inputs["skyrimprefs.ini"] = settings(inputs.value("skyrimprefs.ini"), autoSaves, "Main");
     localSavePath = join(path, "saves") + "\\";

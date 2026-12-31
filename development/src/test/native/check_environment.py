@@ -85,7 +85,10 @@ def run(base, client_root, pid, port, key_path):
         assert set(x.name for x in root.iterdir()) == names
 
     names = set(x.name for x in root.iterdir())
-    for case in ('stale', 'mismatch', 'success'):
+    phases = ['stale', 'mismatch', 'success']
+    if 'dna' in base.parent.name:
+        phases.insert(1, 'foreign')
+    for case in phases:
         s = session()
         temporary = root / s.state['testProfileName']
         order = dict(before)
@@ -105,6 +108,13 @@ def run(base, client_root, pid, port, key_path):
                 assert case != 'success' and s.state['environmentLease'].get('refused') and row['state'] == 'idle'
                 if case == 'stale':
                     assert receipts[-1]['error'] == 'Stale source profile order'
+                elif case == 'foreign':
+                    assert 'pre-existing Overwrite' in receipts[-1]['error']
+                    known = base/'overwrite/BridgeNative'
+                    assert known.resolve() == known and list(known.iterdir()) == [known/'override.txt']
+                    assert (known/'override.txt').read_bytes() == b'overwrite'
+                    known.rename(base.parent/'confirmed-test-input')
+                    idle(request, profile)
                 else:
                     assert receipts[-1]['evidence']['vfs']['mismatches'] == 1
                 check_return(s)
@@ -118,6 +128,17 @@ def run(base, client_root, pid, port, key_path):
             row = request('environment')
             assert row['ready'] and row['profile'] == temporary.name
             evidence = row['evidence']
+            if (base.parent / 'game.before').exists():
+                assert Path(evidence['launcher']['binary']).parent == base.parent / 'game-copy'
+                if 'dna' in base.parent.name:
+                    assert evidence['rootDNA']['enabled'] and evidence['rootDNA']['activeLinks'] == 1
+                    assert evidence['fileWatchdog']['enabled'] and evidence['fileWatchdog']['outputs'] == 1
+                    assert evidence['fileWatchdog']['inheritedStaging'] is False
+                    assert evidence['fileWatchdog']['routing'] == 'isolated-overwrite'
+                    assert 'FileWatchdog - ' in (original/'settings.ini').read_text('utf-8-sig')
+                    assert 'FileWatchdog - ' not in (temporary/'settings.ini').read_text('utf-8-sig')
+                if 'rb' in base.parent.name:
+                    assert evidence['rootBuilder']['mode'] == ('copy-5.1.1' if edition == 'vr' else 'se-passive-5.1.1')
             vfs = evidence['vfs']
             assert evidence['vfsReady'] and evidence['profileReady']
             count = 4 if row['runtime'] == 'vr-virtual' else len(expected)
