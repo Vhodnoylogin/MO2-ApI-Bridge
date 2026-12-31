@@ -395,3 +395,16 @@ and two complete GamePlugins write/read/refresh cycles. After the guarded
 exit the fixture retained its three original inactive rows, original order
 and ten distinct recovery files. Dispose of the entire private fixture
 after confirming those results.
+
+### VFS exports and program edits
+
+The same run checks both forms of CSV export and compares paths and origin
+chains through the tree and direct organizer walks. Counts depend on the
+local game files. It uses the organizer's executable editor on a disposable
+entry, including a Cyrillic rename, rejection of a collision in an inactive
+profile, visibility changes, argument inheritance and per-profile output
+and library settings. No program is run by these checks. MO2 2.5.2 ignores
+a disabled forced-library flag when adding an entry with an empty library
+list. Reject that request before committing. The file lock used for
+a read-only observation must be released before asking Qt if the INI file
+is writable. Check both profiles again after the editor and MO2 close.

@@ -93,6 +93,7 @@ QJsonValue exists(const QString& path, bool directory) {
 
 Sample capture(MOBase::IOrganizer& host, QMainWindow* window) {
     Sample sample;
+    if (window && window->property(EditCache).isValid()) sample.recent = window->property(EditCache).toJsonArray();
     const auto data = qApp->property("dataPath").toString();
     if (!data.isEmpty()) sample.instance = QDir(data).filePath("ModOrganizer.ini");
     sample.profile = host.profileName();
@@ -123,6 +124,7 @@ Sample capture(MOBase::IOrganizer& host, QMainWindow* window) {
 }
 
 QJsonObject Sample::read(const QJsonArray* edited) const {
+    if (!edited && recent) edited = &*recent;
     Entries entries;
     const bool available = readList(entries, instance);
     for (const auto& row : defaults) entries.add(row.toObject());

@@ -89,7 +89,7 @@ Host HostController::bind(const HostConfig& config) {
                         {"/programs", Full}, {"/windows/modals", Full}, {"/windows", Full}, {"/procs", Full},
                         {"/runtime/dll", Research}, {"/vfs", Research}, {"/origins", Full}, {"/resolve", Full}};
     bindings.fresh = {{"/vfsexport", Full}, {"/snapshot/diff", Research}, {"/analyze/paths", Research}, {"/run/preview", Full}, {"/mods/preview", Full}};
-    bindings.changes = {{"/run", "run"}, {"/profiles/clone", "profileClone"}, {"/profiles/select", "profileSelect"},
+    bindings.changes = {{"/run", "run"}, {"/programs/edit", "programs"}, {"/profiles/clone", "profileClone"}, {"/profiles/select", "profileSelect"},
                         {"/profiles/rename", "profileRename"}, {"/toggle", "toggle"}, {"/refresh", "refresh"},
                         {"/mods/priority", "priority"}, {"/mods/rename", "rename"},
                         {"/plugins/state", "pluginState"}, {"/plugins/order", "pluginOrder"}};
@@ -103,6 +103,8 @@ Host HostController::bind(const HostConfig& config) {
         if (change.route.startsWith("/environment/")) return environmentService->apply(change);
         if (environmentService && environmentService->owned())
             return QtFuture::makeReadyValueFuture(QJsonObject{{"applied", false}, {"reason", "environmentBusy"}});
+        if (change.route == "/programs/edit")
+            return QtFuture::makeReadyValueFuture(programs::edit(host, window, change));
         if (change.route == "/plugins/state")
             return QtFuture::makeReadyValueFuture(order::activation(host, change.args, messages, &change));
         if (change.route == "/plugins/order")
