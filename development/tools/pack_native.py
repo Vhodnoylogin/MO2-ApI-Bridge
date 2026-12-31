@@ -80,6 +80,7 @@ def build():
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-z0-9.-]+)?", version):
         raise ValueError("Invalid build version")
     host[DATA + "API.md"] = manual
+    host[DATA + "AGENTS.md"] = pack.text(MAIN / "plugin_mo2aibridge/AGENTS.md")
     research = {MENU: image(HOST / MENU), RESEARCH + WORKER: image(ADDON / WORKER),
                 RESEARCH + "README.md": pack.text(DOCS / "RESEARCH.md")}
     for files, folder in ((host, DATA), (research, RESEARCH)):

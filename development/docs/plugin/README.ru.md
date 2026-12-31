@@ -1,6 +1,6 @@
 # MO2 ApI Bridge
 
-[English](README.md) · [Маршруты HTTP API](../../src/main/plugin_mo2aibridge/API.md)
+[English](README.md) · [Маршруты HTTP API](../../src/main/plugin_mo2aibridge/API.md) · [Инструкция для ИИ-агентов](../../src/main/plugin_mo2aibridge/AGENTS.md)
 
 Плагин для связи локальных скриптов и ИИ-агентов с Mod Organizer 2 на Windows. Требуется MO2 с поддержкой Python. Целевая версия менеджера — 2.5.2.
 

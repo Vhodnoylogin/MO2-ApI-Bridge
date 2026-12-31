@@ -48,6 +48,13 @@ def check_manifest(host, addon):
     assert not any("token" in k.lower() or "config" in k.lower() or "python" in k.lower() for k in all_paths)
     assert not any(k.startswith(pkg.RESEARCH) for k in host)
     assert all(k == pkg.MENU or k.startswith(pkg.RESEARCH) for k in addon)
+    guide = host[pkg.DATA + "AGENTS.md"].decode("utf-8")
+    assert guide.startswith("# MO2 API Bridge guide for AI agents\n\n## Another MO2 instance blocks launch\n")
+    assert all(term in guide for term in ("standing permission", "regular play instance", "Never force termination",
+                                          "expectedBirth", "expectedDownloadSeq", "expectedTickMs", "canLaunch=true"))
+    assert not any("\u0400" <= c <= "\u04ff" for c in guide) and "D:\\" not in guide
+    for name in ("API.md", "README.md", "README.ru.md"):
+        assert b"](AGENTS.md)" in host[pkg.DATA + name]
     base = json.loads(host[pkg.DATA + "native-manifest.json"])
     research = json.loads(addon[pkg.RESEARCH + "manifest.json"])
     assert base["version"] == research["version"]

@@ -102,7 +102,7 @@ class Services(object):
                     'drainingRestart': True, 'retiredOperationReadback': True,
                     'profiles': self.profileops.capabilities(),
                     'modListFields': sorted(self.reader.MOD_FIELDS),
-                    'apiHelp': '/help', 'installBackends': ['native'],
+                    'apiHelp': '/help', 'agentHelp': '/help?topic=agents', 'installBackends': ['native'],
                     'downloadActivity': downloadactivity.channel.SCHEMA,
                     'guardedMO2Close': True, 'mo2CloseDeferral': operations.MO2_CLOSE_DEFERRAL,
                     'sessionPing': True,
@@ -155,7 +155,11 @@ class Services(object):
 
     def _help(self, q):
         from . import __version__
-        return {'version': __version__, 'markdown': API_DOCUMENT.read_text(encoding='utf-8')}
+        topic = _one(q, 'topic', 'api')
+        if q and (set(q) != {'topic'} or q['topic'] != [topic] or topic not in ('api', 'agents')):
+            raise ValueError('Choose one help topic, api or agents')
+        source = API_DOCUMENT.with_name('AGENTS.md') if topic == 'agents' else API_DOCUMENT
+        return {'version': __version__, 'markdown': source.read_text(encoding='utf-8')}
 
     def routes(self):
         """Validate the declarations once before starting the HTTP server."""

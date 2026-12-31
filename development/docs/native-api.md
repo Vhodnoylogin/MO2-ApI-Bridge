@@ -57,6 +57,11 @@ It cannot replace permission, a queue reservation or a durable recovery record.
    true, preserve the lease, operation IDs and observed state for recovery.
    Never delete unverified files or close a manager to clear a refusal.
 
+During dispatch of a program in this server boot, `GET /procs` can return a
+snapshot with `mutation.op="run"`. The process handle may still be pending.
+Wait for the operation to finish and check the session and processes again
+before considering a handoff or a close.
+
 ### Native installation evidence
 
 Use `/fomod/plan` to re-evaluate choices on the active profile. Review the

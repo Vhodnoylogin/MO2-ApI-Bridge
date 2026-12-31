@@ -157,6 +157,8 @@ ResearchBoundary Session::boundary(const QJsonObject& body) const {
 
 QFuture<QJsonObject> Session::nativeRead(QString path, QJsonObject args) {
     if (!host.read) throw std::invalid_argument("Organizer reads unavailable");
+    // Documentation is independent of the current profile and its write lease.
+    if (path == "/help") return host.read(path, args);
     if (path == "/procs" || path == "/windows" || path == "/windows/modals") {
         expected(args, host.profile());
         // The launch is registered on the Qt thread, after the HTTP thread
@@ -253,6 +255,12 @@ QFuture<Reply> Session::dispatch(const http::Request& request) {
         }
         if (path == "/snapshot" || path == "/vfs/verify" || path == "/vfs/lookup" ||
             preview || host.queries.contains(path) || host.fresh.contains(path)) {
+            if (path == "/help" && !args.isEmpty()) {
+                const auto topics = args.value("topic").toArray();
+                if (args.size() != 1 || topics.size() != 1 ||
+                    (topics.first() != "api" && topics.first() != "agents"))
+                    throw std::invalid_argument("Choose one help topic, api or agents");
+            }
             auto input = request.post ? args : parameters(args);
             if (!request.post && (path == "/mods" || path == "/plugins") && args.contains("name"))
                 input.insert("name", args.value("name"));

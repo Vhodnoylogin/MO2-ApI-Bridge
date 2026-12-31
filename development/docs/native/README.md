@@ -23,6 +23,8 @@ installation. Other MO2 plugins can still require the Python proxy.
    the plugin search path, and restore your prior edition and its settings
    without old tokens. Leave other MO2 plugins and the Python proxy alone.
 
+The [AI agent guide](AGENTS.md) explains how to handle an idle MO2 blocking
+a launch and when the owner's standing permission applies.
 See the [local HTTP manual](API.md) for permissions, operation receipts and
 features. The optional worker runs in a separate process. For file selection
 and archive inspection install [7-Zip x64](https://www.7-zip.org/download.html)

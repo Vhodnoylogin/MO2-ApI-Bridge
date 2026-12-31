@@ -51,6 +51,21 @@ def wait_for(get, seconds=60):
     raise TimeoutError(get)
 
 
+def check_help(port, key, directory, session):
+    caps = session['capabilities']
+    assert caps['apiHelp'] == '/help' and caps['agentHelp'] == '/help?topic=agents'
+    assert 'GET /help' in caps['researchRoutes']
+    reference = call(port, key, 'help')
+    assert call(port, key, 'help?topic=api') == reference
+    for reply, name in ((reference, 'API.md'), (call(port, key, 'help?topic=agents'), 'AGENTS.md')):
+        assert reply['version'] == session['bridgeVersion']
+        assert reply['markdown'] == (directory / name).read_text('utf-8')
+        assert reply['markdown'].split('\n## ', 1)[1].splitlines()[0] == 'Another MO2 instance blocks launch'
+        assert not re.search(r'[\u0400-\u04ff]|pythonUnavailable|researchPython', reply['markdown'])
+    for topic in ('topic=unknown', 'topic=agents&topic=api', 'topic=..%2fLICENSE', 'path=API.md'):
+        call(port, key, 'help?' + topic, status=400)
+    print('API and agent guides from the main archive, fixed topics and access checked', flush=True)
+
 def check_base_only(base, pid, port, key_path):
     """Use the same dedicated fixture with only the primary archive present."""
     assert base.name in ('native-test-se', 'native-test-vr')
@@ -64,7 +79,7 @@ def check_base_only(base, pid, port, key_path):
     cap = first['capabilities']['research']
     assert not cap['installed'] and not cap['available'] and cap['reason'] == 'notInstalled'
     assert cap['manifestSha256'] is None
-    assert call(port, key, 'help')['markdown'] == (key_path.parent / 'API.md').read_text('utf-8')
+    check_help(port, key, key_path.parent, first)
     assert call(port, key, 'mods?name=Higher&fields=active')['mods'] == [dict(mod='Higher', active=True)]
     failure = call(port, key, 'research/start', dict(mode='saved'), status=400)
     assert 'notInstalled' in str(failure)
@@ -102,7 +117,7 @@ def run(base, client_root, reference, pid, port, key_path):
     assert caps['research']['available'] and caps['research']['requiresPython'] is None
     manifest = key_path.parent / 'research/manifest.json'
     assert caps['research']['manifestSha256'] == sha256(manifest.read_bytes()).hexdigest()
-    assert caps['apiHelp'] == '/help' and 'GET /help' in caps['researchRoutes']
+    check_help(port, token, key_path.parent, first)
     api('api', expected=403)
     api('updates?mod=Higher', expected=403)
     call(port,full,'updates',status=400)
@@ -111,11 +126,6 @@ def run(base, client_root, reference, pid, port, key_path):
     assert [item['verdict'] for item in summary['mods']] == ['NO-NEXUS-ID','ERROR','NO-NEXUS-ID','NO-NEXUS-ID']
     assert summary['via']=='none' and summary['count']==4 and not summary['checked']
     assert summary['unchecked']==0 and not summary['stopped'] and not summary['quota']
-    manual = api('help')
-    assert manual['version'] == first['bridgeVersion']
-    assert manual['markdown'] == (key_path.parent/'API.md').read_text('utf-8')
-    assert manual['markdown'].split('\n## ',1)[1].splitlines()[0] == 'Another MO2 instance blocks launch'
-    assert not re.search(r'[\u0400-\u04ff]|pythonUnavailable|researchPython',manual['markdown'])
     methods = call(port, full, 'api')
     assert {k:len(v) for k,v in methods.items()} == {'IOrganizer':44,'IModList':14,'IPluginList':18,'IProfile':6}
     assert all(v == sorted(set(v)) for v in methods.values())

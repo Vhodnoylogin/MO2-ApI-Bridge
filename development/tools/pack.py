@@ -20,7 +20,7 @@ SOURCE_ROOT = os.path.join(ROOT, 'development', 'src', 'main')
 
 # What ships. Everything else does not, however useful it may look.
 SHIP_SUFFIX = ('.py',)
-SHIP_EXACT = ('API.md',)
+SHIP_EXACT = ('API.md', 'AGENTS.md')
 LOCALE_DIR = 'locale'
 BUILD_MODULE = '_build.py'
 
@@ -61,6 +61,7 @@ def documents(component='plugin'):
     for name in ('README.md', 'README.ru.md'):
         guide = text(Path(ROOT, 'development', 'docs', component, name))
         result[name] = (guide.replace(b'](../../src/main/plugin_mo2aibridge/API.md', api)
+                        .replace(b'](../../src/main/plugin_mo2aibridge/AGENTS.md', b'](AGENTS.md')
                         .replace(b'](../../../LICENSE)', b'](LICENSE)'))
     return result
 

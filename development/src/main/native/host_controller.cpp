@@ -171,11 +171,14 @@ Host HostController::bind(const HostConfig& config) {
         if (path == "/updates") return updateChecks->run(updates::capture(host,args,values,messages));
         if (path == "/api") return QtFuture::makeReadyValueFuture(interfaces(host));
         if (path == "/help") {
-            const auto file = research::childPath(research::localPath(dataDirectory()),"API.md");
-            return QtConcurrent::run([file] {
-                const auto doc = research::readRequired(file,1 << 20);
-                if (!doc.isValidUtf8() || !doc.startsWith("# MO2 API Bridge " + QByteArray(NativeVersion) + "\n"))
-                    throw std::runtime_error("Missing or incompatible Bridge API manual");
+            const bool agents = args.value("topic") == "agents";
+            const auto file = research::childPath(research::localPath(dataDirectory()), agents ? "AGENTS.md" : "API.md");
+            return QtConcurrent::run([file, agents] {
+                const auto doc = research::readRequired(file, 1 << 20);
+                const QByteArray heading = agents ? QByteArray("# MO2 API Bridge guide for AI agents\n") :
+                    "# MO2 API Bridge " + QByteArray(NativeVersion) + "\n";
+                if (!doc.isValidUtf8() || !doc.startsWith(heading))
+                    throw std::runtime_error("Missing or incompatible Bridge guide");
                 return QJsonObject{{"version",NativeVersion},{"markdown",QString::fromUtf8(doc)}};
             });
         }
@@ -244,7 +247,8 @@ void HostController::start() {
     auto& options = config.options;
     auto modFields = inventory::modFields.values();
     modFields.sort();
-    options.capabilities = {{"apiHelp","/help"},{"modToggleBatchLimit", config.values.value("listLimit").toInt(200)},
+    options.capabilities = {{"apiHelp","/help"},{"agentHelp","/help?topic=agents"},
+                            {"modToggleBatchLimit", config.values.value("listLimit").toInt(200)},
                             {"modListFields", QJsonArray::fromStringList(modFields)},
                             {"installBackends",QJsonArray{"native"}},{"currentInstallVerification",true},
                             {"selectedInstallPreview",true},{"selectedSourcesUnderFomod",true},
