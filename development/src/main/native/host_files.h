@@ -6,13 +6,13 @@
 #include <QVariant>
 
 namespace bridge::disk {
-class ReadSettings {
+class ReadLock {
     research::LocalFolder parent;
     void* handle;
 public:
-    explicit ReadSettings(const QString& file);
-    ~ReadSettings();
-    Q_DISABLE_COPY_MOVE(ReadSettings)
+    explicit ReadLock(const QString& file);
+    ~ReadLock();
+    Q_DISABLE_COPY_MOVE(ReadLock)
     bool missing() const;
 };
 QJsonValue settingBool(const QVariant& value);
@@ -31,7 +31,7 @@ struct Inventory {
     QJsonObject diagnostics() const;
     QStringList first(qsizetype count) const;
 };
-Inventory inventory(const QString& root, const QString& path, int limit);
+Inventory inventory(const QString& root, const QString& path, int limit, bool includeMetadata = false);
 QJsonObject page(const QString& root, const QString& profile, const QString& name, const QString& folder,
                  const QJsonObject& query, int errorLimit);
 }

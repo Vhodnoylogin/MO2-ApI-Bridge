@@ -29,7 +29,7 @@ struct Entries {
 bool readList(Entries& out, const QString& file) {
     if (file.isEmpty()) return false;
     try {
-        const disk::ReadSettings pin(file);
+        const disk::ReadLock pin(file);
         if (pin.missing()) return false;
         QSettings ini(file, QSettings::IniFormat);
         ini.setFallbacksEnabled(false);
@@ -54,7 +54,7 @@ bool readList(Entries& out, const QString& file) {
 void attachSettings(QJsonArray& rows, const QString& path) {
     if (path.isEmpty()) return;
     try {
-        const disk::ReadSettings pin(path);
+        const disk::ReadLock pin(path);
         if (pin.missing()) return;
         QSettings ini(path, QSettings::IniFormat);
         ini.setFallbacksEnabled(false);

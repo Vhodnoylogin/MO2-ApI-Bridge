@@ -268,7 +268,7 @@ void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun)
     }
     auto setting = [&](const QString& file, const QString& option, bool expected) {
         const auto p = join(path, file);
-        const disk::ReadSettings held(p);
+        const disk::ReadLock held(p);
         QSettings ini(p, QSettings::IniFormat);
         ini.setFallbacksEnabled(false);
         require(!held.missing() && disk::settingBool(ini.value(option)) == expected &&

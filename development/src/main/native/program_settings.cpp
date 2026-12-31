@@ -68,7 +68,7 @@ Migration::Migration(const QString& profiles, const QString& title, const QStrin
         const auto file = research::childPath(root.child(item.name).path(), "settings.ini");
         Values values;
         {
-            const disk::ReadSettings pin(file);
+            const disk::ReadLock pin(file);
             if (pin.missing()) continue;
             QSettings ini(file, QSettings::IniFormat);
             ini.setFallbacksEnabled(false);

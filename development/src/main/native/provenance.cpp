@@ -59,7 +59,7 @@ Files installed(const QString& root, int limit) {
     try {
         const auto folder = research::LocalFolder(research::localPath(root));
         const auto path = research::childPath(folder.path(), "meta.ini");
-        const disk::ReadSettings pin(path);
+        const disk::ReadLock pin(path);
         if (pin.missing()) return {.error="native-metadata-unavailable"};
         QSettings ini(path, QSettings::IniFormat);
         ini.setFallbacksEnabled(false);

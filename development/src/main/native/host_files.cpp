@@ -27,7 +27,7 @@ int integer(const QJsonObject& object, const char* key, int fallback) {
 }
 }
 
-ReadSettings::ReadSettings(const QString& file)
+ReadLock::ReadLock(const QString& file)
     : parent(localPath(QFileInfo(file).absolutePath())), handle(INVALID_HANDLE_VALUE) {
     if (!parent.exists()) return;
     const auto name = "\\\\?\\" + QDir::toNativeSeparators(file);
@@ -35,17 +35,17 @@ ReadSettings::ReadSettings(const QString& file)
                          nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     if (handle == INVALID_HANDLE_VALUE) {
         if (GetLastError() == ERROR_FILE_NOT_FOUND) return;
-        bad("Unreadable profile settings");
+        bad("Unreadable input file");
     }
     BY_HANDLE_FILE_INFORMATION info{};
     if (!GetFileInformationByHandle(handle, &info) || info.nNumberOfLinks != 1 ||
         (info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY))) {
         CloseHandle(handle);
-        bad("Unsafe profile settings path");
+        bad("Unsafe input file path");
     }
 }
-ReadSettings::~ReadSettings() { if (!missing()) CloseHandle(handle); }
-bool ReadSettings::missing() const { return handle == INVALID_HANDLE_VALUE; }
+ReadLock::~ReadLock() { if (!missing()) CloseHandle(handle); }
+bool ReadLock::missing() const { return handle == INVALID_HANDLE_VALUE; }
 
 QJsonValue settingBool(const QVariant& value) {
     const auto kind = value.typeId();
@@ -91,14 +91,14 @@ QString selectedProfile(const QString& root, const QString& requested, const Cat
 }
 
 void checkProfileFile(const QString& file) {
-    if (ReadSettings(file).missing()) bad("Missing profile settings");
+    if (ReadLock(file).missing()) bad("Missing profile settings");
 }
 
 QJsonObject profileFlags(const QString& root, const QString& name) {
     const auto dir = LocalFolder(localPath(root)).child(name);
     if (!dir.exists()) bad("Profile directory unavailable");
     const auto path = childPath(dir.path(), "settings.ini");
-    const ReadSettings hold(path);
+    const ReadLock hold(path);
     QJsonObject flags{{"localSaves", QJsonValue::Null}, {"localSettings", QJsonValue::Null}};
     if (hold.missing()) return flags;
     QSettings values(path, QSettings::IniFormat);
@@ -164,7 +164,7 @@ QStringList Inventory::first(qsizetype count) const {
     return result;
 }
 
-Inventory inventory(const QString& root, const QString& path, int limit) {
+Inventory inventory(const QString& root, const QString& path, int limit, bool includeMetadata) {
     Inventory result;
     QString current = root;
     try {
@@ -195,7 +195,7 @@ Inventory inventory(const QString& root, const QString& path, int limit) {
                 if (file.directory) {
                     try { stack.append({item.folder.child(file.name), rel}); }
                     catch (const std::exception& e) { result.error("inventory", rel, QString::fromUtf8(e.what()), limit); }
-                } else if (!item.prefix.isEmpty() || file.name.compare("meta.ini", Qt::CaseInsensitive) != 0)
+                } else if (includeMetadata || !item.prefix.isEmpty() || file.name.compare("meta.ini", Qt::CaseInsensitive) != 0)
                     result.files.append(rel);
             }
         }

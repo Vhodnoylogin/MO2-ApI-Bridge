@@ -5,7 +5,7 @@
 #include <QJsonDocument>
 #include <QRandomGenerator>
 #include <QFileInfo>
-#include <Windows.h>
+#include "quiet_process.h"
 #include <array>
 #include <memory>
 #include <stdexcept>
@@ -133,9 +133,7 @@ void ResearchJob::start(const QString& executable, const QByteArray& digest, QJs
         process.setProcessEnvironment(env);
         process.setWorkingDirectory(dir);
         process.setStandardErrorFile(QProcess::nullDevice());
-        process.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args) {
-            args->flags |= CREATE_NO_WINDOW;
-        });
+        noConsole(process);
         timer.start(timeoutMs);
         process.start(executable, QStringList{});
         if (!terminal && error.isEmpty()) send(inputs);

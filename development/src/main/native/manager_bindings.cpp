@@ -165,7 +165,7 @@ void dna(const Layout& host, const Lease& lease, Bindings& bindings) {
 
 QString output(const Layout& host, const QString& profile, const QString& title) {
     const auto path = join(profilePath(host, profile), "settings.ini");
-    const disk::ReadSettings held(path);
+    const disk::ReadLock held(path);
     if (held.missing()) return {};
     QSettings ini(path, QSettings::IniFormat);
     ini.setFallbacksEnabled(false);

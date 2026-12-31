@@ -95,7 +95,7 @@ struct Observation {
     }
     QJsonObject inspect(int limit) const {
         auto result = card.read(limit);
-        const auto paths = disk::inventory(result.value("path").toString(), {}, limit);
+        const auto paths = disk::inventory(result.value("path").toString(), {}, limit, true);
         result.insert("files",paths.failures ? -1 : paths.files.size());
         if (paths.failures) result.insert("inventoryErrors", paths.diagnostics());
         const auto file = result.value("installationFile").toString();
