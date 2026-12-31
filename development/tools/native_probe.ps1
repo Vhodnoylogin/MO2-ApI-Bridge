@@ -32,7 +32,8 @@ try {
                  'research_api','research_selection','session','guarded_close','text',
                  'host_signals','host_controller','host_config','module_context','research_window','organizer_lists','plugin_graph','host_files',
                  'mod_observation','mod_analysis','provenance','image_info','programs','request_values','window_info',
-                 'profile_actions','change','order_evidence','plugin_markers','plugin_transitions','native_refresh','mod_actions',
+                 'profile_actions','change','order_evidence','plugin_markers','plugin_transitions','order_documents','plugin_actions','order_writer',
+                 'native_refresh','mod_actions',
                  'environment_input','environment_links','manager_bindings','environment_plan','managed_profile',
                  'environment_host','environment_service','guarded_file','environment_return','process_tree','launch_registry')
     $main = $sources.ForEach({"$native\$_.cpp"})
@@ -93,7 +94,7 @@ try {
     if ($LASTEXITCODE) { throw 'HTTP comparison fixture link failed' }
     cl.exe /nologo operation_server.obj main_jobs.obj operations.obj json_wire.obj @transport @libs
     if ($LASTEXITCODE) { throw 'HTTP operations fixture link failed' }
-    cl.exe /nologo session_server.obj change.obj research_api.obj research_selection.obj session.obj guarded_close.obj text.obj local_input.obj research_job.obj main_jobs.obj operations.obj json_wire.obj @transport @libs
+    cl.exe /nologo session_server.obj change.obj request_values.obj research_api.obj research_selection.obj session.obj guarded_close.obj text.obj local_input.obj research_job.obj main_jobs.obj operations.obj json_wire.obj @transport @libs
     if ($LASTEXITCODE) { throw 'Research HTTP fixture link failed' }
     $env:Path = "$hostDir;$hostDir\dlls;$env:Path"
     .\file_probe.exe

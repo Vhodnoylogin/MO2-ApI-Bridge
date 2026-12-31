@@ -380,3 +380,18 @@ The separate `file_probe` exercises altered receipts, busy files,
 replacement, unrelated additions and recovery without the organizer.
 This verifies the stand-in process. Actual game output and crash recovery
 are outside the observations.
+
+### Plugin activation and ordering
+
+In a fresh private fixture only, run `check_plugin_edits.py --seed <portable>`
+before MO2 starts. This adds three minimal generated ESPs in Higher. One
+declares the parent as a master. The unrelated third plugin allows a real
+order change. With the reserved host up, run the same script with
+`<portable> <pid> <port> <full-token-file>`. The reader credential must not
+have write access. On MO2 2.5.2 SE and VR the native route refused incomplete,
+duplicate, stale and conflicting proposals. Both verified the order of
+individual deactivations, byte-exact inverses, operation replay, persistence
+and two complete GamePlugins write/read/refresh cycles. After the guarded
+exit the fixture retained its three original inactive rows, original order
+and ten distinct recovery files. Dispose of the entire private fixture
+after confirming those results.

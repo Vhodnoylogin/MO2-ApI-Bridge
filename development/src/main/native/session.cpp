@@ -1,4 +1,5 @@
 #include "session.h"
+#include "request_values.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QUrlQuery>
@@ -219,7 +220,10 @@ QFuture<Reply> Session::dispatch(const http::Request& request) {
             }, options.pingMs);
         }
         if (path == "/events") return ready({200, history(args)});
-        if (request.post && host.write && host.changes.contains(path))
+        const bool preview = request.post && host.changes.contains(path) &&
+                             (path == "/plugins/order" || path == "/plugins/state") &&
+                             !input::flag(args, "apply", options.messages);
+        if (request.post && host.write && host.changes.contains(path) && !preview)
             return operations.invoke(request, [&](const Record& record) { return change(request, record); });
         if (path == "/window") return operations.invoke(request, [&](const Record& record) {
             return jobs.submit([this, args, record] {
@@ -238,7 +242,7 @@ QFuture<Reply> Session::dispatch(const http::Request& request) {
             }, options.uiMs);
         }
         if (path == "/snapshot" || path == "/vfs/verify" || path == "/vfs/lookup" ||
-            host.queries.contains(path) || host.fresh.contains(path)) {
+            preview || host.queries.contains(path) || host.fresh.contains(path)) {
             auto input = request.post ? args : parameters(args);
             if (!request.post && (path == "/mods" || path == "/plugins") && args.contains("name"))
                 input.insert("name", args.value("name"));
