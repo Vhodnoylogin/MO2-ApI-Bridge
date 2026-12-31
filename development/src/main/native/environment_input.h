@@ -1,0 +1,70 @@
+#pragma once
+#include "local_input.h"
+#include "programs.h"
+#include <QSet>
+
+namespace bridge::environment {
+inline constexpr auto Schema = "mo2-environment/1";
+inline constexpr auto Builder = "RootBuilder";
+inline constexpr auto Dna = "RootDNA";
+inline constexpr auto Watchdog = "FileWatchdog";
+
+// No paths come from HTTP. Copy manager state while on Qt, then move only
+// values into the filesystem worker. All paths use local Windows spelling.
+struct Layout {
+    QString instance, boot, profile, profiles, game, gameId, version;
+    QString plugins, hostExe, mods, overwrite;
+    QJsonObject managers;
+    QJsonArray enabled;
+    programs::Sample menu;
+    bool sameHost(const Layout& other) const;
+};
+struct Lease {
+    QString id, source, runtime;
+    bool vr() const { return runtime != "se"; }
+    bool virtualVr() const { return runtime == "vr-virtual"; }
+    QJsonObject identity(const Layout& host) const;
+};
+
+void require(bool ok, const QString& issue);
+QString join(QString root, QString relative);
+QString key(const QString& path);
+bool below(const QString& item, const QString& directory);
+QString digest(const QJsonValue& data);
+QStringList sorted(const QSet<QString>& values);
+QJsonObject parseObject(QByteArray bytes);
+QByteArray readFile(const QString& path, int maxBytes = 8 << 20);
+std::optional<QByteArray> optional(const QString& path, int maxBytes = 8 << 20);
+QJsonObject document(const QString& path);
+QString profilePath(const Layout& host, const QString& name);
+QString dataPath(const Layout& host, const QString& mod, const QString& profile);
+bool folder(const QString& directory);
+quint32 linkCount(const QString& path);
+void requireLink(const QString& link, const QString& target, const QString& mode);
+struct Inventory {
+    QJsonObject files;
+    QStringList directories;
+    qint64 bytes = 0;
+    QJsonObject evidence() const;
+    QString fingerprint() const;
+};
+enum class Kind { Plain, Plugin, Game, Root };
+Inventory scan(const QString& path, Kind kind, const QSet<QString>& bound = {});
+QJsonObject pin(const QString& path);
+QJsonObject orderFiles(const Layout& host, const QString& profile);
+QStringList active(const Layout& host, const QString& profile);
+
+struct Bindings {
+    QMap<QString, QString> targets; // normalized root destination -> verified physical source
+    QSet<QString> outputs;
+    QJsonObject dna, watchdog;
+};
+Bindings integrations(const Layout& host, const Lease& lease);
+struct Proof {
+    QJsonObject evidence;
+    QString loader;
+    bool passive = false;
+    bool operator==(const Proof& other) const = default;
+};
+Proof inspect(const Layout& host, const Lease& lease);
+}

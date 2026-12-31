@@ -180,6 +180,17 @@ bool taken(const research::LocalFolder& folder, const QString& title) {
 }
 }
 
+void registerTemporary(QMainWindow* window, const QString& name, bool add, const Catalog& messages) {
+    auto* box = profileBox(window, messages);
+    const auto index = box->findText(name, Qt::MatchExactly | Qt::MatchCaseSensitive);
+    if (box->currentText() == name || index == 0) invalid("Cannot alter the active profile registration");
+    const QSignalBlocker held(box);
+    if (add && index < 0) box->addItem(name);
+    if (!add && index > 0) box->removeItem(index);
+    if ((box->findText(name, Qt::MatchExactly | Qt::MatchCaseSensitive) > 0) != add)
+        invalid("Profile registration failed");
+}
+
 QJsonObject capabilities(const Catalog& messages) {
     return {{"profileRename", "nativeQt"}, {"profileClone", "nativeQt"}, {"profileSelect", "nativeQt"},
         {"cloneFlags", QJsonArray{"localSaves", "localSettings"}}, {"localSaves", "unavailable"},

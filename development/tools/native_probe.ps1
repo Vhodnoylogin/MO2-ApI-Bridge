@@ -32,9 +32,10 @@ try {
                  'research_api','research_selection','session','guarded_close','text',
                  'host_signals','host_controller','host_config','module_context','research_window','organizer_lists','plugin_graph','host_files',
                  'mod_observation','mod_analysis','provenance','image_info','programs','request_values','window_info',
-                 'profile_actions','change','order_evidence','plugin_markers','native_refresh','mod_actions')
+                 'profile_actions','change','order_evidence','plugin_markers','native_refresh','mod_actions',
+                 'environment_input','environment_links','manager_bindings','environment_plan','managed_profile')
     $main = $sources.ForEach({"$native\$_.cpp"})
-    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','program_probe','order_probe').ForEach({"$src\$_.cpp"})
+    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','program_probe','order_probe','environment_probe').ForEach({"$src\$_.cpp"})
     cl.exe @flags @includes /MP4 /c @main @fixtures
     if ($LASTEXITCODE) { throw 'Native plugin compilation failed' }
     $hostObjects = $sources.ForEach({"$_.obj"}) + @('ws2_32.lib','user32.lib')
@@ -64,6 +65,8 @@ try {
     }
     cl.exe @flags @includes "$src\load.cpp" @libs
     if ($LASTEXITCODE) { throw 'Loader compilation failed' }
+    cl.exe /nologo environment_probe.obj @hostObjects @libs
+    if ($LASTEXITCODE) { throw 'Environment fixture link failed' }
     cl.exe /nologo order_probe.obj @hostObjects @libs
     if ($LASTEXITCODE) { throw 'Order fixture link failed' }
     cl.exe /nologo program_probe.obj @hostObjects @libs
@@ -86,6 +89,8 @@ try {
     cl.exe /nologo session_server.obj change.obj research_api.obj research_selection.obj session.obj guarded_close.obj text.obj local_input.obj research_job.obj main_jobs.obj operations.obj json_wire.obj @transport @libs
     if ($LASTEXITCODE) { throw 'Research HTTP fixture link failed' }
     $env:Path = "$hostDir;$hostDir\dlls;$env:Path"
+    & $Python -I -B -X utf8 "$src/compare_environment.py" ./environment_probe.exe
+    if ($LASTEXITCODE) { throw 'Deployment safety comparison failed' }
     & $Python -I -B -X utf8 "$src/compare_order.py" ./order_probe.exe
     if ($LASTEXITCODE) { throw 'Marker comparison failed' }
     & $Python -I -B -X utf8 "$src/compare_graph.py" ./graph_probe.exe
