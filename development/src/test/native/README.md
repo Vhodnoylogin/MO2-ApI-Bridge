@@ -28,12 +28,20 @@ three plugin identities loaded and unloaded in a standalone Qt process.
 Set PATH to include the MO2 root and its dlls directory before starting tests.
 
     python -B -I development/src/test/native/check_channel.py target/native/channel.exe 'D:\path\Skyrim Dashboard'
+    python -B -I development/src/test/native/compare_http.py target/native/http.exe
 
 This test uses the installed Launch Queue decoder and five event subscriptions
 in one process. It never requests a reservation or opens the queue database.
 The build runs monitor.exe against synthetic Qt rows, including a duplicate
 empty pause, a resumed transfer, ambiguous translation and a single-row
 progress update in a 1,200-row list.
+
+The HTTP test runs the native and reference handlers on ephemeral loopback
+ports with disposable credentials and synthetic actions. It compares each
+status, scope header and decoded reply in English and Russian. It also checks
+port conflicts, fragmented requests, non-resetting input deadlines and 23
+consecutive capacity refusals while two operations are in progress. The
+fixture deliberately blocks its main thread during these checks.
 
 ## Native Research worker
 
@@ -52,7 +60,9 @@ and the MSVC runtime. It does not import Python, Qt Widgets or UIBase.
     python -B -I development/src/test/native/compare_observe.py target/native-research/research_worker.exe 'D:\path\MO2'
     python -B -I development/src/test/native/compare_generators.py target/native-research/research_worker.exe 'D:\path\MO2' --fixtures
     python -B -I development/src/test/native/compare_generators.py target/native-research/research_worker.exe 'D:\path\MO2'
-    python -B -I development/src/test/native/compare_binary.py target/native-research/binary.exe 'D:\path\MO2' --archives --plugins
+    python -B -I development/src/test/native/compare_binary.py target/native-research/binary.exe 'D:\path\MO2' --archives --plugins --pex
+    python -B -I development/src/test/native/compare_compatibility.py target/native-research/research_worker.exe 'D:\path\MO2' --fixtures
+    python -B -I development/src/test/native/compare_compatibility.py target/native-research/research_worker.exe 'D:\path\MO2' --benchmark
     ./development/src/test/native/reparse.ps1 -Mo2 'D:\path\MO2'
 
 The first two tests check plugin state and raw order bytes against installed
@@ -85,6 +95,12 @@ its remaining output budget. No archive is extracted to disk.
 The plugins option compares file-local identities (including deletions),
 overrides, models, NPC traits and raw VMAD values with the Python parser
 using length-prefixed SHA-256 streams. It includes inactive providers.
+The PEX test covers both declaration layouts, functions and calls. The
+compatibility comparison verifies every frame, the ordered index and the
+complete normalized JSON against the installed Research with PG evidence.
+The optional benchmark runs both workers as subprocesses. It records wall
+time, peak working set and peak commit for each one. Concurrent profile
+or mod changes invalidate a comparison. Repeat it with stable inputs.
 
 The last test creates and removes junctions on NTFS for profiles, active and
 disabled mods, nested directories and a download. No test writes
@@ -142,7 +158,7 @@ This checks the ABI, not the production server or installation behavior.
 
 ### Native Research integration checkpoint
 
-The later probe build also runs job.exe --test. All 14 private child
+The later probe build also runs job.exe --test. All 26 private child
 process cases passed, including cancellation, timeout, bad digest, invalid
 replies and disallowed callbacks. The separate observe comparison matched
 34 reference conversations. The installed Python plugin remains unchanged.
@@ -151,7 +167,9 @@ In the isolated
 fixture above, stage the separately built research_worker.exe directly in
 the private base, with its expected SHA-256 in MO2_BRIDGE_PROBE_SHA256
 on the owned MO2 process. The Research action will start saved, project,
-downloads, observe and a second observation with pins. The private driver
+downloads, observe, a second observation with pins, generators and
+compatibility. Put the stock primary masters in loadorder.txt before
+startup, since MO2 may write the list only on exit. The private driver
 supplies the session, events and idle boundary. Organizer snapshots and
 VFS lookups use the SDK. Before closing, run the following comparison:
 

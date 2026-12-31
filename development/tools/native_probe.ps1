@@ -23,9 +23,10 @@ try {
     $libs = @('/link',"/LIBPATH:$qt\lib",'Qt6Widgets.lib','Qt6Gui.lib','Qt6Core.lib','Qt6Concurrent.lib','uibase.lib')
     $native = "$src/../../main/native"
     $includes += "-I$native"
-    $sources = @('download_state','download_channel','download_monitor','research_job','local_input','organizer_read')
+    $sources = @('download_state','download_channel','download_monitor','research_job','local_input','organizer_read',
+                 'catalog','http_input','http_server')
     $main = $sources.ForEach({"$native\$_.cpp"})
-    cl.exe @flags @includes /MP4 /c @main "$src\live.cpp" "$src\live_research.cpp" "$src\channel.cpp" "$src\monitor.cpp" "$src\job.cpp"
+    cl.exe @flags @includes /MP4 /c @main "$src\live.cpp" "$src\live_research.cpp" "$src\channel.cpp" "$src\monitor.cpp" "$src\job.cpp" "$src\http.cpp"
     if ($LASTEXITCODE) { throw 'Native plugin compilation failed' }
     foreach ($role in 'BRIDGE','RESEARCH','INSTALLER') {
         $extra = @()
@@ -44,6 +45,8 @@ try {
     if ($LASTEXITCODE) { throw 'Monitor link failed' }
     cl.exe /nologo job.obj research_job.obj @libs
     if ($LASTEXITCODE) { throw 'Research job test link failed' }
+    cl.exe /nologo http.obj http_server.obj http_input.obj catalog.obj ws2_32.lib @libs
+    if ($LASTEXITCODE) { throw 'HTTP comparison fixture link failed' }
     $env:Path = "$hostDir;$hostDir\dlls;$env:Path"
     .\monitor.exe
     if ($LASTEXITCODE) { throw "Download monitor test failed $LASTEXITCODE" }
