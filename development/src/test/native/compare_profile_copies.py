@@ -45,7 +45,7 @@ def sources(root):
     return result
 
 
-def projection(api, first, profiles, seed, documents, runtime):
+def projection(api, first, profiles, seed, documents, runtime, steamvr_modlist=None):
     run = '20261231-200107-' + token_hex(3)
     test = 'Autotest-' + run
     original = contents(profiles/seed)
@@ -79,9 +79,16 @@ def projection(api, first, profiles, seed, documents, runtime):
     else:
         assert wands is None
     for filename in ORDER:
+        original_bytes = documents[filename][2]
+        actual = (target/filename).read_bytes()
         if runtime == 'vr-virtual' and filename == 'modlist.txt':
-            continue
-        assert (target/filename).read_bytes() == documents[filename][2]
+            assert len(actual) == len(original_bytes)
+            assert all(a == b or (a == ord('-') and b == ord('+')) for a, b in zip(actual, original_bytes))
+            if steamvr_modlist:
+                expected = steamvr_modlist(original_bytes.decode('utf-8-sig')).splitlines()
+                assert actual.decode('utf-8-sig').splitlines() == expected
+        else:
+            assert actual == original_bytes
     assert api('environment')['ready']
     lease = request['leaseId']
     assert api('test/authorize', dict(body(first, test, lease), callerRunId=run))['ready']
@@ -91,8 +98,13 @@ def projection(api, first, profiles, seed, documents, runtime):
     assert contents(profiles/seed) == original and not target.exists()
 
 
-def main(exe, edition, root, stock=None):
+def main(exe, edition, root, stock=None, client=None):
     assert edition in ('se', 'vr')
+    steamvr_modlist = None
+    if client:
+        assert edition == 'vr' and stock
+        sys.path.insert(0, str(client))
+        from skyrim_autotest.steamvr_profile import steamvr_modlist
     runtime = 'se' if edition == 'se' else 'vr-hardware'
     snapshot = sources(root)
     total = 0
@@ -111,7 +123,7 @@ def main(exe, edition, root, stock=None):
                 with (profiles/seed/filename).open('xb') as output:
                     output.write(raw)
             for mode in runtimes:
-                projection(api, first, profiles, seed, items, mode)
+                projection(api, first, profiles, seed, items, mode, steamvr_modlist)
                 total += 1
     assert snapshot == sources(root), 'Saved inputs changed, discard comparison'
     print(edition, len(snapshot), 'profiles,', sum(map(len, snapshot.values())),
@@ -120,4 +132,5 @@ def main(exe, edition, root, stock=None):
 
 if __name__ == '__main__':
     main(Path(sys.argv[1]).resolve(strict=True), sys.argv[2], Path(sys.argv[3]).resolve(strict=True),
-         Path(sys.argv[4]).resolve(strict=True) if len(sys.argv) > 4 else None)
+         Path(sys.argv[4]).resolve(strict=True) if len(sys.argv) > 4 else None,
+         Path(sys.argv[5]).resolve(strict=True) if len(sys.argv) > 5 else None)

@@ -300,7 +300,7 @@ It does not measure the frame rate of MO2 or an actual game deployment.
 The ordered list is still compared in full. A temporary set answers
 membership queries. The checked bytes of each mod list also supply
 the active names, avoiding a second disk read for that observation.
-The first two indexed results above were collected at `8e66261`.
+Both indexed columns were measured at `8e66261`.
 
 A further test checks the exact list of active managed mods with the
 organizer both before and after the VFS audit. With those two extra
@@ -315,15 +315,17 @@ Use `compare_profile_copies.py` to check the complete profile writer on
 copies of saved orders and settings. The server receives a synthetic name.
 The script reads the source documents twice and checks the identities,
 modification times and contents. It does not copy saves, select an actual
-profile or run a program through MO2. The optional final argument for VR
-must be a stock OpenVR library whose SHA-256 matches the reference. The
-fixture only reads and copies its bytes.
+profile or run a program through MO2. To include virtual VR, pass a stock
+OpenVR library whose SHA-256 matches the reference. The fixture only reads
+and copies its bytes. Supply the Autotest source directory after that file
+to independently compare every virtual mod list with `steamvr_modlist`.
+The hardware path must keep the complete original document unchanged.
 
 ```powershell
 $test = 'development/src/test/native/compare_profile_copies.py'
 $server = 'target/native/environment_server.exe'
 python -I -B -X utf8 $test $server se 'D:\path\to\SE\profiles'
-python -I -B -X utf8 $test $server vr 'D:\path\to\VR\profiles' 'D:\path\to\backup\openvr_api.dll'
+python -I -B -X utf8 $test $server vr 'D:\path\to\VR\profiles' 'D:\path\to\backup\openvr_api.dll' ../skyrim-autotest/development/common/src/main
 ```
 
 On 2026-12-31, the native server at `c096a44` completed all 69 prepare,

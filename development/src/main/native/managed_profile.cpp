@@ -15,18 +15,28 @@ namespace {
 using namespace research;
 QByteArray projectMods(const QByteArray& input, bool virtualVr) {
     if (!virtualVr) return input;
-    auto bytes = input;
-    const bool bom = bytes.startsWith("\xef\xbb\xbf");
-    if (bom) bytes.remove(0, 3);
-    auto lines = bytes.split('\n');
-    for (auto& line : lines) {
-        if (!line.startsWith('+')) continue;
-        const auto name = line.mid(1).trimmed().toLower();
+    static const auto excluded = [] {
+        QSet<QString> names;
         for (const auto* first : {"opencomposite", "open composite"})
             for (const auto* last : {"", " - no grip ready weapon"})
-                if (name == QByteArray(first) + " unleashed for skyrim vr" + last) line[0] = '-';
+                names.insert(QString::fromLatin1(first) + " unleashed for skyrim vr" + last);
+        return names;
+    }();
+    // Change only the leading marker. The saved list can mix CR, LF and
+    // CRLF, with a BOM on the first active row and no final line break.
+    auto result = input;
+    const QByteArrayView bytes(input);
+    for (qsizetype start = input.startsWith("\xef\xbb\xbf") ? 3 : 0; start < bytes.size();) {
+        auto end = start;
+        while (end < bytes.size() && bytes[end] != '\r' && bytes[end] != '\n') ++end;
+        if (bytes[start] == '+') {
+            const auto name = utf8(bytes.sliced(start + 1, end - start - 1), false);
+            require(name.has_value(), "Invalid UTF-8 mod name");
+            if (excluded.contains(folded(*name))) result[start] = '-';
+        }
+        start = end + 1;
     }
-    return (bom ? QByteArray("\xef\xbb\xbf") : QByteArray{}) + lines.join('\n');
+    return result;
 }
 
 QList<QByteArray> orderRows(QByteArray data) {

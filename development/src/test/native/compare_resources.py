@@ -97,6 +97,44 @@ def registry(api, first, profiles, edition):
     print(edition, 'resource inventory, invalid registries and ordinary lease OK')
 
 
+def open_composite(api, first, profiles, stock):
+    # Four exact spellings, plus a similar but unrelated name. Preserve
+    # the BOM, mixed line endings, comments and the missing final newline.
+    from skyrim_autotest.steamvr_profile import steamvr_modlist
+    names = [b'OpenComposite Unleashed for Skyrim VR',
+             b'Open Composite Unleashed for Skyrim VR',
+             b'OpenComposite Unleashed for Skyrim VR - No Grip Ready Weapon',
+             b'OPEN COMPOSITE UNLEASHED FOR SKYRIM VR - NO GRIP READY WEAPON']
+    data = (b'\xef\xbb\xbf+' + names[0] + b'\r# keep\r+' + names[1] + b'\r\n+Other\n+' +
+            names[2] + b'\r-' + names[3] + b'\n+' + names[0] + b' Extra')
+    raw = stock.read_bytes()
+    assert digest(raw) == STOCK
+    (profiles.parent/'game/openvr_api.dll').write_bytes(raw)
+    source = profiles/SOURCE/'modlist.txt'
+    target = 'Autotest-20261231-191316-' + token_hex(3)
+    for runtime in ('vr-hardware', 'vr-virtual'):
+        for original in (data, data.replace(b'-' + names[3], b'+' + names[3])):
+            source.write_bytes(original)
+            prior = contents(profiles)
+            request = dict(body(first), sourceProfile=SOURCE, runtime=runtime, testProfile=target)
+            row = api('environment/prepare', request)
+            assert row['ready'], row.get('error')
+            try:
+                actual = (profiles/target/'modlist.txt').read_bytes()
+                if runtime == 'vr-hardware':
+                    assert actual == original
+                else:
+                    projected = steamvr_modlist(original.decode('utf-8-sig')).splitlines()
+                    assert actual.decode('utf-8-sig').splitlines() == projected
+                    assert len(actual) == len(original)
+                    assert all(a == b or (a == ord('-') and b == ord('+')) for a, b in zip(actual, original))
+                assert api('test/authorize', body(first, target, row['leaseId']))['ready']
+            finally:
+                result = api('environment/restore', body(first, target, row['leaseId']))
+                assert result['ready'] and not (profiles/target).exists() and contents(profiles) == prior
+    print('VR mixed order bytes, exact OCU matching and unchanged hardware profiles OK')
+
+
 def wands(api, first, profiles, edition, stock):
     name = 'activationHandStartupFixture'
     capability = first['capabilities'].get('environmentActivationHand')
@@ -460,3 +498,6 @@ if __name__ == '__main__':
             staging(api, first, profiles, edition, stock, port, token)
         with running(executable, edition) as (api, _, _, first, profiles):
             wands(api, first, profiles, edition, stock)
+    if stock:
+        with running(executable, 'vr') as (api, _, _, first, profiles):
+            open_composite(api, first, profiles, stock)
