@@ -28,6 +28,8 @@ struct SessionOptions {
 // Host callbacks execute on the Qt thread except for download snapshots,
 // which are copied under the monitor's own lock.
 struct Host {
+    // Optional read adapters. Full access is the default for new routes.
+    QMap<QString, http::Access> queries, fresh;
     std::function<QString()> profile;
     std::function<QJsonObject(const QString& mode)> roots;
     std::function<QJsonObject()> ping, activity;

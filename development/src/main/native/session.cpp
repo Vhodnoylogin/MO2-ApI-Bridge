@@ -76,6 +76,10 @@ quint16 Session::start(http::Settings settings, quint16 firstPort, int attempts)
         settings.post.insert("/vfs/lookup", Research);
         settings.post.insert("/vfs/verify", Research);
     }
+    if (host.read) {
+        settings.get.insert(host.queries);
+        settings.post.insert(host.fresh);
+    }
     researchEnabled = !settings.researchToken.isEmpty();
     researchRoutes = {};
     for (const auto& path : settings.get.keys()) if (settings.get.value(path) == Research) researchRoutes.append("GET " + path);
@@ -204,13 +208,14 @@ QFuture<Reply> Session::dispatch(const http::Request& request) {
                 return Reply{200, path == "/research/start" ? api.start(args) : api.cancel(args)};
             }, options.uiMs);
         }
-        if (path == "/snapshot" || path == "/vfs/verify" || path == "/vfs/lookup") {
-            return jobs.submitAsync([this, path, args] {
-                return nativeRead(path, path == "/snapshot" ? parameters(args) : args)
-                    .then([](const QJsonObject& data) { return Reply{200, data}; })
-                    .onFailed([](const std::invalid_argument& e) {
-                        return Reply::error(400, QString::fromUtf8(e.what()), "badRequest");
-                    });
+        if (path == "/snapshot" || path == "/vfs/verify" || path == "/vfs/lookup" ||
+            host.queries.contains(path) || host.fresh.contains(path)) {
+            auto input = request.post ? args : parameters(args);
+            if (!request.post && (path == "/mods" || path == "/plugins") && args.contains("name"))
+                input.insert("name", args.value("name"));
+            return jobs.submitAsync([this, path, input] {
+                return nativeRead(path, input)
+                    .then([](const QJsonObject& data) { return Reply{200, data}; });
             }, options.uiMs);
         }
     } catch (const std::invalid_argument& e) {

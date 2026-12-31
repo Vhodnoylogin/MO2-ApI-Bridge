@@ -1,4 +1,5 @@
 #include "host_controller.h"
+#include "organizer_lists.h"
 #include <imoinfo.h>
 #include <QAction>
 #include <QApplication>
@@ -38,6 +39,10 @@ void HostController::ready(QMainWindow* main) {
 
 Host HostController::bind(const HostConfig& config) {
     Host bindings;
+    using enum http::Access;
+    bindings.queries = {{"/mods", Research}, {"/plugins", Research}, {"/dependencies", Research},
+                        {"/diagnostics", Research}, {"/vfs", Research}, {"/origins", Full}, {"/resolve", Full}};
+    bindings.fresh = {{"/snapshot/diff", Research}};
     bindings.profile = [this] { return host.profileName(); };
     bindings.roots = [this](const QString& mode) { return hostRoots(host, mode); };
     bindings.ping = [this] {
@@ -56,7 +61,7 @@ Host HostController::bind(const HostConfig& config) {
         if (path == "/snapshot") return QtFuture::makeReadyValueFuture(reader->snapshot());
         if (path == "/vfs/lookup") return QtFuture::makeReadyValueFuture(reader->lookup(args));
         if (path == "/vfs/verify") return reader->verify(args, budget, timeout);
-        throw std::invalid_argument("Unknown organizer read");
+        return reader->query(path, args, messages);
     };
     return bindings;
 }
@@ -70,6 +75,10 @@ void HostController::start() {
     HostConfig config(messages);
     if (retired.size() >= config.options.maxOperations) throw std::runtime_error("Operation capacity exhausted");
     auto& options = config.options;
+    auto modFields = inventory::modFields.values();
+    modFields.sort();
+    options.capabilities = {{"modListFields", QJsonArray::fromStringList(modFields)},
+                            {"retiredOperationReadback", true}, {"drainingRestart", true}};
     options.profiles = hostRoots(host, {}).value("profiles").toString();
     options.instance = profilesIdentity(options.profiles);
     auto wanted = host.pluginSetting(PluginName, "port").toInt();

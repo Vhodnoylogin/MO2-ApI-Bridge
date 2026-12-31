@@ -143,6 +143,9 @@ def exercise(root, first, second, stage, manifest):
             return api(port, token, path, data, expect)
 
         session = check_session(port, token, first.name)
+        invalid = http("/test/async", {}, 400)
+        assert invalid["error"] == "Invalid snapshot rows"
+        assert "private" not in str(http("/test/async", {"unexpected": True}, 500))
         guarded_close(port, full_token, process, session, http)
         for body in [
             {}, {"mode": "saved", "instance": "C:/"},

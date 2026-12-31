@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QJsonDocument>
 #include <QTimer>
+#include <QtConcurrent/QtConcurrentRun>
 #include <windows.h>
 #include <iostream>
 
@@ -26,6 +27,14 @@ int main(int argc, char** argv) {
     Events events;
     MutationGate mutations;
     Host host;
+    host.fresh = {{"/test/async", http::Access::Research}};
+    host.read = [](const QString&, const QJsonObject& request) {
+        return QtConcurrent::run([request]() -> QJsonObject {
+            if (request.value("unexpected").toBool()) throw std::runtime_error("private");
+            if (!request.contains("success")) throw std::invalid_argument("Invalid snapshot rows");
+            return request;
+        });
+    };
     std::atomic<qint64> seq = 1;
     std::atomic_bool busy = false;
     std::atomic_int closes = 0;

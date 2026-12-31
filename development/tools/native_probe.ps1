@@ -30,9 +30,9 @@ try {
     $sources = @('download_state','download_channel','download_monitor','research_job','local_input','organizer_read',
                  'catalog','http_input','http_server','operations','json_wire','main_jobs',
                  'research_api','research_selection','session','guarded_close','text',
-                 'host_signals','host_controller','host_config','module_context','research_window')
+                 'host_signals','host_controller','host_config','module_context','research_window','organizer_lists','plugin_graph')
     $main = $sources.ForEach({"$native\$_.cpp"})
-    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check').ForEach({"$src\$_.cpp"})
+    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe').ForEach({"$src\$_.cpp"})
     cl.exe @flags @includes /MP4 /c @main @fixtures
     if ($LASTEXITCODE) { throw 'Native plugin compilation failed' }
     $hostObjects = $sources.ForEach({"$_.obj"}) + @('ws2_32.lib','user32.lib')
@@ -54,7 +54,7 @@ try {
     foreach ($role in 'BRIDGE','RESEARCH','INSTALLER') {
         $extra = @()
         if ($role -eq 'BRIDGE') { $extra = @('live.obj','download_state.obj','download_channel.obj','download_monitor.obj') }
-        if ($role -eq 'RESEARCH') { $extra = @('live_research.obj','research_job.obj','local_input.obj','organizer_read.obj') }
+        if ($role -eq 'RESEARCH') { $extra = @('live_research.obj','research_job.obj','local_input.obj','organizer_read.obj','organizer_lists.obj','plugin_graph.obj','text.obj','catalog.obj') }
         & "$qt\bin\moc.exe" @includes "-D$role" "$src\probe.cpp" -o probe.moc
         if ($LASTEXITCODE) { throw 'moc failed' }
         cl.exe @flags @includes /LD "/D$role" "$src\probe.cpp" @extra "/Fe:probe_$role.dll" @libs
@@ -62,6 +62,8 @@ try {
     }
     cl.exe @flags @includes "$src\load.cpp" @libs
     if ($LASTEXITCODE) { throw 'Loader compilation failed' }
+    cl.exe /nologo graph_probe.obj plugin_graph.obj text.obj @libs
+    if ($LASTEXITCODE) { throw 'Plugin graph fixture link failed' }
     cl.exe /nologo channel.obj download_state.obj download_channel.obj @libs
     if ($LASTEXITCODE) { throw 'Channel link failed' }
     cl.exe /nologo monitor.obj download_state.obj download_channel.obj download_monitor.obj @libs
@@ -76,6 +78,8 @@ try {
     cl.exe /nologo session_server.obj research_api.obj research_selection.obj session.obj guarded_close.obj text.obj local_input.obj research_job.obj main_jobs.obj operations.obj json_wire.obj @transport @libs
     if ($LASTEXITCODE) { throw 'Research HTTP fixture link failed' }
     $env:Path = "$hostDir;$hostDir\dlls;$env:Path"
+    & $Python -I -B -X utf8 "$src/compare_graph.py" ./graph_probe.exe
+    if ($LASTEXITCODE) { throw 'Python graph comparison failed' }
     .\monitor.exe
     if ($LASTEXITCODE) { throw "Download monitor test failed $LASTEXITCODE" }
     .\job.exe --test

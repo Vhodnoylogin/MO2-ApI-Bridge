@@ -11,6 +11,7 @@ import re
 import sys
 from time import monotonic, sleep
 from unittest.mock import patch
+from urllib.parse import urlencode
 
 
 def encode(value):
@@ -82,6 +83,42 @@ def run(base, client_root, reference, pid, port, key_path):
     known = {0: base / 'mods/Higher' / paths[0], 3: base / 'overwrite' / paths[3]}
     pins = [dict(path=p, real=str(known[i]), sha256=sha256(known[i].read_bytes()).hexdigest())
             if i in known else dict(path=p, absent=True) for i, p in enumerate(paths)]
+    snapshot = api('snapshot')
+    mods = api('mods?fields=active,essential,priority,version')
+    assert mods['mods'] == snapshot['mods'] and mods['count'] == len(snapshot['mods'])
+    assert api('plugins')['plugins'] == snapshot['plugins']
+    names = ['Higher', 'Lower']
+    selected = api('mods?' + urlencode(dict(name=names, fields='priority'), doseq=True))
+    assert selected['mods'] == [dict(mod=m['mod'], priority=m['priority']) for m in snapshot['mods'] if m['mod'] in names]
+    api('plugins?fields=name', expected=400)
+    api('mods?name=does-not-exist', expected=400)
+    api('plugins?expectedProfile=Old', expected=400)
+    diff = api('snapshot/diff', dict(before=snapshot, after=dict(snapshot, plugins=snapshot['plugins'][1:])))
+    assert diff['sameInstance'] and diff['mods'] == [] and diff['plugins'] == [
+        dict(before=snapshot['plugins'][0], after=None)]
+    api('snapshot/diff', {}, 400)
+    roots_by_name = {r['plugin'].casefold(): r for r in snapshot['plugins']}
+    edges = api('dependencies')['edges']
+    assert edges == [dict(plugin=p['plugin'], mod=p['origin'], master=m,
+                          masterMod=roots_by_name.get(m.casefold(), {}).get('origin'))
+                     for p in snapshot['plugins'] for m in p['masters']]
+    if edges:
+        name = edges[0]['plugin']
+        selected = api('dependencies?' + urlencode(dict(plugin=name.upper(), direction='masters')))
+        assert selected['edges'] == [e for e in edges if e['plugin'] == name]
+    assert api('diagnostics')['plugins'] == len(roots_by_name)
+    assert set(api('dependencies?mod=Lower')['remainingActive']) == {r['plugin'] for r in snapshot['plugins'] if r['active']}
+    assert api('vfs?path=BridgeNative&kind=both')['files']
+    api('vfs?kind=invalid', expected=400)
+    for route in ('origins', 'resolve'):
+        arg = route + '?' + urlencode(dict(path=paths[0]))
+        api(arg, expected=403)
+        answer = call(port, key_path.read_text('ascii'), arg)
+        if route == 'resolve':
+            assert Path(answer['real']) == known[0]
+        else:
+            assert answer['origins'][0] == 'Higher'
+    print('Selective lists, dependency edges, snapshot diff and VFS providers OK', flush=True)
     batch = paths + [f'BridgeNative/absent-{i}.nif' for i in range(252)]
     for route in ('vfs/lookup', 'vfs/verify'):
         files = api(route, dict(target, paths=batch))['files']

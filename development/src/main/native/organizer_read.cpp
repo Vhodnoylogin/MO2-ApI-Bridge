@@ -1,12 +1,11 @@
 #include "organizer_read.h"
+#include "organizer_lists.h"
+#include "plugin_graph.h"
 #include "local_input.h"
 #include "text.h"
-#include <imodinterface.h>
 #include <imodlist.h>
 #include <imoinfo.h>
 #include <ipluginlist.h>
-#include <game_features/gameplugins.h>
-#include <game_features/igamefeatures.h>
 #include <QtConcurrent/QtConcurrentRun>
 #include <QCoreApplication>
 #include <QDir>
@@ -23,14 +22,6 @@ void onMain() {
         throw std::runtime_error("Organizer access requires the Qt application thread");
 }
 
-bool active(MOBase::IPluginList& plugins, const QString& name) {
-    const auto state = plugins.state(name);
-    if (state == MOBase::IPluginList::STATE_MISSING) throw std::runtime_error("Plugin state unavailable");
-    return state.testFlag(MOBase::IPluginList::STATE_ACTIVE);
-}
-
-// The v2 fingerprints use json.dumps(rows, ensure_ascii=False). Reproduce
-// its comma-space separators outside strings only, even for names with commas.
 QString orderDigest(const QJsonArray& rows) {
     const auto json = QJsonDocument(rows).toJson(QJsonDocument::Compact);
     QByteArray formatted;
@@ -44,57 +35,6 @@ QString orderDigest(const QJsonArray& rows) {
         else if (!quoted && c == ',') formatted += ' ';
     }
     return research::sha256(formatted);
-}
-
-QJsonArray mods(MOBase::IModList& list, bool compact) {
-    QJsonArray rows;
-    const auto names = list.allModsByProfilePriority();
-    for (const auto& name : names) {
-        const auto state = list.state(name);
-        const bool enabled = state.testFlag(MOBase::IModList::STATE_ACTIVE);
-        const bool essential = state.testFlag(MOBase::IModList::STATE_ESSENTIAL);
-        const auto priority = list.priority(name);
-        if (compact) rows.append(QJsonArray{name, enabled, essential, priority});
-        else {
-            QJsonValue version = QJsonValue::Null;
-            if (const auto* mod = list.getMod(name)) version = mod->version().displayString();
-            rows.append(QJsonObject{{"mod", name}, {"active", enabled}, {"essential", essential},
-                                    {"priority", priority}, {"version", version}});
-        }
-    }
-    return rows;
-}
-
-QJsonArray plugins(MOBase::IOrganizer& host) {
-    auto& list = *host.pluginList();
-    QJsonValue lightSupported = QJsonValue::Null;
-    if (const auto* features = host.gameFeatures()) {
-        if (const auto game = features->gameFeature<MOBase::GamePlugins>())
-            lightSupported = game->lightPluginsAreSupported();
-    }
-    const auto names = list.pluginNames();
-    QList<QJsonObject> entries;
-    for (const auto& name : names) {
-        const auto m = list.isMasterFlagged(name), e = list.isLightFlagged(name);
-        const bool master = m || list.hasMasterExtension(name), extension = list.hasLightExtension(name);
-        const auto dot = name.lastIndexOf('.');
-        entries.append(QJsonObject{
-            {"plugin", name}, {"active", active(list, name)}, {"priority", list.priority(name)},
-            {"origin", list.origin(name)}, {"masters", QJsonArray::fromStringList(list.masters(name))},
-            {"loadOrder", list.loadOrder(name)}, {"empty", list.hasNoRecords(name)},
-            {"extension", dot > 0 ? name.mid(dot).toLower() : QString{}}, {"master", master},
-            {"esl", e || extension}, {"mo2MasterFlagged", m}, {"mo2LightFlagged", e},
-            {"mo2OrderGroup", master || extension ? "master" : "regular"},
-            {"mo2LightEligible", e || extension ? lightSupported : QJsonValue(false)}});
-    }
-    auto rank = [](const auto& row) {
-        const auto n = row.value("loadOrder").toInt();
-        return n < 0 ? 1000000 : n;
-    };
-    std::stable_sort(entries.begin(), entries.end(), [&](const auto& a, const auto& b) { return rank(a) < rank(b); });
-    QJsonArray rows;
-    for (const auto& row : std::as_const(entries)) rows.append(row);
-    return rows;
 }
 
 struct Sample {
@@ -183,21 +123,34 @@ OrganizerRead::OrganizerRead(MOBase::IOrganizer& organizer, QString instanceId, 
     pool.setMaxThreadCount(1);
 }
 
+QFuture<QJsonObject> OrganizerRead::query(const QString& path, const QJsonObject& args, const Catalog& messages) {
+    onMain();
+    if (path == "/snapshot/diff")
+        return QtConcurrent::run(&pool, [args] { return changes(args); });
+    if (path == "/mods" || path == "/plugins")
+        return QtFuture::makeReadyValueFuture(inventory::list(host, path, args, messages));
+    if (path == "/dependencies" || path == "/diagnostics")
+        return QtFuture::makeReadyValueFuture(inventory::links(host, args, messages, path == "/diagnostics"));
+    if (path == "/vfs" || path == "/origins" || path == "/resolve")
+        return QtFuture::makeReadyValueFuture(inventory::files(host, path, args, messages));
+    throw std::invalid_argument("Unknown organizer read");
+}
+
 QJsonObject OrganizerRead::snapshot() const {
     onMain();
     return {{"schema", 1}, {"instanceId", instance}, {"profile", host.profileName()}, {"atomic", false},
-            {"mods", mods(*host.modList(), false)}, {"plugins", plugins(host)}};
+            {"mods", inventory::mods(*host.modList(), false)}, {"plugins", inventory::plugins(host)}};
 }
 
 QJsonObject OrganizerRead::order() const {
     onMain();
-    const auto modOrder = mods(*host.modList(), true);
+    const auto modOrder = inventory::mods(*host.modList(), true);
     auto& list = *host.pluginList();
     auto names = list.pluginNames();
-    std::sort(names.begin(), names.end(), [](const auto& a, const auto& b) { return a.toUcs4() < b.toUcs4(); });
+    std::sort(names.begin(), names.end(), unicodeLess);
     QJsonArray pluginOrder;
     for (const auto& name : std::as_const(names))
-        pluginOrder.append(QJsonArray{name, active(list, name), list.priority(name), list.loadOrder(name)});
+        pluginOrder.append(QJsonArray{name, inventory::active(list, name), list.priority(name), list.loadOrder(name)});
     return {{"serverBootId", boot}, {"instanceId", instance}, {"profile", host.profileName()},
             {"profilePath", QDir::toNativeSeparators(QDir::cleanPath(host.profilePath()))},
             {"modCount", qint64(modOrder.size())}, {"modOrderSha256", orderDigest(modOrder)},

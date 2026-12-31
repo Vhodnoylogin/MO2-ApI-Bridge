@@ -1,13 +1,31 @@
 #include "main_jobs.h"
 #include <QDeadlineTimer>
 #include <QTimer>
+#include <QException>
 
 namespace bridge {
 namespace {
+http::Reply failure(std::exception_ptr error) {
+    // QtConcurrent wraps exceptions from worker threads in QUnhandledException.
+    // Preserve the same client error for native, queued and background reads.
+    while (error) {
+        try { std::rethrow_exception(error); }
+        catch (const QUnhandledException& e) { error = e.exception(); }
+        catch (const std::invalid_argument& e) {
+            return http::Reply::error(400, QString::fromUtf8(e.what()), "badRequest");
+        }
+        catch (...) { break; }
+    }
+    return http::Reply::error(500, "Bridge job failed", "bridgeFailure");
+}
+
 QFuture<http::Reply> run(const MainJobs::Async& task) {
-    try { return task(); }
-    catch (const std::invalid_argument& e) { return ready(http::Reply::error(400, QString::fromUtf8(e.what()), "badRequest")); }
-    catch (...) { return ready(http::Reply::error(500, "Bridge job failed", "bridgeFailure")); }
+    try {
+        return task().onFailed([](const QUnhandledException& e) { return failure(e.exception()); })
+                     .onFailed([](const std::invalid_argument& e) {
+                         return http::Reply::error(400, QString::fromUtf8(e.what()), "badRequest");
+                     });
+    } catch (...) { return ready(failure(std::current_exception())); }
 }
 
 struct Job {

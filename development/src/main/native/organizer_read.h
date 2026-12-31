@@ -7,6 +7,7 @@
 namespace MOBase { class IOrganizer; }
 
 namespace bridge {
+class Catalog;
 // MO2 calls are confined to the Qt thread. Verification samples the mapping
 // twice, with a bounded hash pass on a separate thread between observations.
 class OrganizerRead final : public QObject {
@@ -15,6 +16,7 @@ public:
     OrganizerRead(MOBase::IOrganizer& organizer, QString instanceId, QString serverBootId,
                   Mutation mutation, QObject* parent);
     QJsonObject snapshot() const;
+    QFuture<QJsonObject> query(const QString& path, const QJsonObject& args, const Catalog& messages);
     QJsonObject lookup(const QJsonObject& body) const;
     QFuture<QJsonObject> verify(const QJsonObject& body, qint64 budget, int timeoutMs);
 private:
