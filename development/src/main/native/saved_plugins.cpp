@@ -1,32 +1,9 @@
 #include "saved_plugins.h"
+#include "text.h"
 #include <QHash>
 #include <QSet>
 
-#include <algorithm>
-
 namespace research {
-namespace {
-// Qt simple case folding does not expand names such as Straße to strasse.
-QString folded(const QString& name) {
-    struct Mapping { char32_t code; char32_t text[4]; };
-    static constexpr Mapping mappings[] = {
-#include "casefold.inc"
-    };
-    QString key;
-    key.reserve(name.size());
-    for (char32_t ch : name.toUcs4()) {
-        if (ch < 128) {
-            key.append(QChar(static_cast<char16_t>(ch >= 'A' && ch <= 'Z' ? ch + 32 : ch)));
-            continue;
-        }
-        auto it = std::lower_bound(std::begin(mappings), std::end(mappings), ch,
-            [](const Mapping& m, char32_t value) { return m.code < value; });
-        if (it != std::end(mappings) && it->code == ch) key += QString::fromUcs4(it->text);
-        else key += QString::fromUcs4(&ch, 1);
-    }
-    return key;
-}
-}
 QJsonArray savedPlugins(const QJsonObject& documents, const QString& game) {
     const bool se = game == "Skyrim Special Edition";
     const bool vr = game == "Skyrim VR";

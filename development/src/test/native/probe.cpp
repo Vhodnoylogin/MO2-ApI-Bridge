@@ -2,6 +2,9 @@
 #include <iplugininstallersimple.h>
 #include <QMessageBox>
 #include <QThread>
+#include <QJsonArray>
+#include <QJsonObject>
+#include "live.h"
 
 namespace {
 template<class Interface>
@@ -9,7 +12,16 @@ class Probe : public Interface {
 public:
     bool init(MOBase::IOrganizer* host) override {
         organizer = host;
-        return host != nullptr;
+        if (!host) return false;
+        if (!live::requested()) return true;
+#ifdef BRIDGE
+        if (!host->onAboutToRun([](const QString&) { return false; })) return false;
+        return host->onUserInterfaceInitialized([host](QMainWindow* window) {
+            live::exercise(*host, window);
+        });
+#else
+        return true;
+#endif
     }
     QString author() const override { return "Vhodnoylogin"; }
     QString description() const override { return "Bridge ABI probe (development only)"; }
@@ -26,6 +38,13 @@ class InstallerProbe final : public Probe<MOBase::IPluginInstallerSimple> {
     Q_PLUGIN_METADATA(IID "com.tannin.ModOrganizer.PluginInstallerSimple/1.0")
     Q_INTERFACES(MOBase::IPlugin MOBase::IPluginInstaller MOBase::IPluginInstallerSimple)
 public:
+    bool init(MOBase::IOrganizer* host) override {
+        if (!Probe::init(host)) return false;
+        return !live::requested() || host->onUserInterfaceInitialized([this](QMainWindow* main) {
+            if (main) main->setProperty("Bridge Installer Probe",
+                manager() != nullptr && parentWidget() == main && organizer->isPluginEnabled(this));
+        });
+    }
     QString name() const override { return "Bridge Installer Probe"; }
     unsigned int priority() const override { return 0; }
     bool isManualInstaller() const override { return false; }
@@ -62,6 +81,20 @@ public:
             const auto enabled = organizer->pluginSetting(name(), "resolveMaster");
             const auto path = enabled.toBool() ? organizer->resolvePath("Skyrim.esm")
                                                : QStringLiteral("(disabled)");
+            if (live::requested()) {
+                if (!parentWidget()) return;
+                QJsonArray files;
+                for (const auto& rel : {"BridgeNative/тест.txt", "BridgeNative/removed.txt",
+                                        "BridgeNative/absent.txt", "BridgeNative/override.txt"}) {
+                    files.append(QJsonObject{{"path", rel}, {"real", organizer->resolvePath(rel)},
+                        {"origins", QJsonArray::fromStringList(organizer->getFileOrigins(rel))}});
+                }
+                QJsonObject data{{"profile", organizer->profileName()}, {"master", path},
+                    {"setting", QJsonValue::fromVariant(enabled)}, {"files", files},
+                    {"enabled", organizer->isPluginEnabled(name())}};
+                parentWidget()->setProperty(name().toUtf8().constData(), data);
+                return;
+            }
             QMessageBox box(parentWidget());
             box.setWindowTitle(name());
             box.setTextFormat(Qt::PlainText);

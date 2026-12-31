@@ -32,7 +32,43 @@ probe DLLs nor plugins.exe link Python. Set PATH to include the MO2 root and
 its dlls directory, then run with the same reference Python:
 
     python -B -I development/src/test/native/compare_plugins.py target/native/plugins.exe 'D:\path\MO2'
+    python -B -I development/src/test/native/compare_documents.py target/native/plugins.exe 'D:\path\MO2'
+    python -B -I development/src/test/native/check_channel.py target/native/channel.exe 'D:\path\Skyrim Dashboard'
 
 The test reads installed Research and saved profiles. Python supplies parsed
 documents and expected rows. C++ independently merges the lists and classifies
 each plugin. No profile writes or live VFS calls are made.
+
+The second comparison supplies raw bytes, including malformed inputs. The
+third test uses the installed Launch Queue decoder and five event subscriptions
+in one process. It never requests a reservation or opens the queue database.
+The build runs monitor.exe against synthetic Qt rows, including a duplicate
+empty pause, a resumed transfer, ambiguous translation and a single-row
+progress update in a 1,200-row list.
+
+## Live ABI test
+
+Use a new private base directory with a name starting with `native-test-`
+and a profile called `Bridge Native`. Reserve the stand through Launch Queue
+before staging any files. Keep the real edition and game paths. Use offline
+mode, a private empty downloads directory and a temporary plugin blacklist
+containing plugin_python. Copy the three probe DLLs into plugins. Use the
+default directory names under the private base. Never use a player profile.
+
+Enable Lower and Higher (Higher wins) and disable Disabled. Give all three a
+`BridgeNative/тест.txt` and `BridgeNative/override.txt`. Add the latter to
+overwrite. Only Disabled has `BridgeNative/removed.txt`. Set resolveMaster
+true for Bridge Probe and false for Bridge Research Probe. Pass the absolute
+private base as MO2_BRIDGE_PROBE_ROOT **only to this MO2 process**.
+
+The test driver invokes both actual tool menu actions in Qt. The tools send
+their observations to the driver in place of modal message boxes. It records
+the installer manager binding, both settings, profile, master, resolved paths
+and ordered origins in result.json. Check the Qt version, IDs, queue status
+and the PID and creation time against the owned process. Compare serverBootId,
+instanceId and the idle sequence with Launch Queue downloads. Only then write
+close.json containing action=close, pid, boot and seq in the private base.
+The driver rechecks the window, paths, downloads and sequence before calling
+close once. This is a test handshake, not a production /window implementation.
+Verify the exit, restore originals and close the reservation. Keep any
+incomplete recovery intact. Do not run a game or use the probes for installs.
