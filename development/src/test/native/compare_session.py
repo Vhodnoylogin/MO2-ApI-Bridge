@@ -108,6 +108,25 @@ def guarded_close(port, full_token, process, session, read):
             sleep(0.01)
         return full("/operations?id=" + reply["operation"]["id"])
 
+    # A concurrent monitor can arrive before the new process has a handle.
+    # Absence from the list at that point must not enable a close.
+    read("/procs", expect=403)
+    command("begin-run")
+    starting = full("/procs")
+    assert starting["procs"] == [] and starting["running"] == 0
+    assert starting["mutation"] == dict(op="run", serverBootId=session["serverBootId"])
+    full("/windows", status=400)
+    full("/window", body(), 400)
+    assert read("/ping")["closeCalls"] == 0
+    command("end-run")
+    for conflict in ("earlier-run", "other-mutation"):
+        command(conflict)
+        full("/procs", status=400)
+        full("/window", body(), 400)
+        command("end-run")
+    assert "mutation" not in full("/procs")
+    assert read("/ping")["closeCalls"] == 0
+
     change = {k: v for k, v in body().items() if k in
               ("expectedServerBootId", "expectedInstance", "expectedProfile", "operationId", "iUnderstandTheRisk")}
     read("/profiles/select", change, 403)

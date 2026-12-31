@@ -28,6 +28,7 @@ int main(int argc, char** argv) {
     MutationGate mutations;
     Host host;
     host.fresh = {{"/test/async", http::Access::Research}};
+    host.queries = {{"/procs", http::Access::Full}, {"/windows", http::Access::Full}};
     host.changes = {{"/profiles/select", "profileSelect"}};
     int accepted = 0;
     host.write = [&](const Change& change) {
@@ -35,7 +36,9 @@ int main(int argc, char** argv) {
         if (auto blocked = change.danger(); !blocked.isEmpty()) return QtFuture::makeReadyValueFuture(blocked);
         return QtFuture::makeReadyValueFuture(QJsonObject{{"accepted", ++accepted}});
     };
-    host.read = [](const QString&, const QJsonObject& request) {
+    host.read = [](const QString& path, const QJsonObject& request) {
+        if (path == "/procs" || path == "/windows")
+            return QtFuture::makeReadyValueFuture(QJsonObject{{"procs", QJsonArray{}}, {"running", 0}});
         return QtConcurrent::run([request]() -> QJsonObject {
             if (request.value("unexpected").toBool()) throw std::runtime_error("private");
             if (!request.contains("success")) throw std::invalid_argument("Invalid snapshot rows");
@@ -71,8 +74,13 @@ int main(int argc, char** argv) {
     std::cout << port << std::endl;
     auto* waiter = QThread::create([&] {
         std::string command;
+        MutationGate::Hold held;
         while (std::getline(std::cin, command) && command != "quit") {
-            if (command == "change") events.add("profiles.changed");
+            if (command == "begin-run") held = mutations.acquire("run", options.boot);
+            else if (command == "earlier-run") held = mutations.acquire("run", "earlier");
+            else if (command == "other-mutation") held = mutations.acquire("install", options.boot);
+            else if (command == "end-run") held.reset();
+            else if (command == "change") events.add("profiles.changed");
             else {
                 busy = command == "busy";
                 ++seq;

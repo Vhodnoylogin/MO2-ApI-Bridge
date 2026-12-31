@@ -159,6 +159,16 @@ QFuture<QJsonObject> Session::nativeRead(QString path, QJsonObject args) {
     if (!host.read) throw std::invalid_argument("Organizer reads unavailable");
     if (path == "/procs" || path == "/windows" || path == "/windows/modals") {
         expected(args, host.profile());
+        // The launch is registered on the Qt thread, after the HTTP thread
+        // has reserved the mutation. Let observers inspect the process list in
+        // this interval without permitting a window action or another launch.
+        const auto state = mutations.current().toObject();
+        if (path == "/procs" && state.value("op") == "run" && state.value("serverBootId") == options.boot) {
+            return host.read(path, args).then([state](QJsonObject snapshot) {
+                snapshot.insert("mutation", state);
+                return snapshot;
+            });
+        }
         if (!mutations.readable(options.boot)) throw std::invalid_argument("Bridge mutation active");
         return host.read(path, args);
     }
