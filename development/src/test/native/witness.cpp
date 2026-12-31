@@ -3,6 +3,8 @@
 #include <QAction>
 #include <QApplication>
 #include <QDialog>
+#include <QComboBox>
+#include <QJsonArray>
 #include <QElapsedTimer>
 #include <QDateTime>
 #include <QLabel>
@@ -91,6 +93,17 @@ class NativeWitness final : public MOBase::IPluginTool {
                 state["details"] = detail->toPlainText();
                 search->setText(item->text(2));
                 state["filtered"] = count->text();
+                if (QFileInfo::exists(root + "/mods/Lower/ParallaxGen_Diff.json")) {
+                    auto* selector = dialog->findChild<QComboBox*>("models");
+                    QJsonArray found;
+                    for (const char* term : {"alpha.nif", "тест.nif"}) {
+                        search->setText(QString::fromUtf8(term));
+                        if (selector && selector->isVisible())
+                            found.append(QJsonObject{{"count",selector->count()}, {"selected",selector->currentText()},
+                                                     {"details",detail->toPlainText()}});
+                    }
+                    state["pg"] = found;
+                }
                 search->clear();
             }
             stage = 3;

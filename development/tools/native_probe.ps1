@@ -25,14 +25,14 @@ try {
     lib.exe /nologo /machine:x64 /def:uibase.def /out:uibase.lib
     if ($LASTEXITCODE) { throw 'Import library failed' }
     $includes = @("-I$ui","-I$ui/game_features","-I$qt\include","-I.") + @('QtCore','QtGui','QtWidgets','QtConcurrent').ForEach({"-I$qt\include\$_"})
-    $flags = @('/nologo','/MD','/std:c++20','/EHsc','/utf-8','/Zc:__cplusplus','/permissive-','/DNOMINMAX','/DQT_NO_DEBUG')
+    $flags = @('/nologo','/MD','/O2','/std:c++20','/EHsc','/utf-8','/Zc:__cplusplus','/permissive-','/DNOMINMAX','/DQT_NO_DEBUG')
     $libs = @('/link',"/LIBPATH:$qt\lib",'Qt6Widgets.lib','Qt6Gui.lib','Qt6Core.lib','Qt6Concurrent.lib','uibase.lib')
     $native = "$src/../../main/native"
     $includes += "-I$native"
     $sources = @('download_state','download_channel','download_monitor','research_job','local_input','organizer_read','vfs_export',
                  'catalog','http_input','http_server','operations','json_wire','main_jobs',
                  'research_api','research_selection','session','guarded_close','text',
-                 'host_signals','host_controller','host_config','module_context','research_window','organizer_lists','plugin_graph','host_files',
+                 'host_signals','host_controller','host_config','module_context','research_window','research_details','organizer_lists','plugin_graph','host_files',
                  'mod_observation','mod_analysis','provenance','image_info','programs','program_settings','program_editor','request_values','window_info',
                  'profile_actions','change','order_evidence','plugin_markers','plugin_transitions','order_documents','plugin_actions','order_writer',
                  'native_refresh','mod_actions','install_paths','mod_removal','remove_ui','fomod','fomod_files','fomod_xml','archive_listing','archive_scan','fomod_live',
@@ -41,7 +41,7 @@ try {
                  'environment_input','environment_links','manager_bindings','environment_plan','managed_profile',
                  'environment_host','environment_service','guarded_file','environment_return','process_tree','launch_registry')
     $main = $sources.ForEach({"$native\$_.cpp"})
-    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','program_probe','order_probe','environment_probe','file_probe','process_probe','installer_probe','update_probe','update_service_probe','benign_tool').ForEach({"$src\$_.cpp"})
+    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','model_probe','program_probe','order_probe','environment_probe','file_probe','process_probe','installer_probe','update_probe','update_service_probe','benign_tool').ForEach({"$src\$_.cpp"})
     cl.exe @flags @includes /MP4 /c @main @fixtures
     if ($LASTEXITCODE) { throw 'Native plugin compilation failed' }
     $hostObjects = $sources.ForEach({"$_.obj"}) + @('ws2_32.lib','user32.lib')
@@ -60,6 +60,8 @@ try {
     if ($LASTEXITCODE) { throw 'Native installer link failed' }
     cl.exe /nologo /LD witness.obj /Fe:witness.dll @libs /Brepro
     if ($LASTEXITCODE) { throw 'Native witness link failed' }
+    cl.exe /nologo model_probe.obj research_details.obj research_selection.obj catalog.obj text.obj local_input.obj @libs
+    if ($LASTEXITCODE) { throw 'ParallaxGen view test link failed' }
     cl.exe /nologo progress_probe.obj @libs
     if ($LASTEXITCODE) { throw 'Installer window fixture link failed' }
     cl.exe /nologo host_config_check.obj @hostObjects @libs
@@ -111,6 +113,8 @@ try {
     cl.exe /nologo session_server.obj change.obj request_values.obj research_api.obj research_selection.obj session.obj guarded_close.obj text.obj local_input.obj research_job.obj main_jobs.obj operations.obj json_wire.obj @transport @libs
     if ($LASTEXITCODE) { throw 'Research HTTP fixture link failed' }
     $env:Path = "$hostDir;$hostDir\dlls;$env:Path"
+    .\model_probe.exe -platform offscreen -platformpluginpath "$qt/plugins/platforms" "$native/../plugin_mo2aibridge/locale"
+    if ($LASTEXITCODE) { throw 'ParallaxGen provider selection failed' }
     .\progress_probe.exe -platform offscreen -platformpluginpath "$qt/plugins/platforms"
     if ($LASTEXITCODE) { throw 'Installer window test failed' }
     .\file_probe.exe

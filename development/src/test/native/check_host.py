@@ -385,11 +385,24 @@ def run(base, client_root, reference, pid, port, key_path):
     assert encode(gui['result']) == encode(actual)
     row, = actual['profiles']
     rows = row['findings']
+    if (base / 'mods/Lower/ParallaxGen_Diff.json').is_file():
+        sys.path.insert(0, str(Path(__file__).parent))
+        import model_fixture
+        assert caps['research']['pgDifferenceFilters'] == ['q']
+        model_fixture.check(lambda suffix, status: api(route + suffix, expected=status), 'compatibility', actual)
+        for i, model in enumerate(model_fixture.FILES):
+            selected = ui['pg'][i]
+            assert selected['count'] == 1 and selected['selected'].endswith(model)
+            assert model in selected['details'] and 'Disabled' in selected['details']
+            assert 'CRC32' in selected['details'] and 'research.' not in selected['details']
     assert len(rows) == ui['rows'] and ui['count'] == f'{len(rows)} / {len(rows)}'
     if rows:
         assert rows[0]['subject'] == ui['subject'] and rows[0]['rule'] == ui['rule']
         advice = actual['recommendations'][ui['rule']]
-        assert ui['details'].startswith(advice + '\n\n') and json.loads(ui['details'][len(advice):]) == rows[0]
+        if rows[0].get('modelIndices'):
+            assert 'CRC32' in ui['details'] and 'Disabled' in ui['details']
+        else:
+            assert ui['details'].startswith(advice + '\n\n') and json.loads(ui['details'][len(advice):]) == rows[0]
         page = api(route + '&select=/profiles/0/findings&q=' + ui['rule'])
         assert ui['filtered'] == f'{page["total"]} / {len(rows)}'
     if 'worstAt' in ui:

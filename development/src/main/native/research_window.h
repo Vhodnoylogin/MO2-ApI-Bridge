@@ -9,10 +9,10 @@ class QLineEdit;
 class QComboBox;
 class QProgressBar;
 class QTreeWidget;
-class QPlainTextEdit;
 class QPushButton;
 
 namespace bridge {
+class FindingDetails;
 class ProfileAnalysis final : public QDialog {
 public:
     using Service = std::function<ResearchApi*()>;
@@ -34,7 +34,7 @@ private:
     QComboBox* level;
     QProgressBar* progress;
     QTreeWidget* table;
-    QPlainTextEdit* details;
+    FindingDetails* details;
     QPushButton *copy, *action;
     void finish(const QString& message);
     void poll();

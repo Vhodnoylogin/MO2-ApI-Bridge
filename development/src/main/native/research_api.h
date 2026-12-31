@@ -51,8 +51,10 @@ private:
 };
 
 // The menu and HTTP API use the same matching rules and source row indexes.
+QString crcLabel(const QJsonValue& number);
+QJsonArray findingModels(const QJsonObject& finding, const QJsonObject& profile);
 QJsonArray matching(const QJsonArray& rows, const QString& level, const QString& text,
-                    QHash<qsizetype, QString>* cache = nullptr);
+                    const QJsonObject& profile = {}, QHash<qsizetype, QString>* cache = nullptr);
 QJsonObject selectReport(QJsonObject job, const QJsonObject& args);
 void validateResearch(const QJsonObject& body, const Catalog& catalog);
 QStringList requestedPaths(const QJsonArray& paths, const Catalog& catalog, int limit = 256);

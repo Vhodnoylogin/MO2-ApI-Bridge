@@ -6,7 +6,8 @@
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
-#include <QPlainTextEdit>
+#include "research_details.h"
+#include <QSignalBlocker>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSplitter>
@@ -22,7 +23,9 @@ QString firstString(const QJsonObject& item, std::initializer_list<const char*> 
     }
     return {};
 }
-QString evidence(const QJsonObject& row) {
+QString evidence(const QJsonObject& row, const Catalog& messages) {
+    const auto models = row.value("modelIndices").toArray();
+    if (!models.isEmpty()) return messages("research.modelCount", {{"count", QString::number(models.size())}});
     const auto samples = row.value("examples").toArray();
     QStringList parts;
     if (!samples.isEmpty()) {
@@ -85,9 +88,7 @@ ProfileAnalysis::ProfileAnalysis(QWidget* main, Catalog strings, Service getServ
     table->setColumnWidth(0, 110);
     table->setColumnWidth(2, 205);
     table->setColumnWidth(3, 240);
-    details = new QPlainTextEdit(split);
-    details->setReadOnly(true);
-    details->setObjectName("evidence");
+    details = new FindingDetails(split, messages);
     split->setSizes({250, 125});
     layout->addWidget(split, 1);
     auto* buttons = new QHBoxLayout;
@@ -121,7 +122,7 @@ void ProfileAnalysis::start() {
     table->clear();
     count->clear();
     searchCache.clear();
-    details->clear();
+    details->reset();
     identity->clear();
     search->clear();
     level->setCurrentIndex(0);
@@ -201,7 +202,7 @@ void ProfileAnalysis::showReport(const QJsonObject& result) {
     for (const auto& value : std::as_const(rows)) {
         const auto finding = value.toObject();
         items.append(new QTreeWidgetItem(QStringList{messages("research." + finding.value("level").toString()),
-            finding.value("subject").toString(), finding.value("rule").toString(), evidence(finding)}));
+            finding.value("subject").toString(), finding.value("rule").toString(), evidence(finding, messages)}));
     }
     table->addTopLevelItems(items);
     filter();
@@ -209,7 +210,10 @@ void ProfileAnalysis::showReport(const QJsonObject& result) {
 
 void ProfileAnalysis::filter() {
     if (report.isEmpty()) return;
-    const auto indexes = matching(rows, level->currentData().toString(), search->text(), &searchCache);
+    const auto profileRow = report.value("profiles").toArray().first().toObject();
+    const auto indexes = matching(rows, level->currentData().toString(), search->text(), profileRow, &searchCache);
+    // Recompute the linked models even if Qt keeps the same current group.
+    const QSignalBlocker block(table);
     int match = 0;
     for (int i = 0; i < rows.size(); ++i) {
         const bool visible = match < indexes.size() && indexes.at(match).toInt() == i;
@@ -220,10 +224,13 @@ void ProfileAnalysis::filter() {
     count->setText(QString("%1 / %2").arg(match).arg(rows.size()));
     auto* first = match ? table->topLevelItem(indexes.first().toInt()) : nullptr;
     table->setCurrentItem(first);
-    if (first) table->scrollToItem(first);
+    if (first) {
+        table->scrollToItem(first);
+        describe();
+    }
     else {
         const auto issues = report.value("projectionIssues").toArray();
-        details->setPlainText(issues.isEmpty() ? messages("research.empty") : pretty(QJsonDocument(issues)));
+        details->reset(issues.isEmpty() ? messages("research.empty") : pretty(QJsonDocument(issues)));
     }
 }
 
@@ -232,6 +239,6 @@ void ProfileAnalysis::describe() {
     if (index < 0 || index >= rows.size()) return;
     const auto row = rows.at(index).toObject();
     const auto advice = report.value("recommendations").toObject().value(row.value("rule").toString()).toString();
-    details->setPlainText(advice + "\n\n" + pretty(QJsonDocument(row)));
+    details->display(row, report.value("profiles").toArray().first().toObject(), advice, search->text());
 }
 }

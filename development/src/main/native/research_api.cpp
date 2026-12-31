@@ -52,7 +52,8 @@ QJsonObject ResearchPackage::capabilities() const {
             {"version", ok ? QJsonValue(version) : QJsonValue(QJsonValue::Null)}, {"requiredVersion", version},
             {"manifestSha256", ok ? QJsonValue(manifest) : QJsonValue(QJsonValue::Null)},
             {"protocolVersion", 2}, {"modes", QJsonArray{"saved", "project", "observe", "generators", "compatibility", "downloads"}},
-            {"findingFilters", QJsonArray{"level", "q"}}, {"maxPaths", 256}, {"maxArchives", 256},
+            {"findingFilters", QJsonArray{"level", "q"}}, {"pgDifferenceFilters", QJsonArray{"q"}},
+            {"maxPaths", 256}, {"maxArchives", 256},
             {"timeoutSec", Timeout}, {"compatibilityTimeoutSec", CompatibilityTimeout},
             {"maxCompatibilityBytes", 64 << 20}, {"history", History}, {"maxMessageBytes", 16 << 20}};
 }

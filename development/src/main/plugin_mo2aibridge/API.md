@@ -294,6 +294,35 @@ uses `source:"saved"` and `liveVerified:false`. Use `observe` separately for act
    A failure to read a stable version of inputs can fail the job without a report.
    A complete static read does not certify that the game will start or mods will work together.
 
+### ParallaxGen model sources
+
+In a compatibility finding, `pgManifest` indexes the profile's `generators.pg.manifests`.
+Each index in `modelIndices` refers to that manifest's `differences` array. Both start at zero.
+Read the full record through the same job. To inspect the first profile's first PG manifest,
+request `GET /research/status?id=<id>&select=/profiles/0/generators/pg/manifests/0/differences&offset=0&limit=25`.
+For a `generators` job use `/pg/manifests/0/differences`. That mode only checks loose files.
+Use `compatibility` to include BSA members.
+
+* `inputProvider` is the predicted source excluding the PG layer under review.
+  `winnerProvider` is the predicted winner with that layer included. A missing source
+  is `null`. A known provider can have a `null` checksum if reading failed.
+* `originalMatches` lists other installed copies at the same normalized Data path
+  with `crc32 == expectedOriginal`. Each entry identifies the `source`, `layer`,
+  `enabled`, `priority`, CRC32 and, for an archive member, `archive`.
+  `relation` distinguishes `overridden`, `overriddenArchive` (same archive name),
+  `disabled`, `unlisted`, `underLoose`, `earlierArchive` and `unmounted`.
+  BSA order is inferred separately from mod priority.
+* `matchSummary` counts distinct paths, including `withMatches` and `byRelation`.
+  One path can have several kinds of matches. Check `pg.matchScope` (`loose` or
+  `looseAndBsa`) and `pg.matchesComplete` before interpreting an empty list.
+  Inspect `issues` and `alternativeIssues` in the generator report for limitations.
+  A match never changes the original verdict or proves which copy the generator used.
+
+When `capabilities.research.pgDifferenceFilters` contains `q`, add `&q=example.nif`
+to either differences selector. Search accepts mod names, archives and CRC32 in
+decimal or eight hexadecimal digits. Filtered pages retain `sourceIndices` into the
+full array. `level` applies only to findings. A finding search includes its linked models.
+
 ### Result selection and limits
 
 `select=summary` returns the schema, top-level fields and list counts without the report.

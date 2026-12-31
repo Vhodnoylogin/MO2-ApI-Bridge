@@ -15,6 +15,7 @@ from urllib.parse import urlencode
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compare_worker import encode, env, exe, fixture, instance, ref, worker
 from compare_http import call, request, pkg
+import model_fixture
 
 reference = import_module(pkg.__name__ + ".research_jobs")
 server = exe.parent.parent / "native/session_server.exe"
@@ -157,6 +158,7 @@ def exercise(root, first, second, stage, manifest):
             return api(port, token, path, data, expect)
 
         session = check_session(port, token, first.name)
+        assert session["capabilities"]["research"]["pgDifferenceFilters"] == ["q"]
         invalid = http("/test/async", {}, 400)
         assert invalid["error"] == "Invalid snapshot rows"
         assert "private" not in str(http("/test/async", {"unexpected": True}, 500))
@@ -198,6 +200,10 @@ def exercise(root, first, second, stage, manifest):
             result = report["result"]
             expected = worker.analyze(instance=str(root), roots=previous["paths"], request=body, previous=previous)
             assert encode(result) == encode(expected), mode
+            if mode in ("generators", "compatibility"):
+                def fetch(suffix, status):
+                    return http("/research/status?id=" + job["id"] + suffix, expect=status)
+                model_fixture.check(fetch, mode, result)
             expected_summary = dict(mode=mode, result=expected)
             reference._select(expected_summary, dict(select="summary"))
             actual = column(http, job, select="summary")["summary"]
@@ -282,6 +288,7 @@ if __name__ == "__main__":
                     Path(paths[name]).mkdir(exist_ok=True)
                 for mod in ("Lower", "Higher", "Disabled"):
                     (Path(paths["mods"]) / mod).mkdir(exist_ok=True)
+                model_fixture.seed(Path(paths['mods']))
                 exercise(root, a, b, directory, manifest)
         else:
             full(instance, directory, Path(sys.argv[3]), *sys.argv[4:])

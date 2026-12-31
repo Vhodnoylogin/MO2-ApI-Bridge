@@ -12,7 +12,15 @@ QString normalize(QString value) { return research::folded(value.replace('\\', '
 void collect(const QJsonValue& node, QStringList& parts) {
     if (node.isObject()) {
         const auto object = node.toObject();
-        for (const auto& item : object) collect(item, parts);
+        static const QSet<QString> checksumKeys{"crc32", "expectedOriginal", "actualOriginal",
+                                                "expectedPatched", "actualPatched", "actualWinner"};
+        for (auto it = object.begin(); it != object.end(); ++it) {
+            if (checksumKeys.contains(it.key())) {
+                const auto hex = crcLabel(it.value());
+                if (!hex.isEmpty()) parts.append(hex);
+            }
+            collect(it.value(), parts);
+        }
     } else if (node.isArray()) {
         for (const auto& item : node.toArray()) collect(item, parts);
     } else if (node.isBool()) parts.append(node.toBool() ? "True" : "False");
@@ -74,8 +82,29 @@ QJsonObject summary(const QString& mode, const QJsonObject& result) {
 }
 }
 
+QString crcLabel(const QJsonValue& number) {
+    const auto crc = number.toInteger(-1);
+    if (crc < 0 || crc > 0xffffffffLL) return {};
+    return QString::number(crc, 16).rightJustified(8, '0').toUpper();
+}
+
+QJsonArray findingModels(const QJsonObject& finding, const QJsonObject& profile) {
+    const auto index = finding.value("pgManifest").toInteger(-1);
+    if (index < 0) return {};
+    const auto manifests = profile.value("generators").toObject().value("pg").toObject().value("manifests").toArray();
+    if (index >= manifests.size()) return {};
+    const auto rows = manifests.at(index).toObject().value("differences").toArray();
+    QJsonArray models;
+    for (const auto& value : finding.value("modelIndices").toArray()) {
+        const auto position = value.toInteger(-1);
+        if (position < 0 || position >= rows.size() || !rows.at(position).isObject()) return {};
+        models.append(rows.at(position));
+    }
+    return models;
+}
+
 QJsonArray matching(const QJsonArray& rows, const QString& level, const QString& text,
-                    QHash<qsizetype, QString>* cache) {
+                    const QJsonObject& profile, QHash<qsizetype, QString>* cache) {
     static const QSet<QString> levels{"error", "risk", "review", "gap"};
     if (!level.isEmpty() && !levels.contains(level)) bad("Expected a compatibility finding level");
     const auto query = normalize(text.trimmed());
@@ -89,6 +118,7 @@ QJsonArray matching(const QJsonArray& rows, const QString& level, const QString&
             else {
                 QStringList parts;
                 collect(row, parts);
+                if (!profile.isEmpty()) collect(findingModels(row.toObject(), profile), parts);
                 contents = normalize(parts.join('\n'));
                 if (cache) cache->insert(i, contents);
             }
@@ -105,11 +135,23 @@ QJsonObject selectReport(QJsonObject job, const QJsonObject& args) {
     const auto pointer = args.value("select").toString();
     const bool filtering = args.contains("level") || args.contains("q");
     const bool paging = args.contains("offset") || args.contains("limit");
+    QJsonObject profile;
     if (filtering) {
         const auto parts = pointer.split('/');
-        if (mode != "compatibility" || parts.size() != 4 || !parts.first().isEmpty() || parts.at(1) != "profiles" ||
-            !decimal(parts.at(2)) || parts.at(3) != "findings")
-            bad("Finding filters require select=/profiles/<index>/findings in compatibility");
+        const bool scoped = mode == "compatibility" && parts.size() >= 4 && parts.first().isEmpty() &&
+                            parts.at(1) == "profiles" && decimal(parts.at(2));
+        if (scoped && parts.size() == 4 && parts.at(3) == "findings") {
+            profile = lookup(result, "/profiles/" + parts.at(2)).toObject();
+            if (args.contains("level") && args.value("level").toString().isEmpty())
+                bad("Expected a compatibility finding level");
+        } else {
+            const bool nested = scoped && parts.at(3) == "generators";
+            const int pos = nested ? 4 : 1;
+            if (args.contains("level") || (!nested && mode != "generators") || parts.size() != pos + 4 ||
+                !parts.first().isEmpty() || parts.at(pos) != "pg" || parts.at(pos+1) != "manifests" ||
+                !decimal(parts.at(pos+2)) || parts.at(pos+3) != "differences")
+                bad("Filter compatibility findings or search ParallaxGen differences with q");
+        }
     }
     if (pointer == "summary" && !paging) {
         job.insert("summary", summary(mode, result));
@@ -125,7 +167,7 @@ QJsonObject selectReport(QJsonObject job, const QJsonObject& args) {
         const auto rows = value.toArray();
         QJsonArray indices, selected, page;
         if (filtering) {
-            indices = matching(rows, args.value("level").toString(), args.value("q").toString());
+            indices = matching(rows, args.value("level").toString(), args.value("q").toString(), profile);
             job.insert("unfilteredTotal", rows.size());
         }
         const auto total = filtering ? indices.size() : rows.size();
