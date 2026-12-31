@@ -141,6 +141,19 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
     require(initial || (ticket->confirmed && layout.sameHost(ticket->prepared) && order == ticket->order),
             "Manager, profile or in-memory order changed");
     checkActivation(ticket);
+    if (initial && ticket->profile.reduction) {
+        // MO2 normally serializes the complete list (including forced masters
+        // and inactive registrations) at first launch. Have its own writer do
+        // this once in our selected copy before freezing the deployment proof.
+        require(writer && ticket->registered && !ticket->confirmed && layout.profile != ticket->before.profile &&
+                layout.profile != ticket->request.lease.source, "Cannot persist a non-test profile");
+        writer->record->stage("persistTestSelection");
+        ticket->profile.verify(layout, ticket->request.lease, true);
+        ui.persistSelection(layout);
+        check(ticket, writer);
+        require(layout.sameHost(ui.sample()) && order == ui.order(), "MO2 changed while saving test profile order");
+        checkActivation(ticket);
+    }
     if (writer) writer->record->stage("checkEnvironment");
     return QtConcurrent::run([layout, profile = ticket->profile, lease = ticket->request.lease,
                               registry = ticket->registry, plugins = ticket->plugins] {

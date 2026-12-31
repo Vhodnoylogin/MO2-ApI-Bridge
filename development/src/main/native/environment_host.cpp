@@ -5,6 +5,9 @@
 #include "host_files.h"
 #include "organizer_read.h"
 #include "organizer_lists.h"
+#include "order_documents.h"
+#include <game_features/gameplugins.h>
+#include <game_features/igamefeatures.h>
 #include <imodinterface.h>
 #include <ipluginlist.h>
 #include "text.h"
@@ -301,6 +304,24 @@ Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignal
             profiles::registerTemporary(window, name, add, messages);
         },
         [&host, window](const Change& change, const QString& name) { choose(host, window, change, name); },
+        [&host](const Layout& layout) {
+            const auto root = profilePath(layout, layout.profile);
+            const auto active = [&] {
+                require(layout.gameId == "SkyrimSE" && layout.profile == host.profileName() &&
+                        research::localPath(host.profilePath()) == root, "Selected copy changed before writing order");
+            };
+            active();
+            const auto* features = host.gameFeatures();
+            const auto writer = features ? features->gameFeature<MOBase::GamePlugins>() : nullptr;
+            require(writer && host.pluginList(), "MO2 cannot persist the selected test profile");
+            const research::LocalFolder anchor(root);
+            for (const auto* leaf : {"plugins.txt", "loadorder.txt"})
+                order::Document(join(root, leaf)).replaceable();
+            writer->writePluginLists(host.pluginList());
+            active();
+            require(order::preservation(host).value("persisted") == true,
+                    "Saved plugin order differs from the selected test profile");
+        },
         config.verifyBytes
     };
 }

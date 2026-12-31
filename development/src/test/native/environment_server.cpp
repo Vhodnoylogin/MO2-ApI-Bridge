@@ -23,6 +23,7 @@ void put(const QString& path, const QByteArray& data) {
 struct Model {
     Layout layout;
     QString temporary;
+    QJsonObject selectedOrder;
     explicit Model(const QString& root, bool vr) {
         auto& h = layout;
         h.instance = identifier();
@@ -108,7 +109,9 @@ struct Model {
             },
             [this] { return !QFile::exists(join(layout.game, "simulated-running")); },
             [this] { return capture(); },
-            [this] { return orderFiles(layout, layout.profile); },
+            // Host order is read from the loaded lists. A writer normalizing
+            // the on-disk representation must not mutate the in-memory order.
+            [this] { return layout.profile == temporary ? selectedOrder : orderFiles(layout, layout.profile); },
             [this](const QJsonObject& body, const Change* writer) {
                 if (writer) writer->check();
                 require(body.value("expectedInstance") == layout.instance &&
@@ -152,7 +155,21 @@ struct Model {
             [this](const Change& change, const QString& name) {
                 change.check();
                 require(name == "Original" || name == temporary, "Unexpected profile switch");
+                selectedOrder = orderFiles(layout, name);
                 layout.profile = name;
+            },
+            [this](const Layout& active) {
+                require(active.profile == temporary && layout.profile == temporary && layout.gameId == "SkyrimSE",
+                        "Cannot write outside the reduced SE profile");
+                if (!QFile::exists(join(layout.plugins, "simulate-plugin-write"))) return;
+                const auto folder = profilePath(layout, temporary);
+                const auto write = [&](const QString& name, const QByteArray& contents) {
+                    QFile file(join(folder, name));
+                    require(file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::ExistingOnly) &&
+                            file.write(contents) == contents.size(), "Failed to save test order");
+                };
+                write("loadorder.txt", "Skyrim.esm\r\nUpdate.esm\r\nBase.esm\r\nUse.esp\r\nInactive.esl\r\n");
+                write("plugins.txt", "*Base.esm\r\n*Use.esp\r\nInactive.esl\r\n");
             },
             1024 // deliberately small aggregate VFS byte budget
         };

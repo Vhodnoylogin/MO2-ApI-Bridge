@@ -51,6 +51,7 @@ struct Adapter {
     std::function<void(PassiveSettings&)> resume;
     std::function<void(const QString&, bool, const Catalog&)> registration;
     std::function<void(const Change&, const QString&)> select;
+    std::function<void(const Layout&)> persistSelection;
     qint64 verifyBytes;
 };
 Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignals& hooks,

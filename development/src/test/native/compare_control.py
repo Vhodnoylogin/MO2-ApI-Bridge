@@ -351,7 +351,38 @@ def reduction(api, first, profiles, edition):
     result = api('environment/restore', body(first, target, request['leaseId']))
     assert result['evidence']['profile'] == profile and result['evidence']['profileRestored']
     assert not folder.exists() and before == contents(profiles)
-    print('SE pinned source, projection, live mismatch rollback, save pair and restoration OK')
+    # MO2 2.5.2 writes the active order in its own format at startApplication.
+    # Projected hashes describe the earlier subset, not that final representation.
+    trigger = profiles.parent/'plugins/simulate-plugin-write'
+    trigger.touch(exist_ok=False)
+    try:
+        second = dict(body(first), **fields)
+        ready = api('environment/prepare', second)
+        assert ready['ready'] and ready['evidence']['profile']['copiedProfileMods'] == profile['copiedProfileMods'], ready
+        written = dict(expected)
+        written['plugins.txt'] = b'*Base.esm\r\n*Use.esp\r\nInactive.esl\r\n'
+        written['loadorder.txt'] = b'Skyrim.esm\r\nUpdate.esm\r\nBase.esm\r\nUse.esp\r\nInactive.esl\r\n'
+        assert ready['evidence']['profileOrder'] == {k: sha256(v).hexdigest() for k, v in written.items()}
+
+        def auth():
+            return api('test/authorize', body(first, target, second['leaseId']))['ready']
+
+        assert auth()
+        for leaf in ('plugins.txt', 'loadorder.txt'):
+            path = folder/leaf
+            assert path.read_bytes() == written[leaf]
+            try:
+                path.write_bytes(written[leaf] + b'# changed since prepare\r\n')
+                assert not auth() and not api('environment')['ready']
+                assert path.read_bytes() == written[leaf] + b'# changed since prepare\r\n'
+            finally:
+                path.write_bytes(written[leaf])
+            assert auth()
+        assert api('environment/restore', body(first, target, second['leaseId']))['ready']
+        assert not folder.exists() and before == contents(profiles)
+    finally:
+        trigger.unlink()
+    print('SE pinned source, projection, native order, late drift, save pair and restoration OK')
 
 
 def client_check(api, port, token, first, profiles, edition):

@@ -165,6 +165,10 @@ order change or registration of an unknown plugin blocks preparation.
 On prepare and restore, compare `evidence.profile.copiedProfileMods` to
 your intent. Its `sourceHashes` identify the donor. The `projectedHashes`
 identify the three generated documents before MO2 selects the copy.
+During preparation MO2 writes the selected copy's plugin lists in its own
+format, including required masters and inactive registrations. The host
+checks the result against MO2 and pins those bytes in `evidence.profileOrder`.
+A later change still blocks a launch or a save checkpoint.
 `enabledMods` and `enabledPlugins` list the requested names in the order
 of the source documents. The sibling field `additionalPrimaryPlugins`
 lists forced active plugins outside the request using the spelling from
