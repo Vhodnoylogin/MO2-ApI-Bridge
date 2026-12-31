@@ -7,4 +7,5 @@ inline bool requested() {
     return !qEnvironmentVariableIsEmpty("MO2_BRIDGE_PROBE_ROOT");
 }
 void exercise(MOBase::IOrganizer& organizer, QMainWindow* window);
+void research(MOBase::IOrganizer& organizer, QWidget* window);
 }

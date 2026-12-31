@@ -1,5 +1,4 @@
 #include "text.h"
-#include <QCryptographicHash>
 #include <QList>
 #include <QStringDecoder>
 #include <algorithm>
@@ -35,7 +34,4 @@ std::optional<QString> utf8(QByteArrayView raw, bool removeBom) {
     return value;
 }
 
-QString sha256(QByteArrayView bytes) {
-    return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
-}
 }

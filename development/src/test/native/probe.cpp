@@ -93,6 +93,10 @@ public:
                     {"setting", QJsonValue::fromVariant(enabled)}, {"files", files},
                     {"enabled", organizer->isPluginEnabled(name())}};
                 parentWidget()->setProperty(name().toUtf8().constData(), data);
+#ifdef RESEARCH
+                if (!qEnvironmentVariableIsEmpty("MO2_BRIDGE_PROBE_SHA256"))
+                    live::research(*organizer, parentWidget());
+#endif
                 return;
             }
             QMessageBox box(parentWidget());

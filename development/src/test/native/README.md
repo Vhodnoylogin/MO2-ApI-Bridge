@@ -15,7 +15,7 @@ In a dedicated SDK directory place these dependencies:
 * Extract [Qt Base 6.7.1 MSVC x64](https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_671/qt.qt6.671.win64_msvc2019_64/6.7.1-0-202405161205qtbase-Windows-Windows_10_22H2-MSVC2019-Windows-Windows_10_22H2-X86_64.7z)
   directly into the SDK directory. SHA-256
   35727e2f8836e5e2c6b060e1b8a6f2cf107ada1355a18645e62674633a27c6dd.
-  Use Core, Gui and Widgets dynamically (LGPL-3.0 option). Runtime DLLs
+  Use Core, Gui, Widgets and Concurrent dynamically (LGPL-3.0 option). Runtime DLLs
   come from the target MO2. No Qt binaries are copied to the output.
 
 Run from repository root in a clean target/native directory:
@@ -116,3 +116,23 @@ blacklisted during both runs. Both processes reached idle through the native
 channel, exited with code zero and released their reservations after restoration.
 An earlier SE setup stopped at edition selection and was discarded.
 This checks the ABI, not the production server or installation behavior.
+
+### Native Research integration checkpoint
+
+The later probe build also runs job.exe --test. All 14 private child
+process cases passed, including cancellation, timeout, bad digest, invalid
+replies and disallowed callbacks. The separate observe comparison matched
+34 reference conversations. The installed Python plugin remains unchanged.
+
+The extended live check is still pending on both editions. In the isolated
+fixture above, stage the separately built research_worker.exe directly in
+the private base, with its expected SHA-256 in MO2_BRIDGE_PROBE_SHA256
+on the owned MO2 process. The Research action will start saved, project,
+downloads, observe and a second observation with pins. The private driver
+supplies the session, events and idle boundary. Organizer snapshots and
+VFS lookups use the SDK. Before closing, run the following comparison:
+
+    python -B -I development/src/test/native/check_live.py 'D:\path\MO2' 'D:\path\native-test-...'
+
+The comparison replays the recorded native reads against installed Research.
+The BR-091 results above apply to the earlier probes only.

@@ -64,6 +64,11 @@ class Session final : public QObject {
             return;
         }
         if (step == names.size()) {
+            if (!qEnvironmentVariableIsEmpty("MO2_BRIDGE_PROBE_SHA256")) {
+                const auto jobs = window->property("Bridge Native Results");
+                if (!jobs.isValid()) return;
+                result.insert("research", jobs.toJsonObject());
+            }
             for (const auto& name : names) {
                 auto report = window->property(name.toUtf8().constData());
                 if (!report.isValid()) return;
@@ -102,6 +107,8 @@ public:
         result = {{"pid", QCoreApplication::applicationPid()}, {"boot", boot},
                   {"instance", QString::fromLatin1(instance)}, {"base", root},
                   {"version", host.appVersion().canonicalString()}, {"qt", qVersion()}};
+        window->setProperty("Bridge Native Instance", QString::fromLatin1(instance));
+        window->setProperty("Bridge Native Boot", boot);
         connect(&timer, &QTimer::timeout, this, [this] {
             try { poll(); }
             catch (...) { timer.stop(); qWarning("Bridge native fixture stopped"); }

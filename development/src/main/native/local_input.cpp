@@ -52,6 +52,12 @@ BY_HANDLE_FILE_INFORMATION metadata(HANDLE h, const QString& path) {
         fail("Expected an ordinary local file", path);
     return info;
 }
+FileStamp fileStamp(HANDLE h, const BY_HANDLE_FILE_INFORMATION& info) {
+    return {{info.dwVolumeSerialNumber, length(info.nFileIndexHigh, info.nFileIndexLow)},
+            static_cast<qint64>(length(info.nFileSizeHigh, info.nFileSizeLow)), timestamp(info.ftLastWriteTime),
+            timestamp(info.ftCreationTime), GetFileType(h) == FILE_TYPE_DISK &&
+                !(info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))};
+}
 }
 
 struct LocalFolder::Node {
@@ -170,14 +176,12 @@ FileStamp LocalFolder::stamp(const QString& name) const {
     Handle guard(h);
     BY_HANDLE_FILE_INFORMATION info{};
     if (!GetFileInformationByHandle(h, &info)) fail("Cannot inspect file identity", path);
-    return {{info.dwVolumeSerialNumber, length(info.nFileIndexHigh, info.nFileIndexLow)},
-            static_cast<qint64>(length(info.nFileSizeHigh, info.nFileSizeLow)), timestamp(info.ftLastWriteTime),
-            GetFileType(h) == FILE_TYPE_DISK &&
-                !(info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))};
+    return fileStamp(h, info);
 }
 
 namespace {
-std::optional<QByteArray> readLocalFile(const QString& path, qint64 limit, QCryptographicHash* hash) {
+std::optional<QByteArray> readLocalFile(const QString& path, qint64 limit, QCryptographicHash* hash,
+                                        const FileStamp* expected = nullptr, const QDeadlineTimer* deadline = nullptr) {
     const auto split = path.lastIndexOf('\\');
     if (split < 2 || !simple(QStringView(path).mid(split + 1)) || limit < 0)
         fail("Invalid file input", path);
@@ -192,11 +196,13 @@ std::optional<QByteArray> readLocalFile(const QString& path, qint64 limit, QCryp
     }
     Handle guard(h);
     const auto before = metadata(h, path);
+    if (expected && fileStamp(h, before) != *expected) fail("Input changed before read", path);
     const auto size = length(before.nFileSizeHigh, before.nFileSizeLow);
     if (size > static_cast<quint64>(limit)) fail("Input exceeds byte limit", path);
     constexpr quint64 chunk = 256 * 1024;
     QByteArray raw(static_cast<qsizetype>(hash ? qMin(chunk, size) : size), Qt::Uninitialized);
     for (quint64 offset = 0; offset < size;) {
+        if (deadline && deadline->hasExpired()) fail("Input time limit", path);
         const auto take = static_cast<DWORD>(qMin(chunk, size - offset));
         DWORD received = 0;
         char* where = raw.data() + (hash ? 0 : offset);
@@ -205,8 +211,7 @@ std::optional<QByteArray> readLocalFile(const QString& path, qint64 limit, QCryp
         offset += received;
     }
     const auto after = metadata(h, path);
-    if (size != length(after.nFileSizeHigh, after.nFileSizeLow) ||
-        timestamp(before.ftLastWriteTime) != timestamp(after.ftLastWriteTime))
+    if (fileStamp(h, before) != fileStamp(h, after))
         fail("Input changed during read", path);
     return hash ? QByteArray{} : std::move(raw);
 }
@@ -220,6 +225,13 @@ QString fileDigest(const QString& path, qint64 limit) {
 
 std::optional<QByteArray> readOptional(const QString& path, int limit) {
     return readLocalFile(path, limit, nullptr);
+}
+
+QString verifiedDigest(const QString& path, const FileStamp& expected, const QDeadlineTimer& deadline) {
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!readLocalFile(path, expected.size, &hash, &expected, &deadline) || deadline.hasExpired())
+        fail("Could not verify input", path);
+    return QString::fromLatin1(hash.result().toHex());
 }
 
 QByteArray readRequired(const QString& path, int limit) {

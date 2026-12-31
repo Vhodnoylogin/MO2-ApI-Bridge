@@ -1,6 +1,7 @@
 #pragma once
 #include <QByteArray>
 #include <QMap>
+#include <QDeadlineTimer>
 #include <QStringList>
 #include <memory>
 #include <optional>
@@ -20,7 +21,7 @@ struct DirectoryId {
 
 struct FileStamp {
     DirectoryId id;
-    qint64 size, modified;
+    qint64 size, modified, created;
     bool regular;
     bool operator==(const FileStamp&) const = default;
 };
@@ -51,6 +52,7 @@ bool validPart(QStringView name);
 QList<DirectoryEntry> children(const QString& directory);
 std::optional<QByteArray> readOptional(const QString& path, int limit = 4 * 1024 * 1024);
 QByteArray readRequired(const QString& path, int limit = 4 * 1024 * 1024);
+QString verifiedDigest(const QString& path, const FileStamp& expected, const QDeadlineTimer& deadline);
 
 // Retain a digest, including an explicit absent value, for each input.
 // Archive payloads are hashed incrementally and are never extracted.

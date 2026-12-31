@@ -18,16 +18,19 @@ try {
     @('LIBRARY uibase.dll','EXPORTS') + $exports | Set-Content -Encoding ascii uibase.def
     lib.exe /nologo /machine:x64 /def:uibase.def /out:uibase.lib
     if ($LASTEXITCODE) { throw 'Import library failed' }
-    $includes = @("-I$ui","-I$ui/game_features","-I$qt\include","-I.") + @('QtCore','QtGui','QtWidgets').ForEach({"-I$qt\include\$_"})
+    $includes = @("-I$ui","-I$ui/game_features","-I$qt\include","-I.") + @('QtCore','QtGui','QtWidgets','QtConcurrent').ForEach({"-I$qt\include\$_"})
     $flags = @('/nologo','/MD','/std:c++20','/EHsc','/utf-8','/Zc:__cplusplus','/permissive-','/DNOMINMAX','/DQT_NO_DEBUG')
-    $libs = @('/link',"/LIBPATH:$qt\lib",'Qt6Widgets.lib','Qt6Gui.lib','Qt6Core.lib','uibase.lib')
+    $libs = @('/link',"/LIBPATH:$qt\lib",'Qt6Widgets.lib','Qt6Gui.lib','Qt6Core.lib','Qt6Concurrent.lib','uibase.lib')
     $native = "$src/../../main/native"
     $includes += "-I$native"
-    cl.exe @flags @includes /MP /c "$native\download_state.cpp" "$native\download_channel.cpp" "$native\download_monitor.cpp" "$src\live.cpp" "$src\channel.cpp" "$src\monitor.cpp"
-    if ($LASTEXITCODE) { throw 'Download monitor compilation failed' }
+    $sources = @('download_state','download_channel','download_monitor','research_job','local_input','organizer_read')
+    $main = $sources.ForEach({"$native\$_.cpp"})
+    cl.exe @flags @includes /MP4 /c @main "$src\live.cpp" "$src\live_research.cpp" "$src\channel.cpp" "$src\monitor.cpp" "$src\job.cpp"
+    if ($LASTEXITCODE) { throw 'Native plugin compilation failed' }
     foreach ($role in 'BRIDGE','RESEARCH','INSTALLER') {
         $extra = @()
         if ($role -eq 'BRIDGE') { $extra = @('live.obj','download_state.obj','download_channel.obj','download_monitor.obj') }
+        if ($role -eq 'RESEARCH') { $extra = @('live_research.obj','research_job.obj','local_input.obj','organizer_read.obj') }
         & "$qt\bin\moc.exe" @includes "-D$role" "$src\probe.cpp" -o probe.moc
         if ($LASTEXITCODE) { throw 'moc failed' }
         cl.exe @flags @includes /LD "/D$role" "$src\probe.cpp" @extra "/Fe:probe_$role.dll" @libs
@@ -39,9 +42,13 @@ try {
     if ($LASTEXITCODE) { throw 'Channel link failed' }
     cl.exe /nologo monitor.obj download_state.obj download_channel.obj download_monitor.obj @libs
     if ($LASTEXITCODE) { throw 'Monitor link failed' }
+    cl.exe /nologo job.obj research_job.obj @libs
+    if ($LASTEXITCODE) { throw 'Research job test link failed' }
     $env:Path = "$hostDir;$hostDir\dlls;$env:Path"
     .\monitor.exe
     if ($LASTEXITCODE) { throw "Download monitor test failed $LASTEXITCODE" }
+    .\job.exe --test
+    if ($LASTEXITCODE) { throw "Research child test failed $LASTEXITCODE" }
     .\load.exe .\probe_BRIDGE.dll .\probe_RESEARCH.dll .\probe_INSTALLER.dll
     if ($LASTEXITCODE) { throw "Load test failed $LASTEXITCODE" }
 } finally {
