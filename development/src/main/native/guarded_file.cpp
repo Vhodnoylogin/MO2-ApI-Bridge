@@ -1,6 +1,5 @@
 #include "guarded_file.h"
 #include "text.h"
-#include <QScopeGuard>
 #include <QFile>
 #include <cstring>
 #include <QUuid>
@@ -46,7 +45,7 @@ void OwnedFile::discard() {
     handle.reset();
 }
 
-void discardEmpty(const QString& path, research::DirectoryId expected) {
+static std::shared_ptr<void> claimDirectory(const QString& path, research::DirectoryId expected) {
     const research::LocalFolder folder(parent(path));
     ensure(folder.exists() && research::childPath(folder.path(), path.section('\\', -1)) == path,
            "Invalid directory");
@@ -54,24 +53,41 @@ void discardEmpty(const QString& path, research::DirectoryId expected) {
         FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
         FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     ensure(h != INVALID_HANDLE_VALUE, "Cannot claim new directory");
-    auto close = qScopeGuard([h] { CloseHandle(h); });
+    std::shared_ptr<void> owner(h, CloseHandle);
     BY_HANDLE_FILE_INFORMATION info{};
     ensure(GetFileInformationByHandle(h, &info) && (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
            !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && info.dwVolumeSerialNumber == expected.volume &&
            (quint64(info.nFileIndexHigh) << 32 | info.nFileIndexLow) == expected.file, "Directory replaced");
+    return owner;
+}
+
+void discardEmpty(const QString& path, research::DirectoryId expected) {
+    const auto entry = claimDirectory(path, expected);
     FILE_DISPOSITION_INFO dispose{TRUE};
-    ensure(SetFileInformationByHandle(h, FileDispositionInfo, &dispose, sizeof dispose),
+    ensure(SetFileInformationByHandle(entry.get(), FileDispositionInfo, &dispose, sizeof dispose),
            "Cannot remove directory. Check for new files");
 }
 
-static void move(void* entry, const QString& path) {
+static void move(void* entry, const QString& destination) {
+    const QString path = "\\\\?\\" + destination;
     const auto size = path.size() * sizeof(wchar_t);
     QByteArray buffer(sizeof(FILE_RENAME_INFO) + size, 0);
     auto& info = *reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
     info.FileNameLength = DWORD(size);
     std::memcpy(info.FileName, path.utf16(), size);
-    ensure(SetFileInformationByHandle(entry, FileRenameInfo, &info, DWORD(buffer.size())),
-           "Cannot move verified file");
+    if (!SetFileInformationByHandle(entry, FileRenameInfo, &info, DWORD(buffer.size()))) {
+        const auto code = GetLastError();
+        throw std::runtime_error("Cannot move verified entry, Windows error " + std::to_string(code));
+    }
+}
+
+void moveDirectory(const QString& path, research::DirectoryId expected, const QString& destination) {
+    const research::LocalFolder from(parent(path)), to(parent(destination));
+    ensure(from.exists() && to.exists() && to.id().volume == expected.volume &&
+           research::childPath(to.path(), destination.section('\\', -1)) == destination,
+           "Invalid result directory");
+    const auto entry = claimDirectory(path, expected);
+    move(entry.get(), destination); // no replacement, no copy-and-delete fallback
 }
 
 PendingFile::~PendingFile() {

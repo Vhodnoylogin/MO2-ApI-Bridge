@@ -38,6 +38,7 @@ std::optional<QByteArray> optional(const QString& path, int maxBytes = 8 << 20);
 QJsonObject document(const QString& path);
 QString profilePath(const Layout& host, const QString& name);
 QString dataPath(const Layout& host, const QString& mod, const QString& profile);
+research::LocalFolder resultChild(const research::LocalFolder& parent, const QString& leaf, bool exclusive = false);
 bool folder(const QString& directory);
 quint32 linkCount(const QString& path);
 void requireLink(const QString& link, const QString& target, const QString& mode);
@@ -62,6 +63,8 @@ struct Bindings {
     QJsonObject dna, watchdog;
 };
 Bindings integrations(const Layout& host, const Lease& lease, bool returning = false);
+Bindings watchdogBindings(const Layout& host, const QString& source, bool returning = false);
+QStringList watchdogNames(const Layout& host);
 struct Proof {
     QJsonObject evidence;
     QString loader, cache;

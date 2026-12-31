@@ -95,6 +95,13 @@ QString dataPath(const Layout& host, const QString& mod, const QString& profile)
     return research::childPath(parent, QString::fromLatin1(QUrl::toPercentEncoding(profile)));
 }
 
+research::LocalFolder resultChild(const research::LocalFolder& parent, const QString& leaf, bool exclusive) {
+    require(parent.exists() && research::validPart(leaf), "Invalid results directory");
+    if (exclusive || !parent.child(leaf).exists())
+        require(QDir(parent.path()).mkdir(leaf), "Cannot reserve a new archive directory");
+    return parent.child(leaf);
+}
+
 QJsonObject orderFiles(const Layout& host, const QString& profile) {
     QJsonObject hashes;
     const auto base = profilePath(host, profile);

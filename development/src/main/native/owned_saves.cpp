@@ -31,11 +31,6 @@ void header(const QString& path, bool ess) {
     QFile file(path);
     require(file.open(QIODevice::ReadOnly) && file.read(expected.size()) == expected, "Invalid save or cosave header");
 }
-LocalFolder resultChild(const LocalFolder& parent, const QString& leaf, bool exclusive = false) {
-    if (exclusive || !parent.child(leaf).exists())
-        require(QDir(parent.path()).mkdir(leaf), "Cannot reserve a new save archive directory");
-    return parent.child(leaf);
-}
 }
 
 std::shared_ptr<OwnedSaves> OwnedSaves::create(const Layout& layout, const Lease& lease, const QString& profile,

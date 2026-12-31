@@ -44,4 +44,5 @@ public:
 };
 research::FileStamp stamp(const QString& path);
 void discardEmpty(const QString& path, research::DirectoryId expected);
+void moveDirectory(const QString& path, research::DirectoryId expected, const QString& destination);
 }

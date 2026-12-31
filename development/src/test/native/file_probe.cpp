@@ -113,6 +113,23 @@ void directoryLock(const QString& root) {
     files::discardEmpty(grandchild, expected);
     check(QDir(root).rmdir("directory"));
 }
+void archiveTest(const QString& folder) {
+    const auto root = environment::join(folder, "results/" + QString(112,'a') + "/" + QString(92,'b'));
+    const auto contents = environment::join(folder, "FileWatchdog - Test - Проект");
+    check(QDir().mkpath(root) && QDir().mkdir(contents));
+    const auto dest = research::childPath(root, "FileWatchdog - Test - Проект");
+    const auto id = research::LocalFolder(contents).id();
+    write(research::childPath(contents, "probe.txt"), "verified");
+    auto stale = id;
+    ++stale.file;
+    check(dest.size() > 260 && denied([&] { files::moveDirectory(contents, stale, dest); }));
+    check(QDir().mkdir(dest) && denied([&] { files::moveDirectory(contents, id, dest); }));
+    check(QDir().rmdir(dest));
+    files::moveDirectory(contents, id, dest);
+    check(research::LocalFolder(dest).id() == id &&
+          research::readRequired(research::childPath(dest, "probe.txt")) == "verified");
+    std::cout << "Directory identity, collision and long Unicode result destination OK\n";
+}
 void test(const QString& folder) {
     const auto path = research::childPath(folder, QString::fromUtf8("Проверка.txt"));
     const QByteArray input("one"), output("longer\0two", 10);
@@ -139,6 +156,7 @@ int main(int argc, char** argv) {
         check(temp.isValid());
         directoryLock(research::localPath(temp.path()));
         test(research::localPath(temp.path()));
+        archiveTest(research::localPath(temp.path()));
         returnTest(research::localPath(temp.path()));
         std::cout << "Conditional file replacement, busy, stale, digest and cleanup passed\n";
     } catch (const std::exception& error) {
