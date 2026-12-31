@@ -165,7 +165,7 @@ Host HostController::bind(const HostConfig& config) {
     bindings.read = [this, archives, installer, updateChecks, boot=config.options.boot, budget=config.verifyBytes, timeout=config.verifyMs, values=config.values](const QString& path, const QJsonObject& args) {
         if (path == "/updates") return updateChecks->run(updates::capture(host,args,values,messages));
         if (path == "/api") return QtFuture::makeReadyValueFuture(interfaces(host));
-        if (path == "/environment") return environmentService->read();
+        if (path == "/environment") return environmentService->read(args);
         if (path.startsWith("/install/")) return installer.audit(path,args);
         if (path.startsWith("/fomod/")) return fomod::review(host,this,archives,path,args,messages);
         if (path == "/plugins/state" || path == "/plugins/order") {

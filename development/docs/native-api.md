@@ -25,7 +25,7 @@ observations cannot exclude changes between samples or other disk writers.
 
 | Method | Effect | Inputs | Result |
 |---|---|---|---|
-| GET /environment | R | none | live state, profile, lease and evidence for this server boot |
+| GET /environment | R | sourceProfile? | live state, profile, lease and evidence for this server boot, optionally the saved source order |
 | POST /environment/prepare | W! | bound request, sourceProfile, testProfile, runtime, vfsPins?, orderSha256?, saveFixture? | create a disposable profile and verify the requested environment |
 | POST /environment/restore | W! | bound request | return to the original profile and remove only the verified temporary copy |
 
@@ -80,6 +80,22 @@ During dispatch of a program in this server boot, `GET /procs` can return a
 snapshot with `mutation.op="run"`. The process handle may still be pending.
 Wait for the operation to finish and check the session and processes again
 before considering a handoff or a close.
+
+### Obtaining the source order
+
+When `capabilities.environmentSourceOrder` is `profile-order/1`, use the
+full token to request `GET /environment?sourceProfile=<name>` before
+preparation. Encode one exact profile name as a UTF-8 query value. Supply
+`expectedInstance`, `expectedServerBootId` and `expectedProfile` for the
+currently selected profile, which can differ from the source. This read
+requires a free environment and leaves the active profile unchanged.
+
+Check the session bindings, `idle` or `restored`, and `sourceOrder.profile`.
+The three SHA-256 values in `sourceOrder.orderSha256` cover the bytes of
+the saved order documents held open together. Pass the object unchanged
+as `orderSha256` on prepare. A mismatch stops preparation. The game
+adapter supplies `sourceOrder.primaryPlugins`. This list describes the
+adapter's primary plugins, without asserting their live activation.
 
 ### Copying a verified save pair
 

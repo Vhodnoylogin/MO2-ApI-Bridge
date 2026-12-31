@@ -61,7 +61,7 @@ struct Service::Assignment {
 
 Service::Service(Adapter adapter, const SessionOptions& options, QObject* parent)
     : QObject(parent), ui(std::move(adapter)), instance(options.instance), boot(options.boot),
-      capacity(options.pathLimit) {}
+      capacity(options.pathLimit), messages(options.messages) {}
 
 void Service::check(const Ticket& ticket, const Writer& writer) const {
     require(current == ticket, "Environment lease changed");
@@ -395,7 +395,21 @@ Future Service::authorize(const Change& change, const QJsonObject& request) {
     catch (...) { return fail(reason()); }
 }
 
-Future Service::read() {
+Future Service::read(const QJsonObject& query) {
+    if (query.contains("sourceProfile")) {
+        const auto source = query.value("sourceProfile").toString();
+        require(research::validPart(source) && source.trimmed() == source, "Expected one source profile name");
+        require(!current && ui.idle(), "Environment unavailable for a new preparation");
+        const auto layout = ui.sample();
+        auto result = !last.isEmpty() && last.value("profile") == layout.profile
+                    ? last : status({}, "idle");
+        return QtConcurrent::run([layout, source, primary = ui.primary(), messages = messages, result]() mutable {
+            const auto hashes = sourceOrder(layout, source, messages);
+            result.insert("sourceOrder", QJsonObject{{"profile", source}, {"orderSha256", hashes},
+                                                    {"primaryPlugins", QJsonArray::fromStringList(primary)}});
+            return result;
+        });
+    }
     if (!current) {
         if (!last.isEmpty() && last.value("profile") == ui.profile()) return done(last);
         return done(status({}, "idle"));

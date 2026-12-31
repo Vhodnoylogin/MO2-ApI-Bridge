@@ -48,13 +48,13 @@ struct Model {
         put(h.menu.instance, "[customExecutables]\nsize=1\n1\\title=SKSE\n1\\binary=" +
             QDir::fromNativeSeparators(loader).toUtf8() + "\n1\\workingDirectory=" +
             QDir::fromNativeSeparators(h.game).toUtf8() + "\n");
-        for (const auto& name : {h.profile, QString("Фикстура")}) {
+        for (const auto& name : {h.profile, QString("Фикстура исходная")}) {
             const auto folder = join(h.profiles, name);
             require(QDir().mkpath(join(folder, "saves")), "Cannot seed donor");
             for (const auto* item : {"modlist.txt", "plugins.txt", "loadorder.txt"})
                 put(join(folder, item), "# fixture\r\n");
         }
-        const auto donor = join(h.profiles, "Фикстура/saves");
+        const auto donor = join(h.profiles, "Фикстура исходная/saves");
         put(join(donor, "Trial.ess"), "test-ess");
         put(join(donor, "Trial.skse"), "test-skse");
         put(join(donor, "Sibling.ess"), "do not copy");
@@ -70,6 +70,8 @@ struct Model {
         return {
             mutations,
             [this] { return layout.profile; },
+            [this] { return layout.gameId == "SkyrimSE" ? QStringList{"Skyrim.esm","Update.esm"}
+                                                       : QStringList{"Skyrim.esm","Update.esm","SkyrimVR.esm"}; },
             [] { return true; },
             [this] { return capture(); },
             [this] { return orderFiles(layout, layout.profile); },
@@ -127,9 +129,9 @@ int run(QCoreApplication& app) {
         return QJsonObject{{"profile", model.layout.profile}, {"game", model.layout.gameId},
                            {"ok", true}, {"busyKnown", true}, {"busy", QJsonValue::Null}};
     };
-    host.read = [&](const QString& path, const QJsonObject&) {
+    host.read = [&](const QString& path, const QJsonObject& args) {
         require(path == "/environment", "Unimplemented read");
-        return manager.read();
+        return manager.read(args);
     };
     host.write = [&](const Change& change) {
         if (change.route == "/test/authorize")

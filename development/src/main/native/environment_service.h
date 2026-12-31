@@ -13,6 +13,7 @@ class Service final : public QObject {
     Adapter ui;
     QString instance, boot;
     int capacity;
+    Catalog messages;
     Ticket current;
     QSet<QString> retired;
     QJsonObject last;
@@ -33,7 +34,7 @@ public:
     void noteDispatch(const Change& change, const process::Reference& process) noexcept;
     bool returning() const;
     bool owned() const { return bool(current); }
-    QFuture<QJsonObject> read();
+    QFuture<QJsonObject> read(const QJsonObject& query);
     QFuture<QJsonObject> authorize(const Change& change, const QJsonObject& request);
     QFuture<QJsonObject> apply(const Change& change);
 };

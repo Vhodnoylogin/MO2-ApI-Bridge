@@ -176,6 +176,11 @@ Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignal
     return {
         hooks.mutations,
         [&host] { return host.profileName(); },
+        [&host] {
+            const auto* game = host.managedGame();
+            require(game, "Game unavailable");
+            return game->primaryPlugins();
+        },
         [&host, window, &hooks] { return available(host, window, hooks); },
         [&host, window, instance = config.options.instance, boot = config.options.boot] {
             require(window, "MO2 window unavailable");
@@ -202,12 +207,25 @@ void capabilities(SessionOptions& options) {
     options.capabilities.insert("environment", Schema);
     options.capabilities.insert("environmentScope", "profile-vfs-deployment/1");
     options.capabilities.insert("environmentSaveFixture", SaveFixtureSchema);
+    options.capabilities.insert("environmentSourceOrder", "profile-order/1");
 }
 
 void routes(Host& bindings) {
     bindings.queries.insert("/environment", http::Access::Full);
     bindings.changes.insert("/environment/prepare", "environmentPrepare");
     bindings.changes.insert("/environment/restore", "environmentRestore");
+}
+
+QJsonObject sourceOrder(const Layout& host, const QString& source, const Catalog& messages) {
+    const auto selected = disk::selectedProfile(host.profiles, source, messages);
+    require(selected == source, "Use the exact source profile name");
+    const auto root = profilePath(host, selected);
+    // Keep the three files read-locked together. Never return a composite
+    // assembled from different generations of the order documents.
+    const disk::ReadLock mods(join(root, "modlist.txt")), plugins(join(root, "plugins.txt")),
+                         order(join(root, "loadorder.txt"));
+    require(!mods.missing() && !plugins.missing() && !order.missing(), "Missing profile order document");
+    return orderFiles(host, selected);
 }
 
 QFuture<QJsonObject> vfs(const Verify& verify, const Layout& host, const QJsonArray& pins, const Change* writer) {

@@ -31,6 +31,7 @@ using Verify = std::function<QFuture<QJsonObject>(const QJsonObject&, const Chan
 struct Adapter {
     MutationGate& mutations;
     std::function<QString()> profile;
+    std::function<QStringList()> primary;
     std::function<bool()> idle;
     std::function<Layout()> sample;
     std::function<QJsonObject()> order;
@@ -44,5 +45,6 @@ Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignal
                          OrganizerRead& reader, const HostConfig& config);
 void capabilities(SessionOptions& options);
 void routes(Host& bindings);
+QJsonObject sourceOrder(const Layout& host, const QString& source, const Catalog& messages);
 QFuture<QJsonObject> vfs(const Verify& verify, const Layout& host, const QJsonArray& pins, const Change* writer);
 }

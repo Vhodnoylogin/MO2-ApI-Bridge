@@ -16,7 +16,7 @@ RISK = 'yes-I-read-the-docs-and-accept-irreversible-changes'
 FIXTURE = dict(saveStem='Trial', essSha256=sha256(b'test-ess').hexdigest(),
                skseSha256=sha256(b'test-skse').hexdigest())
 LOCALE = Path(__file__).resolve().parents[2]/'main/plugin_mo2aibridge/locale'
-SOURCE = 'Фикстура'
+SOURCE = 'Фикстура исходная'
 
 
 @contextmanager
@@ -60,6 +60,8 @@ def running(exe, edition):
                 profiles = Path(first['profilesPath']).resolve(strict=True)
                 assert profiles.parent.parent == Path(sandbox).resolve() and profiles.name == 'profiles'
                 assert first['capabilities']['environmentSaveFixture'] == 'source-profile-pair/1'
+                assert first['capabilities']['environmentSourceOrder'] == 'profile-order/1'
+                api('environment?sourceProfile=Original', None, 403, limited)
                 assert api('environment')['state'] == 'idle'
                 yield api, port, token, first, profiles
                 ok = True
@@ -99,7 +101,22 @@ def lifecycle(api, first, profiles, edition):
     folder = profiles/target
     local = folder/'saves'
     pins = [dict(path='no/file.txt', absent=True)]
-    fields = dict(sourceProfile=SOURCE, testProfile=target, runtime=runtime, vfsPins=pins)
+    lookup = 'environment?' + urlencode(dict(sourceProfile=SOURCE,
+        expectedInstance=first['instanceId'], expectedServerBootId=first['serverBootId'], expectedProfile='Original'))
+    source = api(lookup)
+    assert source['state'] == 'idle' and source['sourceOrder']['profile'] == SOURCE
+    hashes = source['sourceOrder']['orderSha256']
+    assert hashes == {name: sha256((profiles/SOURCE/name).read_bytes()).hexdigest()
+                      for name in ('modlist.txt', 'plugins.txt', 'loadorder.txt')}
+    assert ('SkyrimVR.esm' in source['sourceOrder']['primaryPlugins']) == (edition == 'vr')
+    # The shared HTTP parser ignores blank query values, as in 2.7.
+    assert 'sourceOrder' not in api('environment?sourceProfile=')
+    for name in ('..', '../Original', 'original', 'absent', 'Original&sourceProfile=Original'):
+        api('environment?sourceProfile=' + name, expected=400)
+    fields = dict(sourceProfile=SOURCE, testProfile=target, runtime=runtime, vfsPins=pins, orderSha256=hashes)
+    stale = dict(hashes, **{'plugins.txt': '0'*64})
+    refused = api('environment/prepare', dict(body(first), **dict(fields, orderSha256=stale)))
+    assert not refused['applied'] and not folder.exists() and contents(profiles) == before
     for invalid in (None, dict(FIXTURE, localDirectory='other'), dict(FIXTURE, saveStem='..'),
                     dict(FIXTURE, skseSha256='0'*64), dict(FIXTURE, saveStem='Sibling')):
         refused = api('environment/prepare', dict(body(first), **fields, saveFixture=invalid))
@@ -115,6 +132,7 @@ def lifecycle(api, first, profiles, edition):
         lease = prepare['leaseId']
         row = api('environment/prepare', prepare)
         prepared(row, local)
+        api('environment?' + urlencode(dict(sourceProfile=SOURCE)), expected=400)
         assert row['operation']['state'] == 'succeeded' and row['operation']['operationId'] == prepare['operationId']
         replay = api('environment/prepare', prepare)
         assert replay['operation']['id'] == row['operation']['id']
@@ -161,6 +179,7 @@ def lifecycle(api, first, profiles, edition):
         prepared(result, local, 'restored')
         assert result['evidence']['profile'] == row['evidence']['profile']
         prepared(api('environment'), local, 'restored')
+        assert api(lookup)['sourceOrder'] == source['sourceOrder']
         assert not folder.exists() and contents(profiles) == before
         expired = api('environment/prepare', dict(prepare, operationId=token_hex(16)))
         assert expired['state'] == 'blocked' and not expired['applied'] and not folder.exists()
@@ -181,7 +200,9 @@ def client_check(api, port, token, first, profiles, edition):
         test = 'Autotest-20261231-190103-' + token_hex(3)
         state = dict(configuration=cfg, owned=[], testProfileName=test, preflight=dict(profile=SOURCE))
         session = SimpleNamespace(state=state, save=lambda: None)
+        order = api('environment?' + urlencode(dict(sourceProfile=SOURCE)))['sourceOrder']
         bridge_environment.prepare(session, first, manager, token, original_profile='Original',
+                                   order_sha256=order['orderSha256'] if pinned else None,
                                    save_fixture=FIXTURE if pinned else None)
         if pinned:
             prepared(api('environment'), profiles/test/'saves')
