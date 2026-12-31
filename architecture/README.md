@@ -1,5 +1,9 @@
 # MO2 API Bridge | Architecture and provenance
 
+## Native development
+
+[Native product structure and verification boundaries](native-design.ru.md) describes the C++ migration, optional Research, integration with Autotest and proposed Vortex work. The historical record below refers to the relocation snapshot.
+
 ## Product state at relocation
 
 Source revision `84ce507b70ca0d35d552880da47472844a322a04` on develop, version 2.3.9 candidate.
