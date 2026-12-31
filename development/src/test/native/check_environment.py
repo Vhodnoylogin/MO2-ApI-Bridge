@@ -3,6 +3,7 @@ from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 from time import monotonic, sleep, strftime
+from urllib.parse import urlencode
 from uuid import uuid4
 from unittest.mock import patch
 import sys
@@ -149,6 +150,35 @@ def run(base, client_root, pid, port, key_path):
                          iUnderstandTheRisk='yes-I-read-the-docs-and-accept-irreversible-changes')
             assert request('profiles/select', dict(bound, profile=profile))['reason'] == 'environmentBusy'
             assert not request('environment/restore', dict(bound, leaseId=uuid4().hex))['applied']
+            if (base.parent/'game.before').exists():
+                game = base.parent/'game-copy'
+                assert game.resolve() == game and game.parent == base.parent
+                stamp = game / ('rollback-' + uuid4().hex + '.probe')
+                contents = b'Foreign file in a disposable copy'
+                with stamp.open('xb') as stream:
+                    stream.write(contents)
+                try:
+                    assert not request('environment')['ready']
+                    body = dict(bound, operationId=uuid4().hex, leaseId=row['leaseId'])
+                    try:
+                        reply = wire(port, 'environment/restore', body, token=key)
+                    except transport.HTTPResponseError as error:
+                        assert 'Game root was not restored' in str(error), error
+                    else:
+                        op = reply['operation']
+                        until = monotonic() + 15
+                        while not op['terminal'] and monotonic() < until:
+                            sleep(.1)
+                            op = request('operations?' + urlencode(dict(id=op['id'])))
+                        assert op['state'] == 'failed' and op['httpStatus'] == 500
+                    current = request('environment')
+                    assert current['state'] == 'blocked' and current['recoveryRequired']
+                    assert current['leaseId'] == row['leaseId'] and temporary.is_dir()
+                    assert 'Game root was not restored' in current['error']
+                finally:
+                    assert stamp.resolve() == stamp and stamp.read_bytes() == contents
+                    stamp.unlink()
+                print('Root drift refused, owned lease retained', flush=True)
             print('Environment', row['runtime'], evidence['rootBuilder']['mode'], 'prepare', round(elapsed, 3),
                   'verify', round(verify_seconds, 3), 'VFS', count, 'RootDNA', evidence['rootDNA'].get('enabled'),
                   'Watchdog', evidence['fileWatchdog'].get('enabled'), flush=True)

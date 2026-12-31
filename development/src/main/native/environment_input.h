@@ -59,7 +59,7 @@ struct Bindings {
     QSet<QString> outputs;
     QJsonObject dna, watchdog;
 };
-Bindings integrations(const Layout& host, const Lease& lease);
+Bindings integrations(const Layout& host, const Lease& lease, bool returning = false);
 struct Proof {
     QJsonObject evidence;
     QString loader;
@@ -67,4 +67,5 @@ struct Proof {
     bool operator==(const Proof& other) const = default;
 };
 Proof inspect(const Layout& host, const Lease& lease);
+void checkReturned(const Layout& prepared, const Lease& lease, const Proof& proof);
 }

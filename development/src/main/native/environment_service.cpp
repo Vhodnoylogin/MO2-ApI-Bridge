@@ -56,7 +56,7 @@ struct Service::Assignment {
     PassiveSettings passive;
     Layout before, prepared;
     bool registered = false, confirmed = false;
-    QJsonObject order, checks;
+    QJsonObject order, originalOrder, checks;
     Proof proof;
     QString fault;
 };
@@ -170,6 +170,25 @@ Future Service::prepare(const Ticket& ticket, const Change& change) {
     }).unwrap();
 }
 
+Future Service::restore(const Ticket& ticket, const Change& change) {
+    // A valid lease identifies the owner, not the outcome of third-party
+    // onFinishedRun callbacks. Always read the physical deployment again.
+    if (!ticket->confirmed) return release(ticket, change, {});
+    change.record->stage("checkDeploymentRestored");
+    auto audit = QtConcurrent::run([layout = ticket->prepared, lease = ticket->request.lease, proof = ticket->proof] {
+        checkReturned(layout, lease, proof);
+    }).then(this, [this, ticket, change] {
+        check(ticket, change);
+        return release(ticket, change, {});
+    }).unwrap();
+    return recover(audit, this, [this, ticket](const QString& why) {
+        ticket->fault = why;
+        auto result = blocked(ticket, why, true);
+        result.insert("failed", true);
+        return done(result);
+    });
+}
+
 Future Service::release(const Ticket& ticket, const Change& change, const QString& failure) {
     auto retain = [this, ticket, failure](const QString& why) {
         ticket->fault = failure.isEmpty() ? why : failure + " / " + why;
@@ -206,7 +225,8 @@ Future Service::release(const Ticket& ticket, const Change& change, const QStrin
             }
             const auto receipt = profile.receipt();
             profile.discard(currentHost);
-            require(ticket->before.sameHost(sample()), "Original MO2 state not restored");
+            require(ticket->before.sameHost(sample()) && ticket->originalOrder == observe(reader),
+                    "Original MO2 state or active order not restored");
             profile.checkOriginal(currentHost);
             if (!failure.isEmpty()) {
                 current.reset();
@@ -232,12 +252,13 @@ Future Service::apply(const Change& change) {
             if (!current && last.value("leaseId") == options.lease.id && last.value("profile") == change.profile)
                 return done(last);
             require(current && current->request.lease.id == options.lease.id, "Lease does not own this environment");
-            return release(current, change, {});
+            return restore(current, change);
         }
         require(!retired.contains(options.lease.id), "Lease identifier already used");
         auto ticket = std::make_shared<Assignment>();
         ticket->request = options;
         ticket->before = sample();
+        ticket->originalOrder = observe(reader);
         ticket->profile.name = options.target;
         current = ticket;
         retired.insert(options.lease.id);

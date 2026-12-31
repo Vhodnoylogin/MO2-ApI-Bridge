@@ -173,7 +173,7 @@ QString output(const Layout& host, const QString& profile, const QString& title)
     require(ini.status() == QSettings::NoError, "Cannot verify MO2 output assignment");
     return target;
 }
-void watchdog(const Layout& host, const Lease& lease, Bindings& bindings) {
+void watchdog(const Layout& host, const Lease& lease, Bindings& bindings, bool returning) {
     const bool loaded = host.managers.value(Watchdog).toBool();
     if (loaded)
         verifyCode(host, "file_watchdog", {{"__init__.py", "5a9aa112f28123118fba389ee0aef7751d10824875fd22fe03f217bec811bf48"}});
@@ -194,10 +194,10 @@ void watchdog(const Layout& host, const Lease& lease, Bindings& bindings) {
                                  "Community Shaders Output","Faster File Copy Cache","Cell Offsets Cache",
                                  "Other Overwrite Output"}) {
             const auto shared = join(host.mods, "FileWatchdog - " + QString::fromLatin1(stem));
-            require(!folder(shared) && !folder(shared + " - " + host.profile),
+            require(!folder(shared) && (returning || !folder(shared + " - " + host.profile)),
                     "File Watchdog could modify an existing output mod");
         }
-        require(!folder(dataPath(host, "file_watchdog", host.profile)),
+        require(returning || !folder(dataPath(host, "file_watchdog", host.profile)),
                 "Unclaimed Watchdog data for the test profile");
         bindings.watchdog.insert("routing", "isolated-overwrite");
         bindings.watchdog.insert("inheritedStaging", false);
@@ -255,10 +255,10 @@ void watchdog(const Layout& host, const Lease& lease, Bindings& bindings) {
 }
 }
 
-Bindings integrations(const Layout& host, const Lease& lease) {
+Bindings integrations(const Layout& host, const Lease& lease, bool returning) {
     Bindings result;
     dna(host, lease, result);
-    watchdog(host, lease, result);
+    watchdog(host, lease, result, returning);
     for (const auto& source : std::as_const(result.targets)) {
         for (const auto& output : std::as_const(result.outputs))
             require(!below(source, output) && !below(output, source) && key(source) != output,

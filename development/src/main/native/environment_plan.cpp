@@ -228,4 +228,25 @@ Proof inspect(const Layout& host, const Lease& lease) {
             "Profile order changed during deployment verification");
     return proof;
 }
+
+void checkReturned(const Layout& prepared, const Lease& lease, const Proof& proof) {
+    const auto& expected = proof.evidence;
+    const auto bindings = integrations(prepared, lease, true);
+    require(expected.value("rootDNA") == bindings.dna, "RootDNA ownership or deployment changed");
+    const auto prior = expected.value("fileWatchdog").toObject();
+    const auto routes = bindings.watchdog.value("profiles").toArray();
+    for (const auto& item : prior.value("profiles").toArray())
+        require(routes.contains(item), "File Watchdog route changed");
+    const auto paths = bindings.targets.keys();
+    const auto tree = scan(prepared.game, Kind::Game, QSet<QString>(paths.begin(), paths.end()));
+    require(expected.value("gameRoot") == tree.evidence(), "Game root was not restored to its original contents");
+    const auto base = join(prepared.plugins, "data/RootBuilder");
+    if (prepared.managers.value(Builder) == true) {
+        const auto data = scan(base, Kind::Plain);
+        noBuild(data);
+        require(scan(join(prepared.plugins, "rootbuilder"), Kind::Plugin).fingerprint() == Package &&
+                expected.value("rootBuilder").toObject().value("data") == data.evidence(),
+                "Root Builder files, backups or cache changed");
+    } else if (folder(base)) noBuild(scan(base, Kind::Plain));
+}
 }

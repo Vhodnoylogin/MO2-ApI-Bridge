@@ -32,6 +32,7 @@ class Service final : public QObject {
     QFuture<bool> settled();
     QFuture<QJsonObject> inspectNow(const Ticket& ticket, const Writer& writer, bool initial);
     QFuture<QJsonObject> prepare(const Ticket& ticket, const Change& change);
+    QFuture<QJsonObject> restore(const Ticket& ticket, const Change& change);
     QFuture<QJsonObject> release(const Ticket& ticket, const Change& change, const QString& failure);
 public:
     Service(MOBase::IOrganizer& host, QMainWindow* window, HostSignals& hooks, OrganizerRead& reader,
