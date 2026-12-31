@@ -1,7 +1,7 @@
 #include "environment_resources.h"
 #include "guarded_file.h"
 #include "host_files.h"
-#include "text.h"
+#include "game_preferences.h"
 #include <QDir>
 #include <QRegularExpression>
 
@@ -14,27 +14,17 @@ constexpr auto Completed = "bonetimecalibrationcompleted";
 constexpr auto Height = "fcharacterheightoffset";
 
 QMap<QString,QString> calibrationValues(const QByteArray& raw) {
-    auto text = research::utf8(raw);
-    require(text && !text->contains(QChar::Null), "Expected UTF-8 preferences");
     QMap<QString,QString> values;
-    bool active = false, seen = false;
-    for (const auto& line : text->replace('\r', '\n').split('\n')) {
-        auto entry = line.trimmed();
-        if (entry.isEmpty() || entry.startsWith(';') || entry.startsWith('#')) continue;
-        if (entry.startsWith('[')) {
-            const auto section = entry.section(';', 0, 0).trimmed();
-            require(section.size() >= 3 && section.endsWith(']') && section.count(']') == 1 &&
-                    section.count('[') == 1, "Invalid preferences section");
-            active = section.mid(1, section.size() - 2).trimmed().compare("vr", Qt::CaseInsensitive) == 0;
-            require(!active || !seen, "Duplicate VR preferences section");
-            seen |= active;
-        } else if (active) {
-            const auto key = entry.section('=', 0, 0).trimmed().toLower();
-            if (key != Completed && key != Height) continue;
-            require(!values.contains(key) && entry.contains('='), "Ambiguous VR preferences");
-            values.insert(key, entry.section('=', 1).trimmed());
-        }
-    }
+    bool seen = false;
+    gamePreferences(raw, [&](const QString& section) {
+        if (section != "vr") return;
+        require(!seen, "Duplicate VR preferences section");
+        seen = true;
+    }, [&](const QString& section, const QString& key, QStringView value) {
+        if (section != "vr" || (key != Completed && key != Height)) return;
+        require(!values.contains(key) && !value.isNull(), "Ambiguous VR preferences");
+        values.insert(key, value.toString());
+    });
     return values;
 }
 

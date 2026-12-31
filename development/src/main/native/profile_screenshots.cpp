@@ -1,6 +1,6 @@
 #include "profile_screenshots.h"
 #include "guarded_file.h"
-#include "text.h"
+#include "game_preferences.h"
 #include <QRegularExpression>
 
 namespace bridge::environment {
@@ -63,36 +63,24 @@ void ScreenGuard::checkSettings(const QMap<QString,QByteArray>& inputs, bool pre
     bool found = false;
     for (const auto& leaf : GameIni) {
         if (!inputs.contains(leaf)) continue;
-        auto decoded = research::utf8(inputs.value(leaf));
-        require(decoded && !decoded->contains(QChar::Null), "Unreadable game capture settings");
-        QString section;
-        for (const auto& line : decoded->replace('\r','\n').split('\n')) {
-            const auto field = line.section(';', 0, 0).trimmed();
-            if (field.startsWith('[')) {
-                require(field.endsWith(']') && field.count('[') == 1 && field.count(']') == 1,
-                        "Malformed capture settings section");
-                section = field.mid(1, field.size() - 2).trimmed().toLower();
-                continue;
-            }
-            const auto key = field.section('=', 0, 0).trimmed().toLower();
-            const auto value = field.section('=', 1).trimmed();
+        gamePreferences(inputs.value(leaf), [](const QString&) {},
+          [&](const QString& section, const QString& key, QStringView value) {
             if (key == "sscreenshotbasename") {
-                require(value.compare("ScreenShot", Qt::CaseInsensitive) == 0,
+                require(value.compare(u"ScreenShot", Qt::CaseInsensitive) == 0,
                         "Native capture requires the default ScreenShot name");
             } else if (key == "iscreenshotindex") {
                 require(!found && leaf == "skyrimprefs.ini" && section == "display",
                         "Ambiguous screenshot index");
                 found = true;
-                if (prepared) {
-                    bool ok = false;
-                    const auto index = value.toInt(&ok);
-                    require(ok && number.match(value).hasMatch() && (started ? index >= counter : index == counter),
-                            "The screenshot counter was lost or reset");
-                    for (const auto& item : original)
-                        require(!collision(item.path, index), "Current counter would reuse a protected image");
-                }
+                if (!prepared) return;
+                bool ok = false;
+                const auto index = value.toInt(&ok);
+                require(ok && number.matchView(value).hasMatch() && (started ? index >= counter : index == counter),
+                        "The screenshot counter was lost or reset");
+                for (const auto& item : original)
+                    require(!collision(item.path, index), "Current counter would reuse a protected image");
             }
-        }
+        });
     }
     require(!prepared || found, "Missing private screenshot index");
 }

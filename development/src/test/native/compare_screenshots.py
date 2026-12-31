@@ -4,7 +4,6 @@ import errno
 import os
 from pathlib import Path
 from secrets import token_hex
-from types import SimpleNamespace
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compare_control import body, contents, running, SOURCE
@@ -61,6 +60,21 @@ def exercise(api, first, profiles, runtime):
         invalid.write_bytes(b'[Display]\nsScreenShotBaseName=../outside\n')
         assert not api('environment/prepare', request(first, runtime))['applied']
         invalid.unlink()
+    valid = donor.read_bytes()
+    for extra in (b'sScreenShotBaseName=ScreenShot;../unsafe\r\n',
+                  b'sScreenShotBaseName=ScreenShot#alternate\r\n',
+                  b'ISCREENSHOTINDEX=23\r\n',
+                  b'[Display]\riScreenShotIndex=17\r',
+                  b'[Display]suffix\nsScreenShotBaseName=ScreenShot\n',
+                  b'\x00'):
+        donor.write_bytes(valid + extra)
+        prior = contents(profiles)
+        refused = api('environment/prepare', request(first, runtime))
+        assert not refused['applied'] and not refused.get('recoveryRequired'), refused
+        assert contents(profiles) == prior
+        for path in old:
+            os.close(os.open(path, os.O_WRONLY))
+    donor.write_bytes(valid)
     trial = request(first, runtime)
     collision = pictures/('sCreEnSHoT00' + str(index(trial['testProfile'][9:])) + '.bmp')
     collision.write_bytes(b'not ours')
@@ -94,6 +108,9 @@ def exercise(api, first, profiles, runtime):
     # A later game-written counter is accepted, an earlier one is not.
     prefs.write_bytes(next_index)
     assert screen(api('environment')) == receipt
+    prefs.write_bytes(text.replace(str(expected).encode(), str(expected - 1).encode()))
+    assert not api('test/authorize', op())['ready']
+    prefs.write_bytes(next_index)
     assert api('test/dispatch', op())['ready']
     for path in old:
         locked(path)
