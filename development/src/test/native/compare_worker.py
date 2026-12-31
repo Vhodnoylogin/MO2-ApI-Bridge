@@ -20,9 +20,9 @@ def encode(row):
     return json.dumps(row, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode()
 
 
-def invoke(job, *, reject=False):
+def invoke(job, *, reject=False, timeout=120):
     line = job if isinstance(job, bytes) else encode(job) + b"\n"
-    p = subprocess.run([exe], input=line, capture_output=True, timeout=120, env=env)
+    p = subprocess.run([exe], input=line, capture_output=True, timeout=timeout, env=env)
     if p.stdout.count(b"\n") != 1 or not p.stdout.endswith(b"\n") or p.stderr:
         raise AssertionError((p.returncode, p.stderr[:200]))
     answer = json.loads(p.stdout)

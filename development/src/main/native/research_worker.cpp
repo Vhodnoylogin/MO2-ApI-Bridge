@@ -3,6 +3,7 @@
 #include "saved_profiles.h"
 #include "profile_layers.h"
 #include "downloads.h"
+#include "generator_inputs.h"
 #include "observation.h"
 #include <QDeadlineTimer>
 #include <QJsonDocument>
@@ -64,7 +65,7 @@ QJsonObject analyze(const QJsonObject& inputs) {
     const auto instance = inputs.value("instance").toString();
     const auto profile = request.value("profile");
     const auto mode = request.value("mode").toString();
-    if (mode != "saved" && mode != "project" && mode != "downloads" && mode != "observe")
+    if (mode != "saved" && mode != "project" && mode != "downloads" && mode != "observe" && mode != "generators")
         throw std::runtime_error("Unknown research mode");
     const auto previous = inputs.value("previous");
     const bool reuse = !previous.isUndefined() && !previous.isNull();
@@ -93,6 +94,7 @@ QJsonObject analyze(const QJsonObject& inputs) {
         }
     }
     if (mode == "project") return research::projectReport(saved, request);
+    if (mode == "generators") return research::generatorReport(saved, profile.toString());
     if (mode == "downloads") return research::downloadsReport(saved, request);
     if (mode == "observe") {
         const auto endpoint = inputs.value("endpoint").toObject();

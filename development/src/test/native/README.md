@@ -46,6 +46,8 @@ and the MSVC runtime. It does not import Python, Qt Widgets or UIBase.
     python -B -I development/src/test/native/compare_documents.py target/native-research/plugins.exe 'D:\path\MO2'
     python -B -I development/src/test/native/compare_worker.py target/native-research/research_worker.exe 'D:\path\MO2' --fixtures --project --downloads
     python -B -I development/src/test/native/compare_observe.py target/native-research/research_worker.exe 'D:\path\MO2'
+    python -B -I development/src/test/native/compare_generators.py target/native-research/research_worker.exe 'D:\path\MO2' --fixtures
+    python -B -I development/src/test/native/compare_generators.py target/native-research/research_worker.exe 'D:\path\MO2'
     ./development/src/test/native/reparse.ps1 -Mo2 'D:\path\MO2'
 
 The first two tests check plugin state and raw order bytes against installed
@@ -63,6 +65,13 @@ of private read requests as well as the response to installed Research. It
 uses synthetic replies, never a live credential or a network connection.
 It covers event churn, changing generations, byte-limited split requests,
 invalid and missing winners, oversized proofs and the 256-path limit.
+The generators comparison requires the reference with PG provider evidence
+(44cd2a7). It checks complete normalized reports for every profile, or for the
+profile names following the MO2 directory. The private fixture tests 80 paths
+including duplicate JSON keys, unsafe settings, disabled and unlisted sources,
+BodySlide selections and animation references. The generators mode inspects
+loose files only. Archive inference belongs to compatibility.
+
 The last test creates and removes junctions on NTFS for profiles, active and
 disabled mods, nested directories and a download. No test writes
 to an installed profile. The worker is under development and is not selected

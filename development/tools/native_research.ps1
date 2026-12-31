@@ -14,7 +14,8 @@ try {
     & $Python -I -B "$PSScriptRoot/native_casefold.py" casefold.inc
     if ($LASTEXITCODE) { throw 'Case folding table generation failed' }
     $sources = @('local_input','saved_document','saved_layout','saved_plugins','saved_profiles','text',
-                 'profile_layers','project','downloads','observation','vfs_proof')
+                 'profile_layers','project','downloads','observation','vfs_proof',
+                 'generator_inputs','generator_documents','generator_behaviors','bodyslide','parallax')
     $files = $sources.ForEach({"$src\$_.cpp"})
     $objects = $sources.ForEach({"$_.obj"})
     $flags = @('/nologo','/MD','/std:c++20','/EHsc','/utf-8','/O2','/W4','/Zc:__cplusplus','/permissive-','/DNOMINMAX','/DQT_NO_DEBUG')

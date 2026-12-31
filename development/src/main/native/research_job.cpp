@@ -94,7 +94,7 @@ void ResearchJob::start(const QString& executable, const QByteArray& digest, QJs
     finished = std::move(done);
     try {
         const auto mode = inputs.value("request").toObject().value("mode").toString();
-        if ((mode != "saved" && mode != "project" && mode != "observe" && mode != "downloads") ||
+        if ((mode != "saved" && mode != "project" && mode != "observe" && mode != "downloads" && mode != "generators") ||
             inputs.contains("endpoint") || timeoutMs <= 0)
             throw std::runtime_error("Invalid Research job");
         schema = "mo2-bridge/" + (mode == "observe" ? QString("observed") : mode) + "/1";
