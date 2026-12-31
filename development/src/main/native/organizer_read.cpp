@@ -1,5 +1,8 @@
 #include "organizer_read.h"
 #include "organizer_lists.h"
+#include "host_files.h"
+#include <imodinterface.h>
+#include <iprofile.h>
 #include "plugin_graph.h"
 #include "local_input.h"
 #include "text.h"
@@ -123,8 +126,51 @@ OrganizerRead::OrganizerRead(MOBase::IOrganizer& organizer, QString instanceId, 
     pool.setMaxThreadCount(1);
 }
 
-QFuture<QJsonObject> OrganizerRead::query(const QString& path, const QJsonObject& args, const Catalog& messages) {
+QFuture<QJsonObject> OrganizerRead::query(const QString& path, const QJsonObject& args, const Catalog& messages,
+                                           const QJsonObject& config) {
     onMain();
+    const auto current = host.profileName();
+    if (path == "/profiles" || path == "/profile") {
+        const auto root = QFileInfo(host.profilePath()).absolutePath();
+        if (path == "/profiles")
+            return QtConcurrent::run(&pool, [root, current] {
+                return QJsonObject{{"current", current}, {"profiles", QJsonArray::fromStringList(disk::profileNames(root))},
+                                   {"path", QDir::toNativeSeparators(root)}};
+            });
+        const auto target = args.contains("name") ? disk::profileName(args.value("name").toString(), messages) : current;
+        if (research::folded(target) == research::folded(current)) {
+            const auto* p = host.profile();
+            if (!p || p->name() != current) throw std::invalid_argument("Profile or Bridge state changed");
+            return QtFuture::makeReadyValueFuture(QJsonObject{{"profile", current}, {"current", true}, {"source", "MO2"},
+                {"localSaves", p->localSavesEnabled()}, {"localSettings", p->localSettingsEnabled()}});
+        }
+        return QtConcurrent::run(&pool, [root, target, messages] {
+            const auto name = disk::selectedProfile(root, target, messages);
+            auto row = disk::profileFlags(root, name);
+            row.insert("profile", name);
+            row.insert("source", "settings.ini");
+            row.insert("current", false);
+            return row;
+        });
+    }
+    if (path == "/overwrite")
+        return QtConcurrent::run(&pool, [root = host.overwritePath()] { return disk::overwrite(root); });
+    if (path == "/mod/files") {
+        const auto name = args.value("name").toString();
+        if (name.isEmpty()) throw std::invalid_argument(messages("err.needName").toStdString());
+        const auto root = inventory::requireMod(host, name, messages)->absolutePath();
+        auto folder = args.value("path").toString();
+        if (folder == ".") folder.clear();
+        if (!folder.isEmpty()) folder = disk::member(folder, messages);
+        const int limit = config.value("listLimit").toInt(200);
+        return QtConcurrent::run(&pool, [root, current, name, folder, args, limit] {
+            return disk::page(root, current, name, folder, args, limit);
+        }).then(this, [this, name, root, messages](const QJsonObject& result) {
+            if (inventory::requireMod(host, name, messages)->absolutePath() != root)
+                throw std::invalid_argument("Profile or mod changed");
+            return result;
+        });
+    }
     if (path == "/snapshot/diff")
         return QtConcurrent::run(&pool, [args] { return changes(args); });
     if (path == "/mods" || path == "/plugins")

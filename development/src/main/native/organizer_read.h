@@ -16,7 +16,8 @@ public:
     OrganizerRead(MOBase::IOrganizer& organizer, QString instanceId, QString serverBootId,
                   Mutation mutation, QObject* parent);
     QJsonObject snapshot() const;
-    QFuture<QJsonObject> query(const QString& path, const QJsonObject& args, const Catalog& messages);
+    QFuture<QJsonObject> query(const QString& path, const QJsonObject& args, const Catalog& messages,
+                              const QJsonObject& config);
     QJsonObject lookup(const QJsonObject& body) const;
     QFuture<QJsonObject> verify(const QJsonObject& body, qint64 budget, int timeoutMs);
 private:

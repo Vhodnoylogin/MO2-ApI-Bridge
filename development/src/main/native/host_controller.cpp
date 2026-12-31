@@ -41,7 +41,9 @@ Host HostController::bind(const HostConfig& config) {
     Host bindings;
     using enum http::Access;
     bindings.queries = {{"/mods", Research}, {"/plugins", Research}, {"/dependencies", Research},
-                        {"/diagnostics", Research}, {"/vfs", Research}, {"/origins", Full}, {"/resolve", Full}};
+                        {"/diagnostics", Research}, {"/profiles", Research}, {"/profile", Full},
+                        {"/mod/files", Research}, {"/overwrite", Research},
+                        {"/vfs", Research}, {"/origins", Full}, {"/resolve", Full}};
     bindings.fresh = {{"/snapshot/diff", Research}};
     bindings.profile = [this] { return host.profileName(); };
     bindings.roots = [this](const QString& mode) { return hostRoots(host, mode); };
@@ -57,11 +59,11 @@ Host HostController::bind(const HostConfig& config) {
                !QApplication::activePopupWidget();
     };
     bindings.closeWindow = [this] { if (window && !quitting) window->close(); };
-    bindings.read = [this, budget=config.verifyBytes, timeout=config.verifyMs](const QString& path, const QJsonObject& args) {
+    bindings.read = [this, budget=config.verifyBytes, timeout=config.verifyMs, values=config.values](const QString& path, const QJsonObject& args) {
         if (path == "/snapshot") return QtFuture::makeReadyValueFuture(reader->snapshot());
         if (path == "/vfs/lookup") return QtFuture::makeReadyValueFuture(reader->lookup(args));
         if (path == "/vfs/verify") return reader->verify(args, budget, timeout);
-        return reader->query(path, args, messages);
+        return reader->query(path, args, messages, values);
     };
     return bindings;
 }

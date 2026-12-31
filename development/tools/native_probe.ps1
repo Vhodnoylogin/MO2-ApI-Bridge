@@ -30,7 +30,7 @@ try {
     $sources = @('download_state','download_channel','download_monitor','research_job','local_input','organizer_read',
                  'catalog','http_input','http_server','operations','json_wire','main_jobs',
                  'research_api','research_selection','session','guarded_close','text',
-                 'host_signals','host_controller','host_config','module_context','research_window','organizer_lists','plugin_graph')
+                 'host_signals','host_controller','host_config','module_context','research_window','organizer_lists','plugin_graph','host_files')
     $main = $sources.ForEach({"$native\$_.cpp"})
     $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe').ForEach({"$src\$_.cpp"})
     cl.exe @flags @includes /MP4 /c @main @fixtures
@@ -54,7 +54,7 @@ try {
     foreach ($role in 'BRIDGE','RESEARCH','INSTALLER') {
         $extra = @()
         if ($role -eq 'BRIDGE') { $extra = @('live.obj','download_state.obj','download_channel.obj','download_monitor.obj') }
-        if ($role -eq 'RESEARCH') { $extra = @('live_research.obj','research_job.obj','local_input.obj','organizer_read.obj','organizer_lists.obj','plugin_graph.obj','text.obj','catalog.obj') }
+        if ($role -eq 'RESEARCH') { $extra = @('live_research.obj','research_job.obj','local_input.obj','organizer_read.obj','organizer_lists.obj','plugin_graph.obj','host_files.obj','text.obj','catalog.obj') }
         & "$qt\bin\moc.exe" @includes "-D$role" "$src\probe.cpp" -o probe.moc
         if ($LASTEXITCODE) { throw 'moc failed' }
         cl.exe @flags @includes /LD "/D$role" "$src\probe.cpp" @extra "/Fe:probe_$role.dll" @libs

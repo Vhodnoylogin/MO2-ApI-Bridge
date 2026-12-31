@@ -83,6 +83,28 @@ def run(base, client_root, reference, pid, port, key_path):
     known = {0: base / 'mods/Higher' / paths[0], 3: base / 'overwrite' / paths[3]}
     pins = [dict(path=p, real=str(known[i]), sha256=sha256(known[i].read_bytes()).hexdigest())
             if i in known else dict(path=p, absent=True) for i, p in enumerate(paths)]
+    profiles = api('profiles')
+    assert profiles['current'] == profile and profile in profiles['profiles']
+    assert Path(profiles['path']) == base / 'profiles'
+    full = key_path.read_text('ascii')
+    api('profile', expected=403)
+    current = call(port, full, 'profile')
+    assert current['current'] and current['source'] == 'MO2' and current['profile'] == profile
+    if 'Bridge Проверка' in profiles['profiles']:
+        inactive = call(port, full, 'profile?' + urlencode(dict(name='BRIDGE ПРОВЕРКА')))
+        assert inactive == dict(profile='Bridge Проверка', current=False, source='settings.ini', localSettings=None, localSaves=True)
+    call(port, full, 'profile?name=..', status=400)
+    page = api('mod/files?name=Higher&limit=1')
+    assert page['complete'] and page['more'] and page['total'] == 2 and len(page['files']) == 1
+    last = api('mod/files?name=Higher&offset=1&path=BridgeNative')
+    assert last['files'] == ['BridgeNative/тест.txt'] and not last['more']
+    api('mod/files?name=Higher&path=../Lower', expected=400)
+    assert api('mod/files?name=Higher&path=Missing')['complete'] is False
+    items = api('overwrite')
+    assert items['complete'] and not items['atomic']
+    assert next(r for r in items['files'] if r['path'] == paths[3]) == dict(
+        path=paths[3], bytes=known[3].stat().st_size, modifiedNs=known[3].stat().st_mtime_ns)
+    print('Profile settings, mod file pagination, invalid paths and Overwrite verified', flush=True)
     snapshot = api('snapshot')
     mods = api('mods?fields=active,essential,priority,version')
     assert mods['mods'] == snapshot['mods'] and mods['count'] == len(snapshot['mods'])
