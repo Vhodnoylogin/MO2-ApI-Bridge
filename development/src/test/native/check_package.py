@@ -54,12 +54,14 @@ def check_manifest(host, addon):
                   "POST /environment/restore"):
         assert manual.count("| " + route + " |") == 1
     for key in ("environmentOwnedSaves", "environmentActivationHand", "environmentStagedPlugins",
-                "environmentVrCalibration", "environmentScreenshots", "environmentResources"):
+                "environmentVrCalibration", "environmentScreenshots", "environmentResources", "fileWatchdogSort",
+                "fileWatchdogRefused", "launch.fileWatchdog", "evidence.fileWatchdogRun"):
         assert key in manual
     assert not any(k.startswith(pkg.RESEARCH) for k in host)
     assert all(k == pkg.MENU or k.startswith(pkg.RESEARCH) for k in addon)
     guide = host[pkg.DATA + "AGENTS.md"].decode("utf-8")
     assert guide.startswith("# MO2 API Bridge guide for AI agents\n\n## Another MO2 instance blocks launch\n")
+    assert 'fileWatchdogSort="fw-sort/1"' in guide and "launch.fileWatchdog" in guide
     assert all(term in guide for term in ("standing permission", "regular play instance", "Never force termination",
                                           "expectedBirth", "expectedDownloadSeq", "expectedTickMs", "canLaunch=true"))
     assert not any("\u0400" <= c <= "\u04ff" for c in guide) and "D:\\" not in guide

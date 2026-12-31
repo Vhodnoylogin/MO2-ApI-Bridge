@@ -670,7 +670,8 @@ Overwrite after dispatch. As long as it remains, restore must refuse,
 report `recoveryRequired` and retain both the marker and the lease.
 Remove only that fixture's marker. A later restore can then succeed.
 
-The following observations apply to MO2 2.5.2 with File Watchdog 4.3.1.
+The following control observations apply to MO2 2.5.2 with File Watchdog
+4.3.1 before adding the Bridge tool adapter.
 In a separate disposable profile, record both MO2 run callbacks. For
 each adapter the two asynchronous application starts made by Bridge
 had two start notifications and no finish notification. In an additional
@@ -687,6 +688,44 @@ full path and exit code 27. In SE and VR, File Watchdog moved exactly
 one marker to the private profile's Other Overwrite Output. No equivalent
 sorting can be inferred from the exit code alone. The Bridge never calls
 the third-party callback itself.
+
+#### Checking the native sorting adapter
+
+Use the private stand-in, launch guard, manager archives and shared queue
+described above. Never aim this test at an installed game or a user profile.
+In each edition check both an empty Overwrite with no assignment and an
+empty, enabled File Watchdog Runtime Staging output with a matching
+`SKSE` assignment, version 7 manifest and manager-owned `meta.ini`.
+Use the profile name `Bridge Native`. Place the empty flags
+`test-loader-only`, `test-fw-ordinary` and `test-fw-output` next to
+the private portable directory before starting MO2. After checking the
+process and session, call `check_watchdog.standard(base, request, first,
+bound)` with the local full-token request function used by the other live
+checks. The probe refuses to overwrite existing files.
+
+The stand-in writes five paths with Unicode names. Verify the original
+manager journal and all bytes and digests across Community Shaders,
+Faster File Copy, Cell Offsets and Other Overwrite. Repeat the operation,
+then use a fresh ID for another dispatch and verify the first files again.
+The witness records Qt show flags and window activation in
+`watchdog-window.json`. One hidden tool invocation per routed launch is
+expected. No dialog is expected for an unrelated tool or empty output.
+Test these extra cases in independent fixtures.
+
+* Add `test-fw-both` to the bound fixture for four USVFS writes and one
+  direct write to its private Overwrite. Check both commands in one dialog.
+* By default a late file blocks the final batch. With `test-fw-collision`
+  a different file at the proposed destination must block it instead.
+  Neither case may change the journal or lose either writer's data.
+* For leases, omit `test-fw-ordinary`, keep the donor's staging sentinel
+  and run `check_environment.py`. Verify two distinct preserved outputs,
+  donor order and the complete restore. Repeat without `test-fw-output`
+  for two verified `noOutput` receipts. Check RootDNA and Root Builder
+  in separate fixtures.
+
+The standalone `process_probe` also starts a short-lived test loader that
+exits before its harmless child. It must not seal the routing boundary
+until the observed child's exit time is available.
 
 ### Plugin activation and ordering
 

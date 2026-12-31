@@ -65,6 +65,16 @@ does not grant permission.
   window closed. Saved data, predicted archive order and actual VFS
   observations are distinct kinds of evidence.
 
+## File Watchdog after a launch
+
+When the server advertises `fileWatchdogSort="fw-sort/1"`, keep Overwrite
+and the bound Runtime Staging output free of other writers. On a watched
+`/run`, poll `GET /operations?id=<operation.id>` for `launch.fileWatchdog`.
+Wait for `verified=true` and `sorted` or `noOutput` before a handoff.
+An exit code or a replayed launch response is insufficient. If blocked,
+preserve both input and output, check the reason and any recovery directory,
+and leave the lease to its owner. Never invoke a second cleanup to retry it.
+
 ## Managed test profiles
 
 When the server advertises `environmentScope="profile-vfs-deployment/1"`,

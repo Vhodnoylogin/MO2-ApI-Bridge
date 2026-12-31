@@ -117,14 +117,60 @@ An existing build of unknown ownership must be resolved by its owner.
   inherited Watchdog output assignment only in the test copy. It checks
   for outstanding operations across profiles, requires an isolated empty
   Overwrite and refuses `stagedPlugins` when File Watchdog is active.
-  Use an installed test mod for such a setup. Bridge does not move files
-  on behalf of a second cleanup pass.
+  Use an installed test mod for such a setup.
 
 When RootDNA or File Watchdog is enabled, `implementation.declaredVersion`
 identifies the version declared by the pinned plugin code. Its sibling
 `sha256` maps checked source names to hashes. A download label can differ
 from this version. These checks cannot establish that external callbacks
 will run, or guarantee recovery after a manager crash.
+
+### File Watchdog after a launch
+
+On Skyrim SE and VR, look for `capabilities.fileWatchdogSort="fw-sort/1"`.
+It indicates the host can request routing. Before starting the game or
+its loader through `POST /run`, Bridge verifies File Watchdog 4.3.1, the
+selected profile, its output assignment, journal and operation locks.
+Leave Overwrite and any bound Runtime Staging output empty of files
+except the staging mod's own metadata. Shared output layouts require
+manual handling. Other tools do not trigger this sorting path.
+
+* A refusal before dispatch returns `applied=false`, `started=false`,
+  `reason="fileWatchdogRefused"` and details in `fileWatchdog.reason`.
+* The initial launch receipt can say `fileWatchdog.state="pending"` even
+  with `wait=true`. Replaying the same request returns that original
+  receipt. Poll `GET /operations?id=<operation.id>` and read
+  `launch.fileWatchdog`, or match the launch key in `GET /procs`.
+  Keep the same server boot and profile. A terminal dispatch or a loader
+  exit alone does not confirm routing.
+* Wait for `verified=true` and either `sorted` or `noOutput`. The former
+  supplies `stagingFiles`, `overwriteFiles`, `journalSha256` and an
+  `outputs` map of mod names to file counts and inventory digests.
+  `noOutput` covers just the two observed input locations. A missing
+  receipt supplies no proof of sorting.
+* If a post-launch check reports `blocked`, inspect `reason`, the
+  original files, destination mods, journal and any `recoveryDirectory`.
+  That directory can contain only part of an interrupted transfer.
+  Do not retry a move,
+  remove a file or switch profiles to clear `recoveryRequired`.
+
+MO2 2.5.2 does not deliver the expected executable name to File Watchdog
+on the asynchronous organizer path. After confirming exit of the retained
+process family and observing an idle organizer, Bridge invokes the plugin's
+own **Sort staging** and **Clean OW** commands as needed through its hidden
+tool dialog. It does not synthesize a global finish event or run unrelated
+maintenance. A second launch, an input outside the observed time window,
+a different destination file or an unexpected ownership change invalidates
+the check. Timestamps alone cannot establish authorship. Keep other writers
+out of the two input directories during a run.
+
+In a normal profile the output stays in the profile's File Watchdog mods.
+For a disposable lease, `evidence.fileWatchdogRun` reports the latest
+outcome and `archiveDirectory` on a sorted receipt points to the preserved
+output and journal under `plugins/data/MO2ApIBridge/watchdog-results`.
+Wait through `restoring` with `reason="deploymentReturnPending"` before
+continuing to `prepared` or `awaitingCheckpoint`. Check the final
+environment separately before releasing a lease or closing MO2.
 
 ### Obtaining the source order
 
