@@ -31,6 +31,7 @@ private:
     QThreadPool pool;
     std::weak_ptr<void> inFlight;
     QFuture<QJsonObject> analyze(const QJsonObject& args, const Catalog& messages, const QJsonObject& config, bool conflicts);
+    QFuture<QJsonObject> exportFiles(const QJsonObject& args, const Catalog& messages, const QJsonObject& config);
     QFuture<QJsonObject> analyzePaths(const QJsonObject& args, const Catalog& messages);
     QStringList paths(const QJsonObject& body, const Change* writer = nullptr) const;
     QJsonArray sample(const QStringList& paths) const;

@@ -27,7 +27,7 @@ try {
     $libs = @('/link',"/LIBPATH:$qt\lib",'Qt6Widgets.lib','Qt6Gui.lib','Qt6Core.lib','Qt6Concurrent.lib','uibase.lib')
     $native = "$src/../../main/native"
     $includes += "-I$native"
-    $sources = @('download_state','download_channel','download_monitor','research_job','local_input','organizer_read',
+    $sources = @('download_state','download_channel','download_monitor','research_job','local_input','organizer_read','vfs_export',
                  'catalog','http_input','http_server','operations','json_wire','main_jobs',
                  'research_api','research_selection','session','guarded_close','text',
                  'host_signals','host_controller','host_config','module_context','research_window','organizer_lists','plugin_graph','host_files',

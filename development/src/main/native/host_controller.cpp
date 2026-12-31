@@ -88,7 +88,7 @@ Host HostController::bind(const HostConfig& config) {
                         {"/mod/conflicts", Full}, {"/analyze", Full},
                         {"/programs", Full}, {"/windows/modals", Full}, {"/windows", Full}, {"/procs", Full},
                         {"/runtime/dll", Research}, {"/vfs", Research}, {"/origins", Full}, {"/resolve", Full}};
-    bindings.fresh = {{"/snapshot/diff", Research}, {"/analyze/paths", Research}, {"/run/preview", Full}, {"/mods/preview", Full}};
+    bindings.fresh = {{"/vfsexport", Full}, {"/snapshot/diff", Research}, {"/analyze/paths", Research}, {"/run/preview", Full}, {"/mods/preview", Full}};
     bindings.changes = {{"/run", "run"}, {"/profiles/clone", "profileClone"}, {"/profiles/select", "profileSelect"},
                         {"/profiles/rename", "profileRename"}, {"/toggle", "toggle"}, {"/refresh", "refresh"},
                         {"/mods/priority", "priority"}, {"/mods/rename", "rename"},

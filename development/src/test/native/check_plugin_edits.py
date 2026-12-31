@@ -146,6 +146,8 @@ def run(base, pid, port, token):
         call(port, reader, action, {}, 403)
     sleep(1)
     check(base, request, session)
+    from check_exports import check as exports
+    exports(base, request, lambda *args: call(port, reader, *args))
 
 
 if __name__ == '__main__':

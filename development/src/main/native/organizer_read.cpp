@@ -155,6 +155,7 @@ QFuture<QJsonObject> OrganizerRead::query(const QString& path, const QJsonObject
             return row;
         });
     }
+    if (path == "/vfsexport") return exportFiles(args, messages, config);
     if (path == "/overwrite")
         return QtConcurrent::run(&pool, [root = host.overwritePath()] { return disk::overwrite(root); });
     if (path == "/mod") {
