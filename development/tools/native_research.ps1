@@ -20,7 +20,7 @@ try {
     $objects = $sources.ForEach({"$_.obj"})
     $flags = @('/nologo','/MD','/std:c++20','/EHsc','/utf-8','/O2','/W4','/Zc:__cplusplus','/permissive-','/DNOMINMAX','/DQT_NO_DEBUG')
     $includes = @("-I$qt\include","-I$qt\include\QtCore","-I$src","-I.")
-    cl.exe @flags @includes /MP4 /c @files "$src\research_worker.cpp" "$tests\plugins.cpp" "$tests\recheck.cpp"
+    cl.exe @flags @includes /MP4 /c @files "$src\research_worker.cpp" "$tests\plugins.cpp" "$tests\recheck.cpp" "$tests\binary.cpp" "$src\compression.cpp" "$src\archives.cpp"
     if ($LASTEXITCODE) { throw 'Native Research compilation failed' }
     $link = @('/nologo','/Brepro',"/LIBPATH:$qt\lib",'Qt6Core.lib')
     link.exe @link /out:research_worker.exe research_worker.obj @objects
@@ -29,6 +29,8 @@ try {
     if ($LASTEXITCODE) { throw 'Saved reader test link failed' }
     link.exe @link /out:recheck.exe recheck.obj @objects
     if ($LASTEXITCODE) { throw 'Profile recheck test link failed' }
+    link.exe @link /out:binary.exe binary.obj archives.obj compression.obj text.obj local_input.obj
+    if ($LASTEXITCODE) { throw 'Binary reader test link failed' }
 } finally {
     $env:TEMP, $env:TMP = $previous
     Pop-Location

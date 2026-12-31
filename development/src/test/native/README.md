@@ -48,6 +48,7 @@ and the MSVC runtime. It does not import Python, Qt Widgets or UIBase.
     python -B -I development/src/test/native/compare_observe.py target/native-research/research_worker.exe 'D:\path\MO2'
     python -B -I development/src/test/native/compare_generators.py target/native-research/research_worker.exe 'D:\path\MO2' --fixtures
     python -B -I development/src/test/native/compare_generators.py target/native-research/research_worker.exe 'D:\path\MO2'
+    python -B -I development/src/test/native/compare_binary.py target/native-research/binary.exe 'D:\path\MO2' --archives
     ./development/src/test/native/reparse.ps1 -Mo2 'D:\path\MO2'
 
 The first two tests check plugin state and raw order bytes against installed
@@ -71,6 +72,12 @@ profile names following the MO2 directory. The private fixture tests 80 paths
 including duplicate JSON keys, unsafe settings, disabled and unlisted sources,
 BodySlide selections and animation references. The generators mode inspects
 loose files only. Archive inference belongs to compatibility.
+
+The binary reader test checks BSA 104/105 name tables, offsets, flags and
+sampled member hashes against the installed reader. DEFLATE uses the bounded
+zlib stream exported by the matching Qt6Core.dll via QtZlib/zlib.h, with
+no separate library to deploy. The LZ4 frame reader bounds each block by
+its remaining output budget. No archive is extracted to disk.
 
 The last test creates and removes junctions on NTFS for profiles, active and
 disabled mods, nested directories and a download. No test writes
