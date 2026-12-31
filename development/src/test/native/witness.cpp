@@ -27,6 +27,21 @@ class NativeWitness final : public MOBase::IPluginTool {
     int ticks = 0, worst = 0, runs = 0, stage = 0;
     bool sawDialog = false;
     QJsonObject state;
+    int fwShown = 0, fwActivated = 0, fwVisible = 0;
+
+    bool eventFilter(QObject* object, QEvent* event) override {
+        if (event->type() != QEvent::Show && event->type() != QEvent::WindowActivate) return false;
+        auto* dialog = qobject_cast<QDialog*>(object);
+        if (!dialog || QByteArray(dialog->metaObject()->className()) != "FileWatchdogWindow") return false;
+        if (event->type() == QEvent::WindowActivate) ++fwActivated;
+        else {
+            ++fwShown;
+            if (!dialog->testAttribute(Qt::WA_DontShowOnScreen) ||
+                !dialog->testAttribute(Qt::WA_ShowWithoutActivating)) ++fwVisible;
+        }
+        live::save(root + "/watchdog-window.json", {{"commands",fwShown},{"activated",fwActivated},{"onscreen",fwVisible}});
+        return false;
+    }
 
     void inspect(MOBase::IOrganizer& host, QMainWindow* main) {
         ++ticks;
@@ -142,6 +157,7 @@ public:
         })) return false;
         return organizer->onUserInterfaceInitialized([this, organizer](QMainWindow* main) {
             if (!main || !live::fixture(*organizer, root)) return;
+            qApp->installEventFilter(this);
             connect(&timer, &QTimer::timeout, main, [=, this] { inspect(*organizer, main); });
             watch.start();
             timer.start(30);

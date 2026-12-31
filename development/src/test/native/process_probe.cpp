@@ -1,6 +1,7 @@
 #include "launch_registry.h"
 #include <QCoreApplication>
 #include <QDir>
+#include <QFileInfo>
 #include <QProcess>
 #include <windows.h>
 #include <iostream>
@@ -9,6 +10,10 @@ using namespace bridge::process;
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
+    const auto dir = QCoreApplication::applicationDirPath();
+    const auto exe = dir + "/bridge-probe.exe";
+    if (app.arguments().mid(1) == QStringList{"--launcher"})
+        return QProcess::startDetached(exe, {"--descendant"}, dir) ? 0 : 1;
     const Table rows{{20, {10, "middle.exe"}}, {30, {20, "test.exe"}}, {35, {30, "test.exe"}},
                      {80, {90, "test.exe"}}, {90, {80, "middle.exe"}}, {99, {50, "test.exe"}}};
     Identities roots{{10, {10, 100, 110, "x.exe"}}};
@@ -25,7 +30,6 @@ int main(int argc, char** argv) {
     if (!verify(rows, roots, kids).isEmpty()) return 5;
     kids.remove(20);
     if (!verify(rows, roots, kids).isEmpty()) return 6;
-    const auto dir = QCoreApplication::applicationDirPath();
     for (const auto& image : {"SkyrimVR.exe", "SkyrimSE.exe", "Skyrim.exe"}) {
         const Target target(image, dir);
         const auto path = QDir::toNativeSeparators(dir + "/" + target.loader);
@@ -36,7 +40,6 @@ int main(int argc, char** argv) {
     const auto self = GetCurrentProcessId();
     if (Reference::accept(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, self)).handle) return 8;
     const auto own = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
-    const auto exe = dir + "/bridge-probe.exe";
     QProcess tool;
     tool.start(exe, QStringList{});
     if (!tool.waitForStarted(3000)) return 9;
@@ -70,5 +73,29 @@ int main(int argc, char** argv) {
     const auto timing = closed.value("process").toObject();
     if (timing.value("exitTime").toInteger() < timing.value("creationTime").toInteger() ||
         closed.value("gameExit") != 23 || closed.value("gameExitStatus") != "observed") return 16;
-    std::cout << "Process links, path, birth, retained child and exit OK\n";
+    if (sample.confirmedExit(true) != timing.value("exitTime").toInteger() || sample.watching()) return 17;
+    // A loader that exits first cannot authorize sorting its child's files.
+    // Exercise this with two test binaries, without an organizer or a game.
+    QProcess loader;
+    loader.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args) {
+        args->flags |= CREATE_NO_WINDOW;
+    });
+    loader.start(own, {"--launcher"});
+    if (!loader.waitForStarted(3000)) return 18;
+    auto parent = Reference::accept(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE,
+                                               DWORD(loader.processId())));
+    target.loader = QFileInfo(own).fileName().toLower();
+    target.images.insert(target.loader, own);
+    Launch pair(target, parent, "demo:p2", own, "demo:r2", {}, 3, 6000);
+    if (!loader.waitForFinished(3000) || loader.exitCode() || parent.alive() != false) return 19;
+    pair.refresh();
+    const auto family = pair.snapshot();
+    if (family.value("gameAlive") != true || pair.confirmedExit(true) != 0 || !pair.watching()) return 20;
+    QDeadlineTimer timeout(5000);
+    while (!timeout.hasExpired() && pair.confirmedExit() == 0) Sleep(20);
+    const auto end = pair.confirmedExit(true);
+    const auto game = pair.snapshot().value("gameChildren").toArray().first().toObject();
+    if (end <= parent.observe().exited || game.value("exitTime").toInteger() != end ||
+        game.value("evidence") != "parentChain" || game.value("exit") != 28 || pair.watching()) return 21;
+    std::cout << "Process links, path, birth, retained child, loader-first exit and sort boundary OK\n";
 }

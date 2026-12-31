@@ -164,4 +164,6 @@ def environment_tool(base, request, state, row, manager, verify):
         if source != stand_in:
             assert not stand_in.exists() and not list((base/'plugins/data/RootBuilder').rglob('BuildData.json'))
     assert len(states) == 2 and states[0][0] != states[1][0] and states[0][1] != states[1][1]
+    from check_watchdog import windows
+    windows(base, 2 if generate else 0)
     print('Autotest lease-bound stand-in, predispatch drift, two distinct receipts and replay OK', flush=True)

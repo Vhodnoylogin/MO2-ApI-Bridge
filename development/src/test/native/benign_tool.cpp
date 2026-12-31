@@ -45,6 +45,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int) {
         return ok ? 27 : 34;
     }
     if (std::wcscmp(args, L"--quick") == 0) { Sleep(300); return 26; }
+    if (std::wcscmp(args, L"--descendant") == 0) { Sleep(1500); return 28; }
     WNDCLASSW cls{};
     cls.hInstance = instance;
     cls.lpfnWndProc = handle;
