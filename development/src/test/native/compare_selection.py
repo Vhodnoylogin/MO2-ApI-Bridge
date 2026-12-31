@@ -62,6 +62,28 @@ def cases():
                  'loadorder.txt': b'Skyrim.esm\nA.esp\nB.esp\nC.esp\n'}
     row, expected = sample(documents, ['Old', 'New'], ['B.esp', 'A.esp'])
     yield row, expected
+    # SkyrimSE 2.5.2 lists primary masters in lowercase. The live list and
+    # profile files keep the original spelling. Receipts use the adapter's
+    # spelling so clients can compare them directly with sourceOrder.
+    lower = [p.lower() for p in PRIMARY]
+    mixed = dict(row, primary=lower, rewrites=encode({
+        'plugins.txt': b'*A.esp\n*B.esp\nC.esp',
+        'loadorder.txt': b'Skyrim.esm\nA.esp\nB.esp\nC.esp'}))
+    yield mixed, dict(expected, additionalPrimaryPlugins=['skyrim.esm'])
+    # An explicitly selected primary can also be omitted from plugins.txt.
+    order = b'Skyrim.esm\nUpdate.esm\nA.esp\nB.esp\nC.esp\n'
+    explicit, evidence = sample(dict(documents, **{'loadorder.txt': order}),
+                                ['Old', 'New'], ['Skyrim.esm', 'A.esp', 'B.esp'])
+    rewritten = encode({'plugins.txt': b'*A.esp\n*B.esp\nC.esp\n', 'loadorder.txt': order})
+    yield dict(explicit, primary=lower, rewrites=rewritten), dict(evidence, additionalPrimaryPlugins=['update.esm'])
+    yield dict(explicit, primary=lower, plugins=['Skyrim.esm', 'A.esp', 'B.esp']), REFUSED
+    # Do not relax exact selection, registration, order or the next sample.
+    yield dict(mixed, primary=['different.esm']), REFUSED
+    yield dict(mixed, recheck=['skyrim.esm', 'A.esp', 'B.esp']), REFUSED
+    yield dict(mixed, plugins=['Skyrim.esm', 'A.esp', 'B.esp', 'C.esp']), REFUSED
+    yield dict(mixed, installed=['skyrim.esm', 'A.esp', 'B.esp']), REFUSED
+    yield dict(mixed, primary=['Skyrim.esm', 'skyrim.esm']), REFUSED
+    yield dict(mixed, policy=dict(row['policy'], enabledPlugins=['a.esp', 'B.esp'])), REFUSED
     for field, names in [('mods', ['Old', 'New']), ('mods', ['New']), ('mods', ['New', 'Old', 'Hidden']),
                          ('plugins', ['Skyrim.esm', 'B.esp', 'A.esp']), ('plugins', ['Skyrim.esm', 'A.esp']),
                          ('plugins', ['A.esp', 'B.esp']), ('plugins', row['plugins'] + ['C.esp']),

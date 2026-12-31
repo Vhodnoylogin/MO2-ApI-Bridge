@@ -23,6 +23,7 @@ struct Activation {
 
 class Reduction {
     QStringList mods, plugins, primary, required, extra;
+    QMap<QString,QString> primaryNames;
     QJsonObject sourceHashes, projectedHashes;
     std::optional<Activation> observed;
 public:

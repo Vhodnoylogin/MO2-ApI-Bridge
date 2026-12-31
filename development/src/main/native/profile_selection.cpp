@@ -48,11 +48,11 @@ Reduction Reduction::apply(QMap<QString,QByteArray>& documents, const Selection&
     Reduction result;
     result.sourceHashes = hashes;
     result.primary = primaryPlugins;
-    QSet<QString> mandatory;
+    auto& mandatory = result.primaryNames;
     for (const auto& name : primaryPlugins) {
         const auto key = research::folded(name);
         require(research::validOrderName(name, true) && !mandatory.contains(key), "Invalid primary plugin list");
-        mandatory.insert(key);
+        mandatory.insert(key, name);
     }
     QMap<QString,QString> listed;
     QSet<QString> starred;
@@ -106,14 +106,18 @@ void Reduction::confirm(const Activation& active, const QStringList& primaryPlug
         require(active.registeredPlugins.contains(name), "Unregistered active plugin");
         if (plugins.contains(name)) selected.append(name);
         else {
-            const auto index = primary.indexOf(name);
-            require(index >= 0, "Unexpected active plugin: " + name);
-            additional.append(name);
+            // Skyrim SE reports e.g. "update.esm" through primaryPlugins()
+            // and "Update.esm" in the live load order. Keep the adapter's
+            // spelling in the receipt and the exact live list for rechecks.
+            const auto canonical = primaryNames.value(research::folded(name));
+            require(!canonical.isEmpty() && canonical.compare(name, Qt::CaseInsensitive) == 0,
+                    "Unexpected active plugin: " + name);
+            additional.append(canonical);
         }
     }
     require(selected == plugins, "Requested plugin is inactive or reordered");
     for (const auto& name : required)
-        require(active.plugins.contains(name), "Primary plugin lost during profile selection: " + name);
+        require(active.plugins.contains(name, Qt::CaseInsensitive), "Primary plugin lost during profile selection: " + name);
     extra = additional;
     observed = active;
 }
@@ -130,12 +134,12 @@ void Reduction::checkRewrite(const QString& file, const QByteArray& raw) const {
         const bool on = observed->plugins.contains(name);
         if (file == "plugins.txt")
             require((row.marker == u"*") == on, "Plugin marker disagrees with the organizer");
-        if (on && !extra.contains(name)) selected.append(name);
+        if (on && !extra.contains(name, Qt::CaseInsensitive)) selected.append(name);
     });
     auto expected = plugins;
     if (file == "plugins.txt") {
-        for (const auto& name : primary)
-            if (!selected.contains(name)) expected.removeAll(name);
+        for (const auto& name : plugins)
+            if (primary.contains(name, Qt::CaseInsensitive) && !selected.contains(name)) expected.removeAll(name);
     }
     require(selected == expected, "Rewritten order lost or moved a selected plugin");
 }

@@ -103,6 +103,11 @@ An existing build of unknown ownership must be resolved by its owner.
   copy configuration. The host compares the copy plan to the deployment,
   rechecks the inputs and backups after exit and returns only changes
   it can attribute to the lease. It never requests a blanket Clear.
+- Use separate MO2 installations to test RootDNA and Root Builder. The
+  verified RootDNA package refuses preview, deployment and removal when
+  it finds Root Builder in the plugins directory. Its check uses the
+  directory entries, including disabled plugins. File Watchdog can be
+  tested with either manager.
 - For RootDNA the host verifies the source profile definition, live link
   targets, markers, removal policy, recorded backups and foreign ownership.
   If the operator registered a stock game copy, inspect `stockGame`. The
@@ -162,7 +167,11 @@ your intent. Its `sourceHashes` identify the donor. The `projectedHashes`
 identify the three generated documents before MO2 selects the copy.
 `enabledMods` and `enabledPlugins` list the requested names in the order
 of the source documents. The sibling field `additionalPrimaryPlugins`
-lists forced active plugins outside the request. Require the sibling
+lists forced active plugins outside the request using the spelling from
+`sourceOrder.primaryPlugins`. MO2 can list a master such as `update.esm`
+as `Update.esm` in the live order. This exception applies only to
+recognizing primary masters. Supply the exact source names in both
+selection arrays. Require the sibling
 `activationVerified=true`. In a restored receipt this describes the
 last verified selection in the temporary profile. Review any master
 dependencies and VFS pins needed by the scenario separately.

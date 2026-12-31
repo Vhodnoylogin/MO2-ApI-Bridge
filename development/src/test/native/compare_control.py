@@ -343,7 +343,8 @@ def reduction(api, first, profiles, edition):
     assert profile['copiedProfileMods'] == dict(
         enabledMods=['Выбрано', 'Основа'], enabledPlugins=['Base.esm', 'Use.esp'],
         sourceHashes=order['orderSha256'], projectedHashes={k: sha256(v).hexdigest() for k, v in expected.items()})
-    assert profile['activationVerified'] and profile['additionalPrimaryPlugins'] == ['Skyrim.esm', 'Update.esm']
+    assert profile['activationVerified'] and profile['additionalPrimaryPlugins'] == ['skyrim.esm', 'update.esm']
+    assert set(profile['additionalPrimaryPlugins']) <= set(order['primaryPlugins'])
     assert api('environment')['evidence']['profile'] == profile
     assert (folder/'saves/Trial.ess').read_bytes() == b'test-ess'
     assert api('test/authorize', body(first, target, request['leaseId']))['ready']

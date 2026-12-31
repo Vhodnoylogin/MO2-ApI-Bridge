@@ -94,7 +94,7 @@ struct Model {
         return {
             mutations,
             [this] { return layout.profile; },
-            [this] { return layout.gameId == "SkyrimSE" ? QStringList{"Skyrim.esm","Update.esm"}
+            [this] { return layout.gameId == "SkyrimSE" ? QStringList{"skyrim.esm","update.esm"}
                                                        : QStringList{"Skyrim.esm","Update.esm","SkyrimVR.esm"}; },
             [this](bool includePlugins) {
                 if (!includePlugins) {
