@@ -97,6 +97,93 @@ def registry(api, first, profiles, edition):
     print(edition, 'resource inventory, invalid registries and ordinary lease OK')
 
 
+def wands(api, first, profiles, edition, stock):
+    name = 'activationHandStartupFixture'
+    capability = first['capabilities'].get('environmentActivationHand')
+    assert capability == ('virtual-vr-wands/1' if edition == 'vr' else None)
+    target = 'Autotest-20261231-191300-' + token_hex(3)
+    folder = profiles/target
+    donor = profiles/SOURCE
+
+    def request(mode, flag):
+        return dict(body(first), runtime=mode, sourceProfile=SOURCE, testProfile=target, **{name: flag})
+
+    def refused(mode, flag):
+        prior = contents(profiles)
+        row = api('environment/prepare', request(mode, flag))
+        assert not row['ready'] and not row['recoveryRequired'] and not row['applied']
+        assert not folder.exists() and contents(profiles) == prior
+        return row['error']
+
+    assert 'activation-hand' in refused('se' if edition == 'se' else 'vr-hardware', True)
+    if edition == 'se':
+        return
+    for bad in (False, None, 1, 'true', [], {'value': 1}):
+        assert 'activation-hand' in refused('vr-virtual', bad)
+    for leaf, invalid in [('skyrimvr.ini', b'[VRInput]\nbActivateWithBothWands=0'),
+                          ('initweaks.ini', b'[VRInput]\nbActivateWithBothWands=1;0'),
+                          ('skyrim.ini', b'[VRInput]\n[vrinput]'),
+                          ('skyrimprefs.ini', b'[VRInput]\nbActivateWithBothWands=0\nbActivateWithBothWands=1')]:
+        (donor/leaf).write_bytes(invalid)
+        assert 'stock openvr_api' not in refused('vr-virtual', True)
+        (donor/leaf).unlink()
+    if not stock:
+        return
+    game = profiles.parent/'game/openvr_api.dll'
+    raw = stock.read_bytes()
+    assert digest(raw) == STOCK
+    game.write_bytes(raw)
+    config = profiles.parent/'data/environment-resources.json'
+    calibration = resource(profiles.parent/'height.ini', 'fixture', PREFERENCES)
+    register(config, calibration)
+    source = donor/'skyrimprefs.ini'
+    prior = b'\xef\xbb\xbf[VRInput]\r\nbActivateWithBothWands=0\r\nOther=keep\r\n'
+    source.write_bytes(prior)
+    before = contents(profiles)
+    prepare = dict(request('vr-virtual', True), saveFixture=FIXTURE, screenshots={'mode': 'native'},
+                   vrCalibration=dict(resourceId='fixture', sourceSha256=calibration['sha256']))
+    lease = prepare['leaseId']
+    result = api('environment/prepare', prepare)
+    assert result['ready'], result.get('error')
+    config_row = result['evidence']['profile']
+    rows = []
+    for leaf, original in [('skyrim.ini', None), ('skyrimprefs.ini', prior)]:
+        raw = (folder/leaf).read_bytes()
+        assert raw.lower().count(b'bactivatewithbothwands=1') == 1
+        rows.append(dict(name=leaf, sourcePresent=original is not None,
+                         sourceSha256=digest(original or b''), preparedSha256=digest(raw)))
+    receipt = dict(setting='bActivateWithBothWands:VRInput', value=True, preferencesVerified=True,
+                   sourceVerified=True, files=rows)
+    assert config_row[name] == receipt and rows[-1]['preparedSha256'] == config_row['vrCalibration']['preparedSha256']
+    assert b'Other=keep' in (folder/'skyrimprefs.ini').read_bytes()
+    for path in (source, folder/'skyrim.ini', folder/'skyrimprefs.ini'):
+        raw = path.read_bytes()
+        if path == source:
+            original_file = path.rename(profiles.parent/'held.ini')
+            path.write_bytes(raw + b'; changed donor\n')
+        else:
+            path.write_bytes(raw.replace(b'bActivateWithBothWands=1', b'bActivateWithBothWands=0'))
+        for row in (api('environment'), api('test/authorize', body(first, target, lease))):
+            assert not row['ready'] and name not in row['evidence']['profile']
+        if path == source:
+            original_file.replace(path)
+        else:
+            path.write_bytes(raw)
+        assert api('test/authorize', body(first, target, lease))['ready']
+    assert source.read_bytes() == prior
+    assert api('test/dispatch', body(first, target, lease))['ready']
+    private = folder/'skyrim.ini'
+    raw = private.read_bytes()
+    private.write_bytes(raw + b'\nbActivateWithBothWands=0\n')
+    blocked = api('environment/restore', body(first, target, lease), 500)
+    assert blocked['recoveryRequired'] and not blocked['ready'] and private.exists()
+    private.write_bytes(raw)
+    reply = api('environment/restore', body(first, blocked['profile'], lease))
+    assert reply['ready'] and reply['evidence']['profile'][name] == receipt
+    assert not folder.exists() and before == contents(profiles)
+    print(edition, 'virtual-only activation fixture, combined INIs, source and retry OK')
+
+
 def calibration(api, first, profiles, edition, stock, port, token):
     enabled = first['capabilities'].get('environmentVrCalibration')
     assert enabled == ('registered-preferences/1' if edition == 'vr' else None)
@@ -371,3 +458,5 @@ if __name__ == '__main__':
             registry(api, first, profiles, edition)
             calibration(api, first, profiles, edition, stock, port, token)
             staging(api, first, profiles, edition, stock, port, token)
+        with running(executable, edition) as (api, _, _, first, profiles):
+            wands(api, first, profiles, edition, stock)

@@ -1,4 +1,5 @@
 #include "managed_profile.h"
+#include "game_preferences.h"
 #include "guarded_file.h"
 #include "host_files.h"
 #include <QSettings>
@@ -8,6 +9,25 @@ namespace bridge::environment {
 namespace {
 constexpr auto MoSaveAlias = "__MO_Saves\\";
 using Overrides = QMap<QString, QString>;
+const QStringList WandFiles{"skyrim.ini", "skyrimprefs.ini"};
+
+void verifyWands(const QMap<QString, QByteArray>& inputs) {
+    for (const auto& leaf : GameIni) {
+        const bool required = WandFiles.contains(leaf);
+        bool sectionSeen = false, found = false;
+        gamePreferences(inputs.value(leaf), [&](const QString& section) {
+            if (section != "vrinput") return;
+            require(!sectionSeen, "Duplicate VRInput section");
+            sectionSeen = true;
+        }, [&](const QString& section, const QString& key, QStringView value) {
+            if (key != "bactivatewithbothwands") return;
+            require(!found && section == "vrinput" && value == u"1",
+                    "Conflicting or ambiguous wand activation setting");
+            found = true;
+        });
+        require(!required || found, "Missing wand activation setting");
+    }
+}
 
 QByteArray settings(QByteArray raw, const Overrides& overrides, const QByteArray& section = "General") {
     // Preserve unmodified settings verbatim, in particular MO2's @ByteArray
@@ -73,6 +93,13 @@ QByteArray detachWatchdog(QByteArray raw) {
 }
 
 void TestProfile::projectPreferences(QMap<QString, QByteArray>& inputs, const Layout& host, const Lease& lease) {
+    if (activationHand) {
+        require(lease.virtualVr() && wandInputs.isEmpty(), "Expected a new virtual VR profile");
+        for (const auto& leaf : WandFiles) {
+            wandInputs.append(QJsonObject{{"name", leaf}, {"sourcePresent", inputs.contains(leaf)},
+                                          {"sourceSha256", research::sha256(inputs.value(leaf))}});
+        }
+    }
     inputs["settings.ini"] = settings(inputs.value("settings.ini"), {{"LocalSaves","true"}, {"LocalSettings","true"}});
     if (host.managers.value(Watchdog) == true) inputs["settings.ini"] = detachWatchdog(inputs.value("settings.ini"));
     const Overrides autoSaves{{"bSaveOnPause", "0"}, {"bSaveOnTravel", "0"}, {"bSaveOnWait", "0"}, {"bSaveOnRest", "0"}};
@@ -84,10 +111,7 @@ void TestProfile::projectPreferences(QMap<QString, QByteArray>& inputs, const La
     auto& preferences = inputs["skyrimprefs.ini"];
     preferences = settings(preferences, autoSaves, "Main");
     if (screenshots) preferences = settings(preferences, screenshots->settings(), "Display");
-    if (calibration) {
-        preferences = settings(preferences, calibration->settings(), "VR");
-        calibration->record(preferences);
-    }
+    if (calibration) preferences = settings(preferences, calibration->settings(), "VR");
     localSavePath = join(path, "saves") + "\\";
     for (const auto& leaf : {QString("skyrim.ini"), QString("skyrimcustom.ini"), QString("skyrimvr.ini")}) {
         if (leaf == "skyrimvr.ini" && !inputs.contains(leaf)) continue;
@@ -101,7 +125,42 @@ void TestProfile::projectPreferences(QMap<QString, QByteArray>& inputs, const La
         }
         inputs[leaf] = values.isEmpty() ? raw : settings(raw, values);
     }
+    if (activationHand) {
+        for (qsizetype i = 0; i < wandInputs.size(); ++i) {
+            auto entry = wandInputs.at(i).toObject();
+            auto& raw = inputs[entry.value("name").toString()];
+            raw = settings(raw, {{"bActivateWithBothWands", "1"}}, "VRInput");
+            entry.insert("preparedSha256", research::sha256(raw));
+            wandInputs[i] = entry;
+        }
+        verifyWands(inputs);
+    }
+    if (calibration) calibration->record(inputs.value("skyrimprefs.ini"));
     if (screenshots) screenshots->checkSettings(inputs, true);
+}
+
+void TestProfile::checkWandSource(const Layout& host) const {
+    const auto donor = profilePath(host, sourceName);
+    require(wandInputs.size() == WandFiles.size(), "Missing activation fixture inputs");
+    for (const auto& row : wandInputs) {
+        const auto entry = row.toObject();
+        const auto raw = optional(join(donor, entry.value("name").toString()));
+        require(entry.value("sourcePresent") == raw.has_value() &&
+                entry.value("sourceSha256") == research::sha256(raw.value_or(QByteArray{})),
+                "Activation fixture source changed");
+    }
+}
+
+void TestProfile::checkOverrides() const {
+    if (!screenshots && !activationHand && !calibration) return;
+    QMap<QString, QByteArray> inputs;
+    for (const auto& leaf : GameIni) {
+        if (!screenshots && !activationHand && leaf != "skyrimprefs.ini") continue;
+        if (const auto raw = optional(join(path, leaf))) inputs.insert(leaf, *raw);
+    }
+    if (activationHand) verifyWands(inputs);
+    if (screenshots) screenshots->checkSettings(inputs, true);
+    if (calibration) calibration->checkPreferences(inputs.value("skyrimprefs.ini"));
 }
 
 void TestProfile::verifyPreferences(const Lease& lease) const {

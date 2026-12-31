@@ -5,8 +5,6 @@
 
 namespace bridge::environment {
 namespace {
-const QStringList GameIni{"skyrim.ini","skyrimcustom.ini","skyrimvr.ini","skyrimprefs.ini","initweaks.ini"};
-
 bool image(const QString& name) {
     static const QSet<QString> types{"png","bmp","jpg","jpeg","dds"};
     return name.contains('.') && types.contains(name.section('.', -1).toLower());
@@ -83,13 +81,6 @@ void ScreenGuard::checkSettings(const QMap<QString,QByteArray>& inputs, bool pre
         });
     }
     require(!prepared || found, "Missing private screenshot index");
-}
-
-void ScreenGuard::checkProfile(const QString& path) const {
-    QMap<QString, QByteArray> inputs;
-    for (const auto& leaf : GameIni)
-        if (const auto raw = optional(join(path, leaf))) inputs.insert(leaf, *raw);
-    checkSettings(inputs, true);
 }
 
 void ScreenGuard::checkFiles(bool beforeLaunch) const {

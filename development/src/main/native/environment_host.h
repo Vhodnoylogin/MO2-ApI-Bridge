@@ -28,6 +28,7 @@ struct Options {
     QJsonArray plugins;
     QString devbench, launch;
     bool screenshots = false;
+    bool activationHand = false;
     QJsonArray pairs;
 };
 Options parse(const Change& change, int capacity);

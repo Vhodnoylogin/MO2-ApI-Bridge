@@ -97,12 +97,13 @@ QJsonObject Service::blocked(const Ticket& ticket, const QString& why, bool reco
         evidence.remove("stagedPlugins");
     }
     if (ticket && (ticket->request.fixture || ticket->request.selection || !ticket->request.calibration.isEmpty() ||
-                   ticket->profile.ownedSaves || ticket->profile.screenshots)) {
+                   ticket->profile.ownedSaves || ticket->profile.screenshots || ticket->request.activationHand)) {
         // A previous observation cannot establish current activation or save integrity.
         auto profile = evidence.value("profile").toObject();
         profile.remove("saveFixture");
         profile.remove("ownedSaves");
         profile.remove("screenshots");
+        profile.remove("activationHandStartupFixture");
         profile.remove("vrCalibration");
         if (ticket->request.selection) profile.insert("activationVerified", false);
         evidence.insert("profile", profile);
@@ -234,6 +235,7 @@ Future Service::createCopy(const Ticket& ticket, const Change& change) {
     const auto& selected = ticket->request.selection;
     if (selected)
         require(sourceOrder(layout, lease.source, messages) == ticket->request.order, "Stale source order");
+    ticket->profile.activationHand = ticket->request.activationHand;
     ticket->profile.create(layout, lease, ticket->request.order, selected, selected ? ui.primary() : QStringList{});
     if (!ticket->request.devbench.isEmpty())
         ticket->profile.prepareSaves(layout, lease, ticket->request.devbench);

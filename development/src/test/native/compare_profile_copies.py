@@ -55,6 +55,8 @@ def projection(api, first, profiles, seed, documents, runtime):
     assert api('environment?' + query)['sourceOrder']['orderSha256'] == pins
     request = dict(body(first), sourceProfile=seed, testProfile=test, orderSha256=pins,
                    runtime=runtime, screenshots={'mode': 'native'})
+    if runtime == 'vr-virtual':
+        request['activationHandStartupFixture'] = True
     row = api('environment/prepare', request)
     assert row['ready'], (seed, runtime, row.get('error'))
     evidence = row['evidence']
@@ -63,6 +65,19 @@ def projection(api, first, profiles, seed, documents, runtime):
     assert evidence['profile']['screenshots']['initialIndex'] == index(run)
     target = profiles/test
     assert not list((target/'saves').iterdir())
+    wands = evidence['profile'].get('activationHandStartupFixture')
+    if runtime == 'vr-virtual':
+        assert wands['sourceVerified'] and wands['preferencesVerified']
+        assert [item['name'] for item in wands['files']] == ['skyrim.ini', 'skyrimprefs.ini']
+        for item in wands['files']:
+            name = item['name']
+            assert item['sourcePresent'] == (name in documents)
+            assert item['sourceSha256'] == sha256(documents[name][2] if name in documents else b'').hexdigest()
+            projected = (target/name).read_bytes()
+            assert item['preparedSha256'] == sha256(projected).hexdigest()
+            assert projected.lower().count(b'bactivatewithbothwands=1') == 1
+    else:
+        assert wands is None
     for filename in ORDER:
         if runtime == 'vr-virtual' and filename == 'modlist.txt':
             continue

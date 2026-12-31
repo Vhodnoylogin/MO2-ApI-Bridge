@@ -136,7 +136,8 @@ Options parse(const Change& change, int capacity) {
     const bool checkpoint = change.route == "/environment/checkpoint";
     if (checkpoint) keys.unite({"launchOperationId", "pairs"});
     if (prepare) keys.unite({"sourceProfile","runtime","testProfile","vfsPins","orderSha256","saveFixture",
-                             "copiedProfileMods","vrCalibration","stagedPlugins","ownedSaves","screenshots"});
+                             "copiedProfileMods","vrCalibration","stagedPlugins","ownedSaves","screenshots",
+                             "activationHandStartupFixture"});
     for (const auto& name : body.keys()) require(keys.contains(name), "Unsupported environment option: " + name);
     static const QRegularExpression leaseId(R"(\A[0-9a-f]{32}\z)");
     Options options;
@@ -189,6 +190,11 @@ Options parse(const Change& change, int capacity) {
                 "Expected one save stem and both fixture SHA-256 values");
         options.fixture = SaveSpec{stem, pair.value("essSha256").toString().toLower(),
                                   pair.value("skseSha256").toString().toLower()};
+    }
+    if (body.contains("activationHandStartupFixture")) {
+        require(lease.virtualVr() && body.value("activationHandStartupFixture") == true,
+                "The activation-hand fixture requires an explicit virtual VR request");
+        options.activationHand = true;
     }
     if (body.contains("screenshots")) {
         const auto request = body.value("screenshots").toObject();
@@ -298,7 +304,10 @@ Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignal
 
 void capabilities(SessionOptions& options, const QString& game) {
     if (game == "SkyrimSE") options.capabilities.insert("environmentCopiedProfileMods", SelectionSchema);
-    if (game == "SkyrimVR") options.capabilities.insert("environmentVrCalibration", CalibrationSchema);
+    if (game == "SkyrimVR") {
+        options.capabilities.insert("environmentVrCalibration", CalibrationSchema);
+        options.capabilities.insert("environmentActivationHand", "virtual-vr-wands/1");
+    }
     options.capabilities.insert("environmentResources", ResourceSchema);
     options.capabilities.insert("environmentStagedPlugins", StagingSchema);
     options.capabilities.insert("environment", Schema);

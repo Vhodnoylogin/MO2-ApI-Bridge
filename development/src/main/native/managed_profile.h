@@ -19,6 +19,7 @@ class TestProfile {
     QSet<QString> files;
     std::optional<QMap<QString, research::FileStamp>> remainingDocuments;
     QJsonObject projected;
+    QJsonArray wandInputs;
     QStringList originalMods;
     QString localSavePath;
     QString sourceName;
@@ -26,8 +27,11 @@ class TestProfile {
     void verifyTweaks() const;
     void projectPreferences(QMap<QString, QByteArray>& inputs, const Layout& host, const Lease& lease);
     void verifyPreferences(const Lease& lease) const;
+    void checkWandSource(const Layout& host) const;
+    void checkOverrides() const;
 public:
     QString name, original;
+    bool activationHand = false;
     std::optional<SaveFixture> fixture;
     std::shared_ptr<OwnedSaves> ownedSaves;
     std::shared_ptr<ScreenGuard> screenshots;

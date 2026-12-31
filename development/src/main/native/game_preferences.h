@@ -3,6 +3,7 @@
 #include "text.h"
 
 namespace bridge::environment {
+inline const QStringList GameIni{"skyrim.ini","skyrimcustom.ini","skyrimvr.ini","skyrimprefs.ini","initweaks.ini"};
 // Only for game preferences. MO2 settings.ini uses QSettings escaping.
 // The caller decides which sections and duplicates are significant.
 // No value can outlive its callback. Preserve literal semicolons in values.

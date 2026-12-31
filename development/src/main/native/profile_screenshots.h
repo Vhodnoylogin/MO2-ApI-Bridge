@@ -25,7 +25,6 @@ public:
     ScreenGuard(const Layout& layout, const QString& profile);
     QMap<QString, QString> settings() const;
     void checkSettings(const QMap<QString,QByteArray>& inputs, bool prepared) const;
-    void checkProfile(const QString& path) const;
     void checkFiles(bool beforeLaunch) const;
     QJsonObject receipt(bool restored = false) const;
     void noteDispatch() noexcept { started = true; }

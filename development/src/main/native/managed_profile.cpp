@@ -173,6 +173,7 @@ void TestProfile::noteDispatch() noexcept {
 void TestProfile::checkOriginal(const Layout& host) const {
     require(donor == orderFiles(host, sourceName) && previous == orderFiles(host, original),
             "Source or original profile order changed");
+    if (activationHand) checkWandSource(host);
 }
 void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun) const {
     require(host.profile == name && sourceName == lease.source && path == join(host.profiles, name),
@@ -184,8 +185,7 @@ void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun)
     // An unexpected new save must stop a launch or profile removal. It must
     // not prevent returning an already deployed Root Builder copy after exit.
     if (beforeRun) {
-        if (screenshots) screenshots->checkProfile(path);
-        if (calibration) calibration->checkPreferences(readFile(join(path, "skyrimprefs.ini")));
+        checkOverrides();
         if (fixture) fixture->check();
         else if (ownedSaves) ownedSaves->check();
         else require(research::children(join(path, "saves")).isEmpty(), "Unexpected saves in new profile");
@@ -227,6 +227,10 @@ QJsonObject TestProfile::receipt() const {
     if (ownedSaves) out.insert("ownedSaves", ownedSaves->receipt());
     if (screenshots) out.insert("screenshots", screenshots->receipt());
     if (calibration) out.insert("vrCalibration", calibration->receipt());
+    if (activationHand)
+        out.insert("activationHandStartupFixture", QJsonObject{
+            {"setting", "bActivateWithBothWands:VRInput"}, {"value", true},
+            {"sourceVerified", true}, {"preferencesVerified", true}, {"files", wandInputs}});
     if (reduction) reduction->describe(out);
     return out;
 }
@@ -258,8 +262,8 @@ void TestProfile::discard(const Layout& host, const SaveFixture::Claim& claim, c
         if (remainingDocuments) {
             require(*remainingDocuments == documents, "Test documents changed during interrupted cleanup");
         } else {
-            if (calibration && files.contains("skyrimprefs.ini"))
-                calibration->checkPreferences(readFile(join(path, "skyrimprefs.ini")));
+            if (files.contains("skyrimprefs.ini") && (!activationHand || files.contains("skyrim.ini")))
+                checkOverrides();
             checkSaveBackup(path, localSavePath);
             verifyTweaks();
             remainingDocuments = documents;

@@ -114,6 +114,7 @@ void scenario(const QString& runtime, const QString& fault) {
     TestProfile profile;
     profile.name = options.target;
     if (lease.virtualVr()) {
+        profile.activationHand = true;
         const auto src = join(layout.profiles, "height.ini");
         const QByteArray text = "[VR]\rbOneTimeCalibrationCompleted=1\rfCharacterHeightOffset=+5.50\r";
         write(src, text);
@@ -139,6 +140,20 @@ void scenario(const QString& runtime, const QString& fault) {
         check(height.value("beforePresent") == false && height.value("beforeSha256") == research::sha256("") &&
               height.value("preparedSha256") == research::sha256(readFile(join(profilePath(layout, profile.name),
               "skyrimprefs.ini"))), "missing calibration receipt");
+    const auto wand = profile.receipt().value("activationHandStartupFixture").toObject();
+    check(lease.virtualVr() == !wand.isEmpty(), "unexpected activation fixture");
+    if (lease.virtualVr()) {
+        const auto rows = wand.value("files").toArray();
+        check(rows.size() == 2 && wand.value("preferencesVerified") == true && wand.value("sourceVerified") == true,
+              "missing wand evidence");
+        for (const auto& row : rows) {
+            const auto entry = row.toObject();
+            const auto raw = readFile(join(profilePath(layout, profile.name), entry.value("name").toString()));
+            check(entry.value("sourcePresent") == false && entry.value("sourceSha256") == research::sha256("") &&
+                  entry.value("preparedSha256") == research::sha256(raw) &&
+                  raw.contains("[VRInput]") && raw.contains("bActivateWithBothWands=1"), "missing wand setting");
+        }
+    }
     const auto path = join(profilePath(layout, profile.name), "saves");
     const auto to = join(path, stem + ".ess");
     const auto other = join(path, stem + ".skse");
