@@ -7,7 +7,7 @@ namespace bridge {
 namespace {
 void validateClose(const QJsonObject& args) {
     bool valid = args.value("target") == "mo2" && args.value("action") == "close" &&
-        args.value("iUnderstandTheRisk") == "yes-I-read-the-docs-and-accept-irreversible-changes" &&
+        args.value(RiskKey) == RiskValue &&
         !args.contains("hwnd") && !args.contains("key");
     for (const auto* name : {"expectedServerBootId", "expectedInstance", "expectedProfile"})
         valid = valid && !args.value(name).toString().isEmpty();

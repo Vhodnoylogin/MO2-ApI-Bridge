@@ -20,7 +20,6 @@ public:
     void resetLaunches();
 };
 
-QJsonValue refusal(const QJsonValue& busy, const QString& key, const Catalog& messages);
 QJsonObject pingHost(MOBase::IOrganizer& host, QMainWindow* window, HostSignals& hooks);
 QJsonObject hostRoots(MOBase::IOrganizer& host, const QString& mode);
 }

@@ -107,6 +107,7 @@ HostConfig::HostConfig(Catalog messages) : values(load(true)) {
     const auto module = research::childPath(research::localPath(binary.absolutePath()), binary.fileName());
     options.build = research::sha256(research::readRequired(module, 64 << 20));
     options.directory = dataDirectory() + "/research";
+    options.docs = QDir::toNativeSeparators(dataDirectory() + "/API.md");
     options.pathLimit = std::clamp(values.value("vfsVerifyPathLimit").toInt(), 0, 256);
     options.maxJobs = positive(values, "mainThreadJobLimit");
     options.maxOperations = positive(values, "operationLimit");

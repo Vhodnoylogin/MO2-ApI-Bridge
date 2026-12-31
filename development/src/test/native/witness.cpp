@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QDialog>
 #include <QElapsedTimer>
+#include <QDateTime>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -27,7 +28,12 @@ class NativeWitness final : public MOBase::IPluginTool {
 
     void inspect(MOBase::IOrganizer& host, QMainWindow* main) {
         ++ticks;
-        worst = std::max(worst, int(watch.restart()));
+        const auto elapsed = int(watch.restart());
+        if (elapsed > worst) {
+            worst = elapsed;
+            state["worstAt"] = QDateTime::currentMSecsSinceEpoch();
+            state["worstStage"] = stage;
+        }
         if (!live::fixture(host, root) || !main->isEnabled() || QApplication::activeModalWidget() ||
             QApplication::activePopupWidget()) return;
         auto* dialog = main->findChild<QDialog*>("ProfileAnalysis");

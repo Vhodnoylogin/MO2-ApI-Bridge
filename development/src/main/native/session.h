@@ -1,5 +1,6 @@
 #pragma once
 #include "main_jobs.h"
+#include "change.h"
 #include "research_api.h"
 
 namespace bridge {
@@ -18,7 +19,7 @@ public:
 };
 
 struct SessionOptions {
-    QString boot, instance, profiles, version, build, directory;
+    QString boot, instance, profiles, version, build, directory, docs;
     Catalog messages;
     int pathLimit = 256, pingMs = 15000, uiMs = 120000;
     int maxJobs = 4096, maxOperations = 4096, waitMs = 120000, maxStages = 16;
@@ -30,6 +31,8 @@ struct SessionOptions {
 struct Host {
     // Optional read adapters. Full access is the default for new routes.
     QMap<QString, http::Access> queries, fresh;
+    QMap<QString, QString> changes;
+    std::function<QFuture<QJsonObject>(const Change&)> write;
     std::function<QString()> profile;
     std::function<QJsonObject(const QString& mode)> roots;
     std::function<QJsonObject()> ping, activity;
@@ -60,6 +63,7 @@ class Session final : public QObject {
     ResearchBoundary boundary(const QJsonObject& body) const;
     QFuture<QJsonObject> nativeRead(QString path, QJsonObject args);
     QFuture<QJsonObject> privateRead(const QString& route, const QJsonValue& body);
+    QFuture<http::Reply> change(const http::Request& request, const Record& record);
     QFuture<http::Reply> dispatch(const http::Request& request);
 public:
     Session(SessionOptions options, Host host, MutationGate& mutations, Events& events, QObject* parent);

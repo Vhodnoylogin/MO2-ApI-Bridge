@@ -28,6 +28,13 @@ int main(int argc, char** argv) {
     MutationGate mutations;
     Host host;
     host.fresh = {{"/test/async", http::Access::Research}};
+    host.changes = {{"/profiles/select", "profileSelect"}};
+    int accepted = 0;
+    host.write = [&](const Change& change) {
+        change.check();
+        if (auto blocked = change.danger(); !blocked.isEmpty()) return QtFuture::makeReadyValueFuture(blocked);
+        return QtFuture::makeReadyValueFuture(QJsonObject{{"accepted", ++accepted}});
+    };
     host.read = [](const QString&, const QJsonObject& request) {
         return QtConcurrent::run([request]() -> QJsonObject {
             if (request.value("unexpected").toBool()) throw std::runtime_error("private");

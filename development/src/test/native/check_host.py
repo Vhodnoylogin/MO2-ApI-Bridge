@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import re
 import sys
-from time import monotonic, sleep
+from time import monotonic, sleep, time_ns
 from unittest.mock import patch
 from urllib.parse import urlencode
 
@@ -18,7 +18,11 @@ def encode(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()
 
 
+observations = []
+
+
 def call(port, key, route, body=None, status=200):
+    start_ms = time_ns() // 1000000
     conn = HTTPConnection('127.0.0.1', port, timeout=20)
     try:
         headers = {'X-Token': key}
@@ -31,6 +35,7 @@ def call(port, key, route, body=None, status=200):
         return result
     finally:
         conn.close()
+        observations.append((start_ms, time_ns() // 1000000, route.partition('?')[0]))
 
 
 def wait_for(get, seconds=60):
@@ -344,7 +349,23 @@ def run(base, client_root, reference, pid, port, key_path):
         assert ui['details'].startswith(advice + '\n\n') and json.loads(ui['details'][len(advice):]) == rows[0]
         page = api(route + '&select=/profiles/0/findings&q=' + ui['rule'])
         assert ui['filtered'] == f'{page["total"]} / {len(rows)}'
+    if 'worstAt' in ui:
+        end = ui['worstAt']
+        overlaps = [(path, stop - start) for start, stop, path in observations
+                    if start <= end and stop >= end - ui['worstMs']]
+        print('Longest timer interval, stage', ui['worstStage'], 'overlapping requests', overlaps[:8], flush=True)
     print('UI', ui['menu'], ui['summary'], 'matching job, rows and detail', ui['ticks'], ui['worstMs'], flush=True)
+
+    if 'profiles' in caps:
+        sys.path.insert(0, str(Path(__file__).parent))
+        from check_changes import profiles as check_profiles
+
+        def trusted(path, body=None, status=200):
+            return call(port, full, path, body, status)
+
+        for operation in ('clone', 'select', 'rename'):
+            api('profiles/' + operation, {}, expected=403)
+        check_profiles(base, pid, trusted, first, profile)
 
 
 if __name__ == '__main__':

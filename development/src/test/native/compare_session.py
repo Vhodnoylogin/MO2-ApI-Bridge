@@ -107,6 +107,12 @@ def guarded_close(port, full_token, process, session, read):
             sleep(0.01)
         return full("/operations?id=" + reply["operation"]["id"])
 
+    change = {k: v for k, v in body().items() if k in
+              ("expectedServerBootId", "expectedInstance", "expectedProfile", "operationId", "iUnderstandTheRisk")}
+    read("/profiles/select", change, 403)
+    full("/profiles/select", dict(change, expectedProfile="wrong", operationId=token_hex(16)), 400)
+    refused = full("/profiles/select", dict(change, iUnderstandTheRisk=False, operationId=token_hex(16)))
+    assert not refused["applied"] and refused["reason"] == "danger"
     read("/window", body(), 403)
     for bad in (dict(expectedBirth=1), dict(expectedDownloadSeq=True), dict(expectedPid=0),
                 dict(expectedProfile="not-current"), dict(iUnderstandTheRisk=False),
@@ -122,12 +128,20 @@ def guarded_close(port, full_token, process, session, read):
     status = read("/session")
     assert status["mo2ClosePending"] and status["mutation"]["op"] == "mo2Close"
     command("busy")
+    conflict = full("/profiles/select", dict(change, operationId=token_hex(16)))
+    assert not conflict["applied"] and conflict["reason"] == "mutationBusy"
+    assert conflict["mutation"] == status["mutation"]
     read("/research/start", {"mode": "saved"}, 400)
     evidence = final(pending)
     assert evidence["mo2Close"]["phase"] == "beforeQtClose" and not evidence["mo2Close"]["closeAttempted"]
     assert evidence["stages"][-1]["stage"] == "mo2CloseDeferredForDownloads"
     assert read("/ping")["closeCalls"] == 0
     command("idle")
+    action = full("/profiles/select", change)
+    assert action["applied"] and action["accepted"] == 1 and action["op"] == "profileSelect"
+    assert full("/profiles/select", change)["operation"]["id"] == action["operation"]["id"]
+    assert full("/profiles/select", dict(change, operationId=token_hex(16)))["accepted"] == 2
+    assert not read("/session")["mutation"]
     accepted = body()
     reply = full("/window", accepted)
     assert reply["requested"] and not reply["shutdownObserved"]

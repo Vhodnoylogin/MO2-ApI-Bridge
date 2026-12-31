@@ -78,6 +78,12 @@ quint16 Session::start(http::Settings settings, quint16 firstPort, int attempts)
         settings.get.insert(host.queries);
         settings.post.insert(host.fresh);
     }
+    if (host.write) {
+        for (auto entry = host.changes.cbegin(); entry != host.changes.cend(); ++entry) {
+            if (settings.post.contains(entry.key())) throw std::invalid_argument("Duplicate change route");
+            settings.post.insert(entry.key(), Full);
+        }
+    }
     researchEnabled = !settings.researchToken.isEmpty();
     researchRoutes = {};
     for (const auto& path : settings.get.keys()) if (settings.get.value(path) == Research) researchRoutes.append("GET " + path);
@@ -203,6 +209,8 @@ QFuture<Reply> Session::dispatch(const http::Request& request) {
             }, options.pingMs);
         }
         if (path == "/events") return ready({200, history(args)});
+        if (request.post && host.write && host.changes.contains(path))
+            return operations.invoke(request, [&](const Record& record) { return change(request, record); });
         if (path == "/window") return operations.invoke(request, [&](const Record& record) {
             return jobs.submit([this, args, record] { return closeWindow(args, record); }, options.uiMs, record);
         });

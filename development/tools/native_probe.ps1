@@ -31,7 +31,8 @@ try {
                  'catalog','http_input','http_server','operations','json_wire','main_jobs',
                  'research_api','research_selection','session','guarded_close','text',
                  'host_signals','host_controller','host_config','module_context','research_window','organizer_lists','plugin_graph','host_files',
-                 'mod_observation','mod_analysis','provenance','image_info','programs','request_values','window_info')
+                 'mod_observation','mod_analysis','provenance','image_info','programs','request_values','window_info',
+                 'profile_actions','change')
     $main = $sources.ForEach({"$native\$_.cpp"})
     $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','program_probe').ForEach({"$src\$_.cpp"})
     cl.exe @flags @includes /MP4 /c @main @fixtures
@@ -80,7 +81,7 @@ try {
     if ($LASTEXITCODE) { throw 'HTTP comparison fixture link failed' }
     cl.exe /nologo operation_server.obj main_jobs.obj operations.obj json_wire.obj @transport @libs
     if ($LASTEXITCODE) { throw 'HTTP operations fixture link failed' }
-    cl.exe /nologo session_server.obj research_api.obj research_selection.obj session.obj guarded_close.obj text.obj local_input.obj research_job.obj main_jobs.obj operations.obj json_wire.obj @transport @libs
+    cl.exe /nologo session_server.obj change.obj research_api.obj research_selection.obj session.obj guarded_close.obj text.obj local_input.obj research_job.obj main_jobs.obj operations.obj json_wire.obj @transport @libs
     if ($LASTEXITCODE) { throw 'Research HTTP fixture link failed' }
     $env:Path = "$hostDir;$hostDir\dlls;$env:Path"
     & $Python -I -B -X utf8 "$src/compare_graph.py" ./graph_probe.exe
