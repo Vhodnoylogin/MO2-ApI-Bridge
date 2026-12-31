@@ -3,6 +3,8 @@
 #include "saved_profiles.h"
 #include "profile_layers.h"
 #include "downloads.h"
+#include "observation.h"
+#include <QDeadlineTimer>
 #include <QJsonDocument>
 #include <Windows.h>
 #include <array>
@@ -11,13 +13,22 @@
 namespace {
 constexpr qsizetype maxFrame = 16 * 1024 * 1024;
 
-QJsonObject receive() {
+QJsonObject receive(const QDeadlineTimer* deadline = nullptr) {
     QByteArray bytes;
     std::array<char, 16384> chunk;
     DWORD n;
-    while (bytes.size() < maxFrame &&
-           ReadFile(GetStdHandle(STD_INPUT_HANDLE), chunk.data(),
-                    static_cast<DWORD>(chunk.size()), &n, nullptr) && n) {
+    const auto input = GetStdHandle(STD_INPUT_HANDLE);
+    while (bytes.size() < maxFrame) {
+        if (deadline) {
+            DWORD available;
+            if (deadline->hasExpired()) throw std::runtime_error("Observation deadline exceeded");
+            if (!PeekNamedPipe(input, nullptr, 0, nullptr, &available, nullptr)) break;
+            if (available == 0) {
+                Sleep(1);
+                continue;
+            }
+        }
+        if (!ReadFile(input, chunk.data(), static_cast<DWORD>(chunk.size()), &n, nullptr) || !n) break;
         const QByteArrayView part(chunk.data(), n);
         const auto end = part.indexOf('\n');
         if (end < 0) {
@@ -53,7 +64,7 @@ QJsonObject analyze(const QJsonObject& inputs) {
     const auto instance = inputs.value("instance").toString();
     const auto profile = request.value("profile");
     const auto mode = request.value("mode").toString();
-    if (mode != "saved" && mode != "project" && mode != "downloads")
+    if (mode != "saved" && mode != "project" && mode != "downloads" && mode != "observe")
         throw std::runtime_error("Unknown research mode");
     const auto previous = inputs.value("previous");
     const bool reuse = !previous.isUndefined() && !previous.isNull();
@@ -66,7 +77,8 @@ QJsonObject analyze(const QJsonObject& inputs) {
     // Never use a path or mod order taken from the previous JSON as an input.
     // Rebuild it for this host and compare before narrowing its profile set.
     const auto filter = previous.toObject().value("profileFilter").toArray();
-    auto saved = research::exportSaved(instance, roots, reuse ? filter.at(0).toString() : profile.toString());
+    const auto first = filter.isEmpty() ? QString{} : filter.first().toString();
+    auto saved = research::exportSaved(instance, roots, reuse ? first : profile.toString());
     if (reuse) {
         if (saved != previous.toObject()) throw std::runtime_error("Saved instance or input changed");
         if (profile.isString()) {
@@ -82,6 +94,22 @@ QJsonObject analyze(const QJsonObject& inputs) {
     }
     if (mode == "project") return research::projectReport(saved, request);
     if (mode == "downloads") return research::downloadsReport(saved, request);
+    if (mode == "observe") {
+        const auto endpoint = inputs.value("endpoint").toObject();
+        const int port = endpoint.value("port").toInt();
+        const auto key = endpoint.value("token").toString();
+        if (port < 1 || port > 65535 || key.isEmpty()) throw std::runtime_error("Missing private read capability");
+        const QDeadlineTimer deadline(60000, Qt::PreciseTimer);
+        const auto report = research::observe(saved, request, [&](const QString& route, const QJsonValue& body) {
+            if (deadline.hasExpired()) throw std::runtime_error("Observation deadline exceeded");
+            if (!send({{"port", port}, {"key", key}, {"read", route}, {"body", body}}))
+                throw std::runtime_error("Could not request a Bridge read");
+            return receive(&deadline);
+        });
+        if (deadline.hasExpired()) throw std::runtime_error("Observation deadline exceeded");
+        research::recheckSaved(saved);
+        return report;
+    }
     return saved;
 }
 }
