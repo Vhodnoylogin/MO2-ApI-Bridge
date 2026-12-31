@@ -188,6 +188,179 @@ def calibration(api, first, profiles, edition, stock, port, token):
     print('vr virtual calibration, stock OpenVR, missing and existing prefs, stale copy and registry OK')
 
 
+def plugin(root, stem):
+    # Deliberately inert bytes. No DLL from the registry is ever loaded.
+    return resource(root/(stem + '.bin'), 'plugin-' + stem, b'inert:' + stem.encode(),
+                    'stagedPlugin', destination='SKSE/Plugins/' + stem + '.dll')
+
+
+def pin(entry):
+    return {key: entry[key] for key in ('resourceId', 'destination', 'sha256')}
+
+
+def staging(api, first, profiles, edition, stock, port, token):
+    assert first['capabilities']['environmentStagedPlugins'] == 'registered-overwrite/1'
+    root = profiles.parent
+    overwrite = root/'overwrite'
+    active = overwrite/'SKSE/Plugins'
+    lower = root/'mods/Основа/SKSE/Plugins'
+    lower.mkdir(parents=True)
+    prior = lower/'First.dll'
+    prior.write_bytes(b'original')
+    config = root/'data/environment-resources.json'
+    one, two = plugin(root, 'First'), plugin(root, 'Second')
+    rows = [pin(one), pin(two)]
+    low, high = overwrite/one['destination'], overwrite/two['destination']
+    valid = register(config, one, two)
+    lookup(api, 'loaded', one, two)
+    before = contents(profiles)
+    target = 'Autotest-20261231-192101-' + token_hex(3)
+    folder = profiles/target
+    runtime = 'se' if edition == 'se' else 'vr-hardware'
+    defaults = dict(testProfile=target, sourceProfile=SOURCE, runtime=runtime, stagedPlugins=rows)
+
+    def refuse(**fields):
+        request = dict(defaults)
+        request.update(fields)
+        state = contents(overwrite)
+        result = api('environment/prepare', dict(body(first), **request))
+        assert not result['ready'] and not result['recoveryRequired'] and not result['applied'], result
+        assert 'stagedPlugins' not in result['evidence']
+        assert contents(overwrite) == state and contents(profiles) == before and not folder.exists()
+        return result['error']
+
+    for invalid in (None, {}, [], [None], rows * 129, [pin(one), pin(one)], [dict(pin(one), sha256='x')],
+                    [dict(pin(one), sha256='0'*64)], [dict(pin(one), resourceId='unknown')],
+                    [dict(pin(one), source=one['source'])], [dict(pin(one), destination=two['destination'])],
+                    [pin(one), dict(pin(two), destination='SKSE/Plugins/FIRST.dll')]):
+        refuse(stagedPlugins=invalid)
+    for name in ('Root/File.dll', 'SKSE/Plugins/../bad.dll', 'SKSE/Plugins/a/b.dll', 'SKSE/Plugins/example.ini',
+                 'SKSE/Plugins/nul.dll', 'SKSE/Plugins/C:injected.dll', 'SKSE/Plugins/.dll',
+                 r'SKSE\Plugins\Bad.dll', '//network/share/file.dll', 'SKSE/Plugins/hidden.DLL '):
+        refuse(stagedPlugins=[dict(pin(one), destination=name)])
+        register(config, dict(one, destination=name))
+        lookup(api, 'invalid')
+        config.write_bytes(valid)
+    refuse(vfsPins=[dict(path=one['destination'], absent=True)])
+    refuse(vfsPins=[dict(path=one['destination'], real=str(prior), sha256=one['sha256'])])
+    refuse(vfsPins=[dict(path='assets/test%d' % i, absent=True) for i in range(255)])
+    if edition == 'vr':
+        forbidden = plugin(root, 'OpenCompositeInput')
+        register(config, forbidden)
+        assert 'exclusion' in refuse(stagedPlugins=[pin(forbidden)], runtime='vr-virtual')
+    for name in ('Unknown', 'Contradiction', 'Hidden'):
+        invalid = plugin(root, name)
+        register(config, one, invalid)
+        error = refuse(stagedPlugins=[pin(one), pin(invalid)])
+        assert 'VFS' in error and not (overwrite/'SKSE').exists(), error
+    config.write_bytes(valid)
+    too_big = resource(root/'large.bin', 'large', b'x' * 1024, 'stagedPlugin', destination='SKSE/Plugins/large.dll')
+    register(config, one, too_big)
+    assert 'byte budget' in refuse(stagedPlugins=[pin(too_big), pin(one)])
+    config.write_bytes(valid)
+    # A hard link in the registry and either an occupied first or second
+    # destination are all refused without a partial set or a profile change.
+    alias = root/'alias.tmp'
+    alias.hardlink_to(Path(two['source']))
+    refuse()
+    alias.unlink()
+    assert not (overwrite/'SKSE').exists()
+    matching = dict(path=one['destination'], real=str(low), sha256=one['sha256'])
+
+    def prepare():
+        request = dict(body(first), **defaults, saveFixture=FIXTURE, vfsPins=[matching])
+        result = api('environment/prepare', request)
+        assert result['ready'] and result['state'] == 'prepared', result.get('error')
+        evidence = result['evidence']
+        assert evidence['vfs'] == dict(checked=2, mismatches=0, items=evidence['vfs']['items'])
+        assert evidence['stagedPlugins'] == [dict(p, copyVerified=True, sourceVerified=True, vfsVerified=True)
+                                             for p in rows]
+        assert [item['origins'] for item in evidence['vfs']['items']] == [['Overwrite', 'Основа'], ['Overwrite']]
+        for member in (one, two):
+            copy = overwrite/member['destination']
+            assert copy.read_bytes() == Path(member['source']).read_bytes()
+            assert copy.stat().st_ino != Path(member['source']).stat().st_ino
+        assert api('test/authorize', body(first, target, request['leaseId']))['ready']
+        return request['leaseId']
+
+    def restore(lease, profile=target):
+        result = api('environment/restore', body(first, profile, lease))
+        assert result['ready'] and result['state'] == 'restored', result.get('error')
+        assert result['evidence']['stagedPlugins'] == [dict(p, removed=True, vfsRestored=True) for p in rows]
+        assert not low.exists() and not high.exists() and contents(profiles) == before
+        assert prior.read_bytes() == b'original'
+
+    def blocked(lease, profile=target):
+        result = api('environment/restore', body(first, profile, lease), 500)
+        assert result['recoveryRequired'] and not result['ready'] and folder.is_dir()
+        assert 'stagedPlugins' not in result['evidence']
+        return result
+
+    lease = prepare()
+    original = high.rename(root/'retained.bin')
+    high.write_bytes(original.read_bytes())  # same name and digest, different object
+    assert not api('environment')['ready']
+    assert not api('test/authorize', body(first, target, lease))['ready']
+    blocked(lease)
+    assert low.exists() and high.read_bytes() == original.read_bytes()
+    original.replace(high)
+    with high.open('rb'):
+        blocked(lease)
+        assert low.exists() and high.exists()
+    restore(lease)
+    assert not (overwrite/'SKSE').exists()
+
+    lease = prepare()
+    prior.write_bytes(b'drift')
+    result = blocked(lease)
+    assert result['profile'] == 'Original' and 'providers' in result['error']
+    assert not (overwrite/'SKSE').exists()
+    prior.write_bytes(b'original')
+    restore(lease, 'Original')
+
+    lease = prepare()
+    newcomer = active/'unrelated.ini'
+    newcomer.write_bytes(b'external')
+    blocked(lease)
+    assert newcomer.read_bytes() == b'external' and not low.exists() and not high.exists()
+    high.write_bytes(b'replacement')
+    blocked(lease)
+    assert high.read_bytes() == b'replacement'
+    high.unlink()
+    newcomer.unlink()
+    restore(lease)
+    assert not (overwrite/'SKSE').exists()
+
+    active.mkdir(parents=True)
+    peer = active/'other.dat'
+    peer.write_bytes(b'untouched')
+    for collision in (high, low):
+        collision.write_bytes(b'occupied')
+        refuse()
+        assert collision.read_bytes() == b'occupied'
+        collision.unlink()
+    base_overwrite = contents(overwrite)
+    lease = prepare()
+    old = Path(one['source']).rename(root/'moved.bin')
+    Path(one['source']).write_bytes(old.read_bytes())
+    assert not api('test/authorize', body(first, target, lease))['ready']
+    old.replace(one['source'])
+    assert api('environment')['ready']
+    restore(lease)
+    if len(sys.argv) > 2:
+        client(api, first, profiles, token, port, edition, staged_plugins=rows)
+        if edition == 'vr' and stock:
+            entry = resource(root/'Настройки.ini', 'VR-1', PREFERENCES)
+            register(config, one, two, entry)
+            raw = stock.read_bytes()
+            assert digest(raw) == STOCK
+            (root/'game/openvr_api.dll').write_bytes(raw)
+            client(api, first, profiles, token, port, edition, staged_plugins=rows,
+                   vr_calibration=dict(resourceId='VR-1', sourceSha256=entry['sha256']))
+    assert contents(overwrite) == base_overwrite and contents(profiles) == before
+    print(edition, 'staging, verified provider return, refusals, rollback and retry OK')
+
+
 if __name__ == '__main__':
     executable = Path(sys.argv[1]).resolve(strict=True)
     if len(sys.argv) > 2:
@@ -197,3 +370,4 @@ if __name__ == '__main__':
         with running(executable, edition) as (api, port, token, first, profiles):
             registry(api, first, profiles, edition)
             calibration(api, first, profiles, edition, stock, port, token)
+            staging(api, first, profiles, edition, stock, port, token)

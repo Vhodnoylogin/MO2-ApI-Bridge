@@ -68,7 +68,11 @@ Registry Registry::load(const QString& directory) {
         Resource resource{row.value("resourceId").toString(), row.value("kind").toString(),
                           QDir::toNativeSeparators(row.value("source").toString()),
                           row.value("sha256").toString(), {}};
-        require(row.size() == 4 && resource.kind == "vrCalibration", "Unexpected resource type or fields");
+        if (resource.kind == "stagedPlugin") {
+            resource.destination = row.value("destination").toString();
+            require(row.size() == 5 && Resource::pluginDestination(resource.destination),
+                    "Expected a registered SKSE plugin destination");
+        } else require(row.size() == 4 && resource.kind == "vrCalibration", "Unexpected resource type or fields");
         const auto id = resource.id.toLower();
         require(validId(resource.id) && !identifiers.contains(id) && sha256.match(resource.sha256).hasMatch(),
                 "Ambiguous or invalid resource identifier or digest");
@@ -101,6 +105,11 @@ Resource Registry::find(const QString& kind, const QString& id, const QString& h
 void Registry::recheck() const {
     const auto raw = registration(path);
     require(raw && !sha.isEmpty() && research::sha256(*raw) == sha, "Resource registry changed");
+}
+bool Resource::pluginDestination(const QString& path) {
+    const auto leaf = path.section('/', 2);
+    return path.startsWith("SKSE/Plugins/") && research::validPart(leaf) && leaf.size() > 4 &&
+           leaf.size() <= 255 && leaf.endsWith(".dll", Qt::CaseInsensitive);
 }
 QJsonObject Resource::describe() const {
     QJsonObject result{{"resourceId", id}, {"kind", kind}, {"sha256", sha256}};

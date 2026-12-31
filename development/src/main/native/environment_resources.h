@@ -3,11 +3,13 @@
 
 namespace bridge::environment {
 inline constexpr auto ResourceSchema = "mo2-environment-resources/1";
+inline constexpr auto StagingSchema = "registered-overwrite/1";
 inline constexpr auto CalibrationSchema = "registered-preferences/1";
 
 struct Resource {
     QString id, kind, source, sha256, destination;
     bool operator==(const Resource&) const = default;
+    static bool pluginDestination(const QString& path);
     QJsonObject describe() const;
     research::FileStamp verify(QByteArray* bytes = nullptr) const;
 };

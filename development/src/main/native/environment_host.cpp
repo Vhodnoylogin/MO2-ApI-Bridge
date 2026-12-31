@@ -133,7 +133,7 @@ Options parse(const Change& change, int capacity) {
     const auto& body = change.args;
     const bool prepare = change.route == "/environment/prepare";
     QSet<QString> keys{"expectedInstance","expectedServerBootId","expectedProfile","operationId",RiskKey,"leaseId"};
-    if (prepare) keys.unite({"sourceProfile","runtime","testProfile","vfsPins","orderSha256","saveFixture","copiedProfileMods","vrCalibration"});
+    if (prepare) keys.unite({"sourceProfile","runtime","testProfile","vfsPins","orderSha256","saveFixture","copiedProfileMods","vrCalibration","stagedPlugins"});
     for (const auto& name : body.keys()) require(keys.contains(name), "Unsupported environment option: " + name);
     static const QRegularExpression leaseId(R"(\A[0-9a-f]{32}\z)");
     Options options;
@@ -182,6 +182,20 @@ Options parse(const Change& change, int capacity) {
                                   pair.value("skseSha256").toString().toLower()};
     }
     options.pins = normalize(body.value("vfsPins"), lease, capacity);
+    if (body.contains("stagedPlugins")) {
+        options.plugins = body.value("stagedPlugins").toArray();
+        require(!options.plugins.isEmpty() && options.plugins.size() <= capacity, "Expected registered plugins within VFS limits");
+        QSet<QString> names;
+        for (const auto& item : options.plugins) {
+            const auto row = item.toObject();
+            const auto path = row.value("destination").toString();
+            const auto name = research::folded(path);
+            require(row.size() == 3 && Registry::validId(row.value("resourceId").toString()) &&
+                    validSha(row.value("sha256")) && Resource::pluginDestination(path) && !names.contains(name),
+                    "Expected a registered plugin ID, digest and unique SKSE destination");
+            names.insert(name);
+        }
+    }
     return options;
 }
 Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignals& hooks,
@@ -243,7 +257,8 @@ Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignal
         [window](const QString& name, bool add, const Catalog& messages) {
             profiles::registerTemporary(window, name, add, messages);
         },
-        [&host, window](const Change& change, const QString& name) { choose(host, window, change, name); }
+        [&host, window](const Change& change, const QString& name) { choose(host, window, change, name); },
+        config.verifyBytes
     };
 }
 
@@ -251,6 +266,7 @@ void capabilities(SessionOptions& options, const QString& game) {
     if (game == "SkyrimSE") options.capabilities.insert("environmentCopiedProfileMods", SelectionSchema);
     if (game == "SkyrimVR") options.capabilities.insert("environmentVrCalibration", CalibrationSchema);
     options.capabilities.insert("environmentResources", ResourceSchema);
+    options.capabilities.insert("environmentStagedPlugins", StagingSchema);
     options.capabilities.insert("environment", Schema);
     options.capabilities.insert("environmentScope", "profile-vfs-deployment/1");
     options.capabilities.insert("environmentSaveFixture", SaveFixtureSchema);
@@ -275,23 +291,44 @@ QJsonObject sourceOrder(const Layout& host, const QString& source, const Catalog
     return orderFiles(host, selected);
 }
 
+QFuture<QJsonArray> mappings(const Verify& verify, const Layout& host, const QJsonArray& paths, const Change* writer) {
+    const QJsonObject request{{"paths", paths}, {"expectedInstance", host.instance},
+                              {"expectedServerBootId", host.boot}, {"expectedProfile", host.profile}};
+    return verify(request, writer).then([paths, profile = host.profile](const QJsonObject& result) {
+        const auto files = result.value("files").toArray();
+        require(files.size() == paths.size() && result.value("profile") == profile &&
+                result.value("complete") == true, "VFS mapping or hash observation incomplete");
+        for (qsizetype i = 0; i < files.size(); ++i) {
+            const auto row = files.at(i).toObject();
+            require(row.value("path") == paths.at(i), "Unexpected VFS item");
+            const auto origins = row.value("origins").toArray();
+            if (row.value("status") == "not-found") {
+                require(row.value("origins").isArray() && origins.isEmpty() && row.value("winner").isNull() &&
+                        row.value("real").isNull() && row.value("archive").isNull() && row.value("sha256").isNull(),
+                        "Contradictory VFS absence");
+            } else {
+                require(row.value("status") == "verified" && row.value("archive").isNull() &&
+                        !origins.isEmpty() && origins.first() == row.value("winner") &&
+                        !row.value("winner").toString().isEmpty() && validSha(row.value("sha256")),
+                        "No verifiable loose VFS winner");
+                (void)key(row.value("real").toString());
+            }
+        }
+        return files;
+    });
+}
+
 QFuture<QJsonObject> vfs(const Verify& verify, const Layout& host, const QJsonArray& pins, const Change* writer) {
     if (pins.isEmpty())
         return QtFuture::makeReadyValueFuture(QJsonObject{{"checked", 0}, {"mismatches", 0}, {"items", QJsonArray{}}});
     QJsonArray paths;
     for (const auto& pin : pins) paths.append(pin.toObject().value("path"));
-    const QJsonObject request{{"paths", paths}, {"expectedInstance", host.instance},
-                              {"expectedServerBootId", host.boot}, {"expectedProfile", host.profile}};
-    return verify(request, writer).then([pins, host](const QJsonObject& result) {
-        const auto files = result.value("files").toArray();
-        require(files.size() == pins.size() && result.value("profile") == host.profile &&
-                result.value("complete") == true, "VFS mapping or hash observation incomplete");
+    return mappings(verify, host, paths, writer).then([pins](const QJsonArray& files) {
         int mismatches = 0;
         QJsonArray items;
         for (qsizetype i = 0; i < files.size(); ++i) {
             const auto expected = pins.at(i).toObject();
             auto row = files.at(i).toObject();
-            require(row.value("path") == expected.value("path"), "Unexpected VFS item");
             const auto status = row.value("status");
             const bool matches = expected.value("absent") == true ? status == "not-found" :
                 status == "verified" && key(row.value("real").toString()) == expected.value("real").toString() &&

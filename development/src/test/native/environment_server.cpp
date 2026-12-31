@@ -97,8 +97,31 @@ struct Model {
                         body.value("expectedServerBootId") == layout.boot &&
                         body.value("expectedProfile") == layout.profile, "Wrong VFS target");
                 QJsonArray rows;
-                for (const auto& name : body.value("paths").toArray())
-                    rows.append(QJsonObject{{"path", name}, {"status", "not-found"}});
+                for (const auto& value : body.value("paths").toArray()) {
+                    const auto name = value.toString();
+                    const auto none = QJsonValue::Null;
+                    QJsonObject row{{"path", name}, {"status", "not-found"}, {"origins", QJsonArray{}},
+                                    {"winner", none}, {"real", none}, {"archive", none}, {"sha256", none}};
+                    const auto prior = join(layout.mods, "Основа/" + name);
+                    const auto staged = join(layout.overwrite, name);
+                    const bool hide = name.endsWith("Hidden.dll");
+                    const bool hasNew = !hide && QFile::exists(staged);
+                    const bool hasOld = QFile::exists(prior);
+                    if (hasNew || hasOld) {
+                        const auto path = hasNew ? staged : prior;
+                        QJsonArray origins;
+                        if (hasNew) origins.append("Overwrite");
+                        if (hasOld) origins.append("Основа");
+                        row.insert("status", "verified");
+                        row.insert("origins", origins);
+                        row.insert("winner", origins.first());
+                        row.insert("real", path);
+                        row.insert("sha256", research::sha256(readFile(path)));
+                    }
+                    if (name.endsWith("Unknown.dll")) row.insert("status", "native-unavailable");
+                    if (name.endsWith("Contradiction.dll")) row.insert("winner", "unexpected");
+                    rows.append(row);
+                }
                 return QtFuture::makeReadyValueFuture(QJsonObject{{"complete", true}, {"profile", layout.profile},
                                                                   {"files", rows}});
             },
@@ -112,7 +135,8 @@ struct Model {
                 change.check();
                 require(name == "Original" || name == temporary, "Unexpected profile switch");
                 layout.profile = name;
-            }
+            },
+            1024 // deliberately small aggregate VFS byte budget
         };
     }
 };

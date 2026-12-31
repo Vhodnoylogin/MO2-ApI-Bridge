@@ -1,4 +1,5 @@
 #include "environment_service.h"
+#include "environment_stage.h"
 #include "environment_return.h"
 #include "session.h"
 #include <QDeadlineTimer>
@@ -51,6 +52,8 @@ struct Service::Assignment {
     Options request;
     TestProfile profile;
     std::optional<Registry> registry;
+    std::shared_ptr<StagedPlugins> plugins;
+    QJsonArray originalMappings;
     PassiveSettings passive;
     Layout before, prepared;
     bool registered = false, confirmed = false;
@@ -91,6 +94,7 @@ QJsonObject Service::blocked(const Ticket& ticket, const QString& why, bool reco
     if (!evidence.isEmpty()) {
         evidence.insert("profileReady", false);
         evidence.insert("vfsReady", false);
+        evidence.remove("stagedPlugins");
     }
     if (ticket && (ticket->request.fixture || ticket->request.selection || !ticket->request.calibration.isEmpty())) {
         // A previous observation cannot establish current activation or save integrity.
@@ -129,12 +133,13 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
         selection->confirm(ui.activation(), ui.primary());
     if (writer) writer->record->stage("checkEnvironment");
     return QtConcurrent::run([layout, profile = ticket->profile, lease = ticket->request.lease,
-                              registry = ticket->registry] {
+                              registry = ticket->registry, plugins = ticket->plugins] {
         if (registry) registry->recheck();
         if (profile.calibration) profile.calibration->checkSource();
         profile.verify(layout, lease, true);
         const auto proof = inspect(layout, lease);
         if (profile.fixture) profile.fixture->audit();
+        if (plugins) plugins->audit();
         return proof;
     }).then(this, [this, ticket, writer, initial, layout, order](const Proof& proof) -> Future {
         check(ticket, writer);
@@ -147,6 +152,7 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
                 require(layout.sameHost(ui.sample()) && order == ui.order(), "Environment changed during VFS audit");
                 if (auto& selection = ticket->profile.reduction)
                     selection->confirm(ui.activation(), ui.primary());
+                if (ticket->plugins) ticket->plugins->checkIdentities();
                 ticket->profile.verify(layout, ticket->request.lease, true);
                 auto evidence = proof.evidence;
                 evidence.insert("profile", ticket->profile.receipt());
@@ -154,6 +160,8 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
                 evidence.insert("vfsReady", checks.value("mismatches") == 0);
                 evidence.insert("vfs", checks);
                 evidence.insert("observedOrder", order);
+                if (ticket->plugins && checks.value("mismatches") == 0)
+                    evidence.insert("stagedPlugins", ticket->plugins->receipt(false));
                 ticket->checks = evidence;
                 require(checks.value("mismatches") == 0, "VFS pin mismatch");
                 if (initial) {
@@ -172,14 +180,26 @@ Future Service::prepare(const Ticket& ticket, const Change& change) {
     const auto& layout = ticket->before;
     const auto& lease = ticket->request.lease;
     require(layout.gameId == (lease.vr() ? "SkyrimVR" : "SkyrimSE"), "Runtime and game do not match");
-    if (ticket->request.calibration.isEmpty()) return createCopy(ticket, change);
+    const auto& request = ticket->request;
+    if (request.calibration.isEmpty() && request.plugins.isEmpty()) return createCopy(ticket, change);
+    struct Resolved {
+        Registry registry;
+        std::optional<Calibration> calibration;
+        std::shared_ptr<StagedPlugins> plugins;
+    };
     change.record->stage("checkRegisteredResources");
-    return QtConcurrent::run([dir = resourceDirectory, request = ticket->request.calibration] {
-        const auto registry = Registry::load(dir);
-        return std::make_pair(registry, Calibration::read(registry, request));
-    }).then(this, [this, ticket, change](const std::pair<Registry, Calibration>& inputs) {
-        ticket->registry = inputs.first;
-        ticket->profile.calibration = inputs.second;
+    return QtConcurrent::run([dir = resourceDirectory, layout, request, budget = ui.verifyBytes] {
+        Resolved result;
+        result.registry = Registry::load(dir);
+        if (!request.calibration.isEmpty()) result.calibration = Calibration::read(result.registry, request.calibration);
+        if (!request.plugins.isEmpty())
+            result.plugins = std::make_shared<StagedPlugins>(layout, result.registry, request.plugins, budget);
+        return result;
+    }).then(this, [this, ticket, change](const Resolved& inputs) {
+        ticket->registry = inputs.registry;
+        ticket->profile.calibration = inputs.calibration;
+        ticket->plugins = inputs.plugins;
+        if (ticket->plugins) ticket->plugins->pin(ticket->request.pins, capacity);
         return createCopy(ticket, change);
     }).unwrap();
 }
@@ -197,8 +217,10 @@ Future Service::createCopy(const Ticket& ticket, const Change& change) {
     auto activate = [this, ticket, change]() -> Future {
         check(ticket, change);
         const auto& layout = ticket->before;
-        require(layout.sameHost(ui.sample()), "Source session changed before activation");
+        require(layout.sameHost(ui.sample()) && ticket->originalOrder == ui.order(),
+                "Source session changed before activation");
         ticket->profile.checkOriginal(layout);
+        if (ticket->plugins) ticket->plugins->publish();
         ui.suspend(ticket->passive, layout);
         ui.registration(ticket->profile.name, true, change.messages);
         ticket->registered = true;
@@ -209,14 +231,32 @@ Future Service::createCopy(const Ticket& ticket, const Change& change) {
             return inspectNow(ticket, change, true);
         }).unwrap();
     };
-    if (!ticket->request.fixture) return activate();
+    auto stage = [this, ticket, change, activate]() -> Future {
+        if (!ticket->plugins) return activate();
+        check(ticket, change);
+        change.record->stage("captureOriginalProviders");
+        return mappings(ui.verify, ticket->before, ticket->plugins->paths(), &change)
+            .then(this, [this, ticket, change](const QJsonArray& rows) {
+                check(ticket, change);
+                require(ticket->before.sameHost(ui.sample()) && ticket->originalOrder == ui.order(),
+                        "Original session changed before staging");
+                ticket->originalMappings = rows;
+                change.record->stage("stageRegisteredPlugins");
+                return QtConcurrent::run([plugins = ticket->plugins, registry = *ticket->registry] {
+                    registry.recheck();
+                    plugins->prepare();
+                    registry.recheck();
+                });
+            }).unwrap().then(this, activate).unwrap();
+    };
+    if (!ticket->request.fixture) return stage();
     change.record->stage("stageSaveFixture");
     return QtConcurrent::run([profile = ticket->profile, layout, spec = *ticket->request.fixture]() mutable {
         profile.stageFixture(layout, spec);
         return profile;
-    }).then(this, [ticket, activate](const TestProfile& staged) {
+    }).then(this, [ticket, stage](const TestProfile& staged) {
         ticket->profile = staged;
-        return activate();
+        return stage();
     }).unwrap();
 }
 
@@ -260,9 +300,25 @@ Future Service::release(const Ticket& ticket, const Change& change, const QStrin
         require(observed.profiles == ticket->before.profiles && observed.game == ticket->before.game &&
                 (observed.profile == profile.name || observed.profile == profile.original),
                 "Cannot identify managed profile for restoration");
-        change.record->stage(failure.isEmpty() ? "restoreProfile" : "rollbackProfile");
-        if (observed.profile == profile.name) ui.select(change, profile.original);
-        auto claims = settled().then(this, [this, ticket, change](bool idle) -> QFuture<SaveFixture::Claim> {
+        // Remove only the copies owned by this lease. Selecting the
+        // original profile afterwards lets MO2 rebuild its VFS mapping.
+        const bool staged = !ticket->originalMappings.isEmpty();
+        auto removed = QtFuture::makeReadyValueFuture(true);
+        if (staged) {
+            require(observed.overwrite == ticket->before.overwrite, "Overwrite location changed");
+            change.record->stage("removeRegisteredPlugins");
+            removed = QtConcurrent::run([plugins = ticket->plugins] {
+                plugins->discard();
+                return true;
+            });
+        }
+        auto returned = removed.then(this, [this, ticket, change, observed, failure](bool) {
+            check(ticket, change);
+            require(observed.sameHost(ui.sample()), "MO2 changed while returning plugins");
+            change.record->stage(failure.isEmpty() ? "restoreProfile" : "rollbackProfile");
+            if (observed.profile == ticket->profile.name) ui.select(change, ticket->profile.original);
+            return settled();
+        }).unwrap().then(this, [this, ticket, change, staged](bool idle) -> QFuture<QJsonArray> {
             require(idle, "MO2 did not settle on the original profile");
             check(ticket, change);
             auto& profile = ticket->profile;
@@ -275,6 +331,17 @@ Future Service::release(const Ticket& ticket, const Change& change, const QStrin
                 ui.registration(profile.name, false, change.messages);
                 ticket->registered = false;
             }
+            if (!staged) return QtFuture::makeReadyValueFuture(QJsonArray{});
+            change.record->stage("checkOriginalProviders");
+            return mappings(ui.verify, currentHost, ticket->plugins->paths(), &change);
+        }).unwrap();
+        auto claims = returned.then(this, [this, ticket, change, staged](const QJsonArray& rows) -> QFuture<SaveFixture::Claim> {
+            check(ticket, change);
+            if (staged) {
+                require(rows == ticket->originalMappings, "Original VFS providers have not returned");
+                ticket->plugins->verifyReturn();
+            }
+            auto& profile = ticket->profile;
             if (!profile.fixture) return QtFuture::makeReadyValueFuture(SaveFixture::Claim{});
             change.record->stage("verifySaveReturn");
             return QtConcurrent::run([pair = *profile.fixture] { return pair.claim(); });
@@ -298,8 +365,11 @@ Future Service::release(const Ticket& ticket, const Change& change, const QStrin
                 current.reset();
                 return blocked(ticket, failure, false);
             }
-            last = status(ticket, "restored", {{"profileRestored", true}, {"profile", receipt},
-                {"settingsRestored", true}, {"deploymentRestored", true}});
+            QJsonObject evidence{{"profileRestored", true}, {"profile", receipt},
+                                 {"settingsRestored", true}, {"deploymentRestored", true}};
+            if (ticket->confirmed && ticket->plugins)
+                evidence.insert("stagedPlugins", ticket->plugins->receipt(true));
+            last = status(ticket, "restored", evidence);
             current.reset();
             return last;
         });
