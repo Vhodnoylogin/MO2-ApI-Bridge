@@ -50,7 +50,8 @@ progress update in a 1,200-row list.
 
 Use a new private base directory with a name starting with `native-test-`
 and a profile called `Bridge Native`. Reserve the stand through Launch Queue
-before staging any files. Keep the real edition and game paths. Use offline
+before staging any files. Keep the real edition (including game_edition=Steam
+for SE when present), gameName and gamePath. Use offline
 mode, a private empty downloads directory and a temporary plugin blacklist
 containing plugin_python. Copy the three probe DLLs into plugins. Use the
 default directory names under the private base. Never use a player profile.
@@ -61,7 +62,9 @@ overwrite. Only Disabled has `BridgeNative/removed.txt`. Set resolveMaster
 true for Bridge Probe and false for Bridge Research Probe. Pass the absolute
 private base as MO2_BRIDGE_PROBE_ROOT **only to this MO2 process**.
 
-The test driver invokes both actual tool menu actions in Qt. The tools send
+Open Tools → Tool Plugins and collapse the menu once the two probe names are
+visible. MO2 creates actions lazily when the submenu opens. The test driver
+invokes both actual tool menu actions in Qt. The tools send
 their observations to the driver in place of modal message boxes. It records
 the installer manager binding, both settings, profile, master, resolved paths
 and ordered origins in result.json. Check the Qt version, IDs, queue status
@@ -72,3 +75,22 @@ The driver rechecks the window, paths, downloads and sequence before calling
 close once. This is a test handshake, not a production /window implementation.
 Verify the exit, restore originals and close the reservation. Keep any
 incomplete recovery intact. Do not run a game or use the probes for installs.
+
+### BR-091 evidence, 2026-12-31
+
+Revision 9607d32, MO2 2.5.2.0 x64, Qt 6.7.1, Launch Queue 0.6.0. Both
+portable test installations (SE English and VR Russian) loaded these binaries:
+
+| DLL | SHA-256 |
+| --- | --- |
+| probe_BRIDGE.dll | dd44a448d5ebd2409ac19fec59be7a8fc70e1f0180c2f4254d3507f4bc32e254 |
+| probe_INSTALLER.dll | 33b00dd4a57e9e93fc2a5bc40493fbe48138708aebe116630dacb624d763c5fa |
+| probe_RESEARCH.dll | e061a115576b1f8fe6873bd516da860418285de96deebbc099f9fd11413e7fe1 |
+
+Both tools reported the fixture profile. The first resolved the base master,
+the second read the disabled option. All four VFS cases matched in each tool
+on both editions. MO2 supplied the installer manager. The Python proxy was
+blacklisted during both runs. Both processes reached idle through the native
+channel, exited with code zero and released their reservations after restoration.
+An earlier SE setup stopped at edition selection and was discarded.
+This checks the ABI, not the production server or installation behavior.
