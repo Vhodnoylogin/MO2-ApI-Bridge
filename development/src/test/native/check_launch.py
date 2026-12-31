@@ -1,0 +1,82 @@
+"""Exercise the native run registry with one purpose-built, noninteractive Win32 executable."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from time import monotonic, sleep
+from uuid import uuid4
+from urllib.parse import urlencode
+from check_changes import idle
+
+
+def check(base, request, first, profile):
+    from skyrim_autotest import launch_lineage
+    assert base.name in ('native-test-se', 'native-test-vr') and Path(first['profilesPath']) == base/'profiles'
+    launch_lineage.require_dispatch_capabilities(first)
+    tool = base / 'bridge-probe.exe'
+    assert tool.is_file() and tool.resolve() == tool and profile == 'Bridge Native'
+    boot = first['serverBootId']
+    opts = dict(expectedServerBootId=boot, expectedProfile=profile, expectedInstance=first['instanceId'])
+    args = dict(opts, binary=str(tool), callerRunId='private-run', cwd=str(base),
+                iUnderstandTheRisk='yes-I-read-the-docs-and-accept-irreversible-changes')
+    idle(request, profile)
+    assert request('run', dict(opts, binary=str(tool)))['reason'] == 'danger'
+    request('run', dict(args, expectedProfile='other'), 400)
+    request('run', dict(args, args=[], argv=[]), 400)
+    assert not request('run', dict(args, leaseId=uuid4().hex))['applied']
+    assert not request('procs')['procs']
+
+    def retained(key):
+        return next(row for row in request('procs')['procs'] if row['key'] == key)
+
+    def drive(index, body):
+        key = f'{boot}:p{index}'
+        stop = monotonic() + 8
+        while monotonic() < stop:
+            if any(row['key'] == key for row in request('procs')['procs']):
+                rows = request('windows?' + urlencode({'key': key}))['windows']
+                owned = [row for row in rows if row['class'] == 'BridgeNativeFixture']
+                if owned:
+                    break
+            sleep(.06)
+        else:
+            raise AssertionError(('Window never seen', request('procs')))
+        window, = owned
+        row = retained(key)
+        assert row['alive'] and row['operationId'] == body['operationId'] and row['what'] == tool.name, row
+        assert row['process']['role'] == 'tool' and Path(row['process']['path']) == tool
+        assert row['gameChildren'] == [] and row['gameExitStatus'] == 'unknown'
+        assert request('ping')['busy'] is not None
+        command = dict(opts, key=key, hwnd=window['hwnd'], action='click', button='Confirm')
+        request('window', dict(command, key='stale'), 400)
+        request('window', dict(command, button='unavailable'), 400)
+        if index == 1:
+            assert request('window', command)['button'] == '&Confirm'
+        else:
+            assert request('window', dict(command, action='close'))['did'] == 'close'
+        return key
+
+    for index, code in [(1, 24), (2, 23)]:
+        body = dict(args, operationId=uuid4().hex, wait=index == 2, timeout=16, argv=[])
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            started = worker.submit(request, 'run', body)
+            try:
+                key = drive(index, body)
+            finally:
+                result = started.result(25)
+                idle(request, profile)
+        assert result['key'] == key and result['processHandleOwned'] and result['started'] and result['applied']
+        assert request('run', body) == result
+        assert result['operation']['id'] == result['operationRecordId']
+        final = retained(key)
+        assert final['alive'] is False and final['exit'] == code, final
+        assert final['process']['exitTime'] >= final['process']['creationTime'] > 0
+        assert request('windows?' + urlencode({'key':key}))['reason'] == 'processIdentity'
+        latest = request('operations?' + urlencode({'id':result['operationRecordId']}))
+        assert latest['launch'] == final and latest['result'] == result['operation']['result']
+        if body['wait']:
+            assert result['waitedBy'] == 'WaitForSingleObject' and result['exit'] == code
+    fast = request('run', dict(args, operationId=uuid4().hex, argv=['--quick'], wait=True, timeout=.001))
+    assert fast['waitedBy'] == 'WaitForSingleObject' and fast['key'] == boot + ':p3'
+    idle(request, profile)
+    assert retained(fast['key'])['exit'] == 26
+    assert len(request('procs')['procs']) == 3
+    print('Autotest launch contract; three tool handles, button, close, wait, timeout and idempotency OK', flush=True)

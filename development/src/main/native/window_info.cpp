@@ -131,6 +131,44 @@ QJsonObject dialogs() {
     return {{"status", "ok"}, {"reason", QJsonValue::Null}, {"dialogs", rows}};
 }
 
+QJsonObject act(const QJsonObject& body, quintptr main, const std::function<bool(quint32)>& owns) {
+    const auto id = body.value("hwnd");
+    const auto number = id.isString() ? id.toString().toULongLong() : quint64(qMax(qint64(0), id.toInteger()));
+    const auto hwnd = reinterpret_cast<HWND>(quintptr(number));
+    auto require = [](bool ok, const char* error) { if (!ok) throw std::invalid_argument(error); };
+    require(hwnd && main && GetAncestor(hwnd, GA_ROOT) == hwnd && IsWindow(hwnd), "Unknown top-level window");
+    require(quintptr(hwnd) != main, "Use guarded target=mo2 for the MO2 main window");
+    DWORD pid = 0;
+    const auto thread = GetWindowThreadProcessId(hwnd, &pid);
+    require(thread && pid && owns(pid), "Window does not belong to the retained launch or a local dialog");
+    const auto text = title(hwnd);
+    auto target = hwnd;
+    const auto action = body.value("action");
+    QJsonObject out{{"hwnd", qint64(hwnd)}, {"title", text}, {"did", action}};
+    if (action == "click") {
+        const auto name = body.value("button").toString().trimmed();
+        require(!name.isEmpty(), "Expected a button caption");
+        Children controls;
+        EnumChildWindows(hwnd, child, LPARAM(&controls));
+        for (const auto& item : std::as_const(controls.buttons)) {
+            const auto caption = item.toObject().value("text").toString();
+            if (caption.trimmed().compare(name, Qt::CaseInsensitive) &&
+                QString(caption).remove('&').trimmed().compare(name, Qt::CaseInsensitive)) continue;
+            require(target == hwnd, "Ambiguous button caption");
+            target = HWND(item.toObject().value("hwnd").toInteger());
+            out.insert("button", caption);
+        }
+        require(target != hwnd && IsChild(hwnd, target) && IsWindowEnabled(target) &&
+                title(target) == out.value("button").toString(), "Button unavailable");
+    } else require(action == "close", "Expected click or close");
+    DWORD now = 0, childOwner = 0;
+    require(owns(pid) && GetWindowThreadProcessId(hwnd, &now) == thread && now == pid &&
+            GetWindowThreadProcessId(target, &childOwner) && childOwner == pid &&
+            (target == hwnd || IsChild(hwnd, target)), "Window ownership changed");
+    require(PostMessageW(target, action == "click" ? BM_CLICK : WM_CLOSE, 0, 0), "Window request failed");
+    return out;
+}
+
 QJsonObject inspect(quint32 pid) {
     Selection selection{pid, {}};
     EnumWindows(top, LPARAM(&selection));

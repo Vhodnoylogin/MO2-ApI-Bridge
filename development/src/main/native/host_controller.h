@@ -1,5 +1,6 @@
 #pragma once
 #include "host_config.h"
+#include "launch_registry.h"
 #include "environment_service.h"
 #include "host_signals.h"
 #include "download_monitor.h"
@@ -18,7 +19,9 @@ class HostController final : public QObject {
     std::unique_ptr<DownloadMonitor> downloads;
     std::unique_ptr<OrganizerRead> reader;
     std::unique_ptr<environment::Service> environmentService;
+    std::unique_ptr<process::Registry> launches;
     std::unique_ptr<Session> session;
+    QFuture<QJsonObject> run(const Change& change, int timeout);
     Credential full, research;
     int port = 0;
     bool quitting = false;

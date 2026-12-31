@@ -297,3 +297,38 @@ The hashes include fixture paths. Guarded close at idle sequence 2, exit code 0,
 removal of both issued keys, verified restoration and queue closure succeeded
 for both. The installed MO2 plugins and user profiles were left untouched.
 These results cover Research integration, not dispatching a game from Autotest.
+
+## Native environment and process ownership checks, 2026-12-31
+
+The private portable 2.5.2 fixtures use their own profiles, settings, VFS and
+queue reservations. Never install the witness, test installers or test tool
+on an ordinary instance. The witness permits only the canonical path of
+`bridge-probe.exe` in the private MO2 root while Bridge Native is selected.
+It rejects every other external launch. The tool creates an invisible Win32
+window and exits with a distinct code on click, close or timeout.
+
+On both Skyrim editions, `check_launch.py` checked the installed Autotest
+launch contract, three actual process handles, identity-bound window actions,
+a wrong key, a stale key after exit, non-blocking process wait, a short
+deadline, live operation readback and replay without redispatch. The offline
+process fixture checks parent timing, PID reuse, cycles, real child handles,
+image paths and exit evidence. No game or SKSE loader was started.
+
+`check_environment.py` exercised Autotest prepare, verify and restore using
+its development client against these native plugins. A stale document digest
+and a wrong VFS pin produced no runnable environment. A different lease or
+profile could not take over. After restoration the donor was selected again,
+its order documents matched and the private profile was gone. On private
+game-directory copies the following configurations were also checked.
+
+* Root Builder 5.1.1 on SE in passive mode and VR with the copy deployment plan.
+* RootDNA and File Watchdog loaded together with a verified deployment and
+  output routing. Occupied Overwrite was rejected before any launch.
+* A newly introduced unowned file blocked restoration, retained the lease and
+  reported recovery required. Removing the fixture's file allowed a verified
+  restore with the same lease.
+
+These manager fixtures use MO2's Python plugin only for the third-party
+managers. The independent host tests run without it. Manager callbacks
+during actual gameplay and recovery across a crash still require separate
+evidence. All runs used the shared queue and checked MO2 exit and restoration.

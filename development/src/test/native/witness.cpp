@@ -14,7 +14,7 @@
 #include <QTreeWidget>
 
 // This test-only witness never opens a port or drives another window. It is
-// enabled only on a dedicated fixture, observes the real menu and vetoes runs.
+// enabled only on a dedicated fixture, observes the real menu and allows only the benign test tool.
 class NativeWitness final : public MOBase::IPluginTool {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "com.tannin.ModOrganizer.PluginTool/1.0")
@@ -107,7 +107,10 @@ public:
         root = live::canonical(qEnvironmentVariable("MO2_BRIDGE_PROBE_ROOT"));
         if (!organizer || (!root.endsWith("/native-test-se") && !root.endsWith("/native-test-vr")) ||
             root != live::canonical(QCoreApplication::applicationDirPath())) return false;
-        if (!organizer->onAboutToRun([this](const QString&) { ++runs; return false; })) return false;
+        if (!organizer->onAboutToRun([this, organizer](const QString& path) {
+            ++runs;
+            return live::fixture(*organizer, root) && live::canonical(path) == root + "/bridge-probe.exe";
+        })) return false;
         return organizer->onUserInterfaceInitialized([this, organizer](QMainWindow* main) {
             if (!main || !live::fixture(*organizer, root)) return;
             connect(&timer, &QTimer::timeout, main, [=, this] { inspect(*organizer, main); });

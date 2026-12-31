@@ -122,10 +122,20 @@ QJsonObject Operation::snapshotLocked() const {
     return out;
 }
 
+void Operation::attachLaunch(std::function<QJsonObject()> observe) {
+    QMutexLocker guard(&lock);
+    if (route == "/run" && !launchEvidence) launchEvidence = std::move(observe);
+}
 QJsonObject Operation::snapshot() const {
     QMutexLocker guard(&lock);
     auto status = snapshotLocked();
     status.insert("serverBootId", boot);
+    const auto reread = launchEvidence;
+    guard.unlock();
+    if (reread) {
+        const auto observation = reread();
+        if (!observation.isEmpty()) status.insert("launch", observation);
+    }
     return status;
 }
 
@@ -205,6 +215,7 @@ http::Reply Operations::status(const QString& id) const {
     QMutexLocker guard(&lock);
     const auto record = records.value(id);
     if (!record) return http::Reply::error(400, messages("err.noOperation", {{"id", id}}), "badRequest");
+    guard.unlock();
     return {200, record->snapshot()};
 }
 

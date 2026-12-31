@@ -371,6 +371,10 @@ def run(base, client_root, reference, pid, port, key_path):
                 api(operation, {}, expected=403)
             from check_changes import mod_actions
             mod_actions(base, trusted, first, profile)
+        if caps.get('launchOperationEvidence') and (base/'bridge-probe.exe').exists():
+            api('run', {}, expected=403)
+            from check_launch import check as check_launch
+            check_launch(base, trusted, first, profile)
 
 
 if __name__ == '__main__':

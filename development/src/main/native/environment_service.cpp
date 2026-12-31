@@ -268,6 +268,21 @@ Future Service::apply(const Change& change) {
     } catch (...) { return done(blocked({}, reason(), false)); }
 }
 
+Future Service::authorize(const Change& change, const QJsonObject& request) {
+    const auto ticket = current;
+    if (!ticket || change.args.value("leaseId") != ticket->request.lease.id ||
+        change.args.value("expectedInstance") != instance || change.args.value("expectedServerBootId") != boot ||
+        change.args.value("expectedProfile") != ticket->profile.name || change.args.value("operationId").toString().isEmpty() ||
+        request.value("binary") != "SKSE" || !request.value("args").toArray().isEmpty() ||
+        !request.value("cwd").toString().isEmpty())
+        return done(blocked({}, "Expected a bound SKSE launch for the active environment", false));
+    if (inspecting || !ticket->confirmed || !ticket->fault.isEmpty())
+        return done(blocked(ticket, "Environment is unavailable for launch", true));
+    auto fail = [this, ticket](const QString& why) { return done(blocked(ticket, why, true)); };
+    try { return recover(inspectNow(ticket, change, false), this, fail); }
+    catch (...) { return fail(reason()); }
+}
+
 Future Service::read() {
     if (!current) {
         if (!last.isEmpty() && last.value("profile") == host.profileName()) return done(last);

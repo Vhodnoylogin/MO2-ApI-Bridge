@@ -33,6 +33,7 @@ struct Host {
     QMap<QString, http::Access> queries, fresh;
     QMap<QString, QString> changes;
     std::function<QFuture<QJsonObject>(const Change&)> write;
+    std::function<QJsonObject(const QJsonObject&)> windowAction;
     std::function<QString()> profile;
     std::function<QJsonObject(const QString& mode)> roots;
     std::function<QJsonObject()> ping, activity;

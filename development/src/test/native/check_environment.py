@@ -150,6 +150,13 @@ def run(base, client_root, pid, port, key_path):
                          iUnderstandTheRisk='yes-I-read-the-docs-and-accept-irreversible-changes')
             assert request('profiles/select', dict(bound, profile=profile))['reason'] == 'environmentBusy'
             assert not request('environment/restore', dict(bound, leaseId=uuid4().hex))['applied']
+            if first['capabilities'].get('launchOperationEvidence'):
+                for extra in ({}, dict(leaseId=uuid4().hex), dict(leaseId=row['leaseId'])):
+                    body = dict(bound, binary=str(base/'bridge-probe.exe'), **extra)
+                    body['operationId'] = uuid4().hex
+                    refusal = request('run', body)
+                    assert not refusal['applied'] and refusal['reason'] == 'environmentRefused', refusal
+                assert request('procs')['running'] == 0
             if (base.parent/'game.before').exists():
                 game = base.parent/'game-copy'
                 assert game.resolve() == game and game.parent == base.parent

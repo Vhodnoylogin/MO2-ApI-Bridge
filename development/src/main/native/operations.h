@@ -47,6 +47,7 @@ class Operation final {
     QString state = "accepted";
     QJsonArray stages;
     QJsonObject deferred, native;
+    std::function<QJsonObject()> launchEvidence;
     std::optional<http::Reply> outcome;
     QJsonObject snapshotLocked() const;
     void append(const QString& state, const QString& job = {});
@@ -55,6 +56,7 @@ public:
     Operation(const QString& boot, const http::Request& request, int limit);
     void begin();
     void stage(const QString& state, const QString& job = {});
+    void attachLaunch(std::function<QJsonObject()> observe);
     void nativeStage(const QString& state, const QJsonObject& job);
     void deferClose(qint64 expected, const QJsonObject& observed, const QString& phase);
     void finish(http::Reply reply);

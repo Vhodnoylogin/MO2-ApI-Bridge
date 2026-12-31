@@ -156,6 +156,11 @@ ResearchBoundary Session::boundary(const QJsonObject& body) const {
 
 QFuture<QJsonObject> Session::nativeRead(QString path, QJsonObject args) {
     if (!host.read) throw std::invalid_argument("Organizer reads unavailable");
+    if (path == "/procs" || path == "/windows" || path == "/windows/modals") {
+        expected(args, host.profile());
+        if (!mutations.readable(options.boot)) throw std::invalid_argument("Bridge mutation active");
+        return host.read(path, args);
+    }
     const auto before = boundary(args);
     if (path == "/runtime/dll") {
         const auto member = args.value("path").toString().replace('\\', '/');
@@ -213,7 +218,14 @@ QFuture<Reply> Session::dispatch(const http::Request& request) {
         if (request.post && host.write && host.changes.contains(path))
             return operations.invoke(request, [&](const Record& record) { return change(request, record); });
         if (path == "/window") return operations.invoke(request, [&](const Record& record) {
-            return jobs.submit([this, args, record] { return closeWindow(args, record); }, options.uiMs, record);
+            return jobs.submit([this, args, record] {
+                if (!args.contains("target") && host.windowAction) {
+                    if (stopping || !mutations.readable(options.boot)) throw std::invalid_argument("Bridge mutation active");
+                    expected(args, host.profile());
+                    return Reply{200, host.windowAction(args)};
+                }
+                return closeWindow(args, record);
+            }, options.uiMs, record);
         });
         if (path == "/research/status") return ready({200, api.status(args)});
         if (path == "/research/start" || path == "/research/cancel") {

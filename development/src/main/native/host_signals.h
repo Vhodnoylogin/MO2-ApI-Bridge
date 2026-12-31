@@ -10,7 +10,10 @@ namespace bridge {
 // Registered once for the lifetime of the MO2 plugin, not once per HTTP boot.
 class HostSignals final : public QObject {
     QMutex lock;
-    QMap<QString, int> launched;
+    struct Run { int count = 0; bool mine = true; };
+    QMap<QString, Run> launched;
+    quint64 revision = 0;
+    bool starting = false;
     bool observedRuns = false;
 public:
     Events events;
@@ -20,6 +23,7 @@ public:
     QJsonValue busy(const QString& game, QMainWindow* window);
     QStringList pendingLaunches();
     void resetLaunches();
+    void* start(MOBase::IOrganizer& host, const QString& binary, const QStringList& args, const QString& cwd);
 };
 
 QJsonObject pingHost(MOBase::IOrganizer& host, QMainWindow* window, HostSignals& hooks);

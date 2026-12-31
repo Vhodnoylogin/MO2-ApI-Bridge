@@ -39,6 +39,7 @@ public:
             const HostConfig& config, QObject* parent);
     bool owned() const { return bool(current); }
     QFuture<QJsonObject> read();
+    QFuture<QJsonObject> authorize(const Change& change, const QJsonObject& request);
     QFuture<QJsonObject> apply(const Change& change);
 };
 }

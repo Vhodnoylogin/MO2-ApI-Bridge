@@ -44,6 +44,38 @@ void HostController::ready(QMainWindow* main) {
     catch (...) { qWarning() << PluginName << "could not start"; }
 }
 
+QFuture<QJsonObject> HostController::run(const Change& change, int timeout) {
+    const auto request = input::runRequest(change.args, messages, timeout);
+    if (auto danger = change.danger(); !danger.isEmpty()) {
+        danger.insert("binary", request.value("binary"));
+        danger.insert("args", request.value("args"));
+        return QtFuture::makeReadyValueFuture(danger);
+    }
+    const auto start = [this, request, change]() -> QFuture<QJsonObject> {
+        change.requireProfile(host.profileName());
+        const auto* game = host.managedGame();
+        if (!game || !window || !launches || !window->isEnabled() || QApplication::activeModalWidget() ||
+            QApplication::activePopupWidget()) input::invalid("MO2 unavailable for launch");
+        auto stopped = refusal(pingHost(host, window, hooks).value("busy"), "op.run", messages);
+        if (!stopped.isNull()) return QtFuture::makeReadyValueFuture(stopped.toObject());
+        process::Target target(game->binaryName(), game->gameDirectory().absolutePath());
+        QStringList args;
+        for (const auto& arg : request.value("args").toArray()) args.append(arg.toString());
+        change.record->stage("startApplication");
+        auto handle = hooks.start(host, request.value("binary").toString(), args, request.value("cwd").toString());
+        return launches->retain(change, request, std::move(target), handle);
+    };
+    if (environmentService && (environmentService->owned() || change.args.contains("leaseId"))) {
+        return environmentService->authorize(change, request).then(this, [start](const QJsonObject& proof) {
+            if (proof.value("ready") != true || proof.value("state") != "prepared")
+                return QtFuture::makeReadyValueFuture(proof);
+            return start();
+        }).unwrap();
+    }
+    if (change.args.contains("leaseId")) input::invalid("Unknown environment lease");
+    return start();
+}
+
 Host HostController::bind(const HostConfig& config) {
     Host bindings;
     using enum http::Access;
@@ -54,7 +86,7 @@ Host HostController::bind(const HostConfig& config) {
                         {"/programs", Full}, {"/windows/modals", Full}, {"/windows", Full}, {"/procs", Full},
                         {"/runtime/dll", Research}, {"/vfs", Research}, {"/origins", Full}, {"/resolve", Full}};
     bindings.fresh = {{"/snapshot/diff", Research}, {"/analyze/paths", Research}, {"/run/preview", Full}, {"/mods/preview", Full}};
-    bindings.changes = {{"/profiles/clone", "profileClone"}, {"/profiles/select", "profileSelect"},
+    bindings.changes = {{"/run", "run"}, {"/profiles/clone", "profileClone"}, {"/profiles/select", "profileSelect"},
                         {"/profiles/rename", "profileRename"}, {"/toggle", "toggle"}, {"/refresh", "refresh"},
                         {"/mods/priority", "priority"}, {"/mods/rename", "rename"}};
     if (environmentService) {
@@ -63,6 +95,7 @@ Host HostController::bind(const HostConfig& config) {
         bindings.changes.insert("/environment/restore", "environmentRestore");
     }
     bindings.write = [this, values=config.values](const Change& change) -> QFuture<QJsonObject> {
+        if (change.route == "/run") return run(change, values.value("timeouts").toObject().value("runWait").toInt(3600));
         if (change.route.startsWith("/environment/")) return environmentService->apply(change);
         if (environmentService && environmentService->owned())
             return QtFuture::makeReadyValueFuture(QJsonObject{{"applied", false}, {"reason", "environmentBusy"}});
@@ -71,6 +104,10 @@ Host HostController::bind(const HostConfig& config) {
         if (change.route == "/toggle" || change.route == "/refresh" || change.route.startsWith("/mods/"))
             return mods::apply(host, change, values, hooks.refresh, this);
         input::invalid("Unsupported MO2 action");
+    };
+    bindings.windowAction = [this](const QJsonObject& body) {
+        return windows::act(body, window ? quintptr(window->effectiveWinId()) : 0,
+            [this, &body](quint32 pid) { return launches && launches->owns(pid, body); });
     };
     bindings.profile = [this] { return host.profileName(); };
     bindings.roots = [this](const QString& mode) { return hostRoots(host, mode); };
@@ -104,15 +141,24 @@ Host HostController::bind(const HostConfig& config) {
         }
         if (path == "/windows/modals") return QtFuture::makeReadyValueFuture(windows::dialogs());
         if (path == "/windows") {
-            const auto pid = args.value("pid").toString().toUInt();
+            auto pid = args.value("pid").toString().toUInt();
+            const auto key = args.value("key").toString();
+            const auto pin = pid ? process::Reference{} : launches->find(key);
+            if (!pid) pid = pin.identity.pid;
             if (!pid) input::invalid(messages("err.needPidOrKey"));
-            return QtConcurrent::run([pid] { return windows::inspect(pid); });
+            return QtConcurrent::run([pid, pin, key] {
+                if (!pin.handle) return windows::inspect(pid);
+                if (pin.liveIdentity()) {
+                    auto observed = windows::inspect(pid);
+                    if (pin.liveIdentity()) return observed;
+                }
+                return QJsonObject{{"pid", qint64(pid)}, {"windows", QJsonArray{}}, {"alive", false},
+                                   {"key", key}, {"reason", "processIdentity"}};
+            });
         }
         if (path == "/procs") {
             const auto ping = pingHost(host, window, hooks);
-            return QtFuture::makeReadyValueFuture(QJsonObject{{"procs", QJsonArray{}}, {"running", 0},
-                {"launchedByMO2", QJsonArray::fromStringList(hooks.pendingLaunches())},
-                {"busy", ping.value("busy")}, {"serverBootId", boot}});
+            return launches->read(boot, hooks.pendingLaunches(), ping.value("busy"));
         }
         if (path == "/snapshot") return QtFuture::makeReadyValueFuture(reader->snapshot());
         if (path == "/vfs/lookup") return QtFuture::makeReadyValueFuture(reader->lookup(args));
@@ -135,7 +181,8 @@ void HostController::start() {
     modFields.sort();
     options.capabilities = {{"modToggleBatchLimit", config.values.value("listLimit").toInt(200)},
                             {"modListFields", QJsonArray::fromStringList(modFields)},
-                            {"profiles", profiles::capabilities(messages)}, {"qtModalInspection", true}, {"vfsOriginsOnly", options.pathLimit > 0}, {"modPathAnalysis", options.pathLimit > 0},
+                            {"profiles", profiles::capabilities(messages)}, {"launchOperationEvidence", true},
+                            {"qtModalInspection", true}, {"vfsOriginsOnly", options.pathLimit > 0}, {"modPathAnalysis", options.pathLimit > 0},
                             {"vfsArchiveOriginCoverage", true}, {"retiredOperationReadback", true}, {"drainingRestart", true}};
     options.profiles = hostRoots(host, {}).value("profiles").toString();
     options.instance = profilesIdentity(options.profiles);
@@ -160,6 +207,7 @@ void HostController::start() {
             options.capabilities.insert("environment", environment::Schema);
             options.capabilities.insert("environmentScope", "profile-vfs-deployment/1");
         }
+        launches = std::make_unique<process::Registry>(config.values, this);
         session = std::make_unique<Session>(options, bind(config), hooks.mutations, hooks.events, this);
         session->log().retain(retired);
         port = session->start(settings, quint16(wanted), config.attempts);
@@ -180,6 +228,7 @@ void HostController::stop() {
     }
     full.clear();
     research.clear();
+    launches.reset();
     environmentService.reset();
     reader.reset();
     downloads.reset();
@@ -221,9 +270,9 @@ void HostController::display() {
     box.setText(messages("dialog.listening", {{"port", QString::number(port)}, {"token", full.location()},
                                              {"state", messages("dialog.running")}}));
     auto* halt = box.addButton(messages("dialog.stopButton"), QMessageBox::DestructiveRole);
-    halt->setEnabled(!environmentService || !environmentService->owned());
+    halt->setEnabled(hooks.mutations.readable() && (!environmentService || !environmentService->owned()));
     box.addButton(QMessageBox::Close);
     box.exec();
-    if (box.clickedButton() == halt && (!environmentService || !environmentService->owned())) stop();
+    if (box.clickedButton() == halt && hooks.mutations.readable() && (!environmentService || !environmentService->owned())) stop();
 }
 }

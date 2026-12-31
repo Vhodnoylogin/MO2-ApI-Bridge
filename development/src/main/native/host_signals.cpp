@@ -8,7 +8,7 @@
 #include <QMainWindow>
 #include <QSet>
 #include <windows.h>
-#include <tlhelp32.h>
+#include "process_tree.h"
 
 namespace bridge {
 namespace {
@@ -20,19 +20,6 @@ template<typename T> QStringList keys(const T& states) {
     return result;
 }
 
-bool scan(const QSet<QString>& names, QMap<quint32, QString>& matches) {
-    const auto snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snap == INVALID_HANDLE_VALUE) return false;
-    PROCESSENTRY32W entry{};
-    entry.dwSize = sizeof entry;
-    for (BOOL valid = Process32FirstW(snap, &entry); valid; valid = Process32NextW(snap, &entry)) {
-        const auto filename = QString::fromWCharArray(entry.szExeFile);
-        if (names.contains(filename.toLower())) matches.insert(entry.th32ProcessID, filename);
-    }
-    const bool complete = GetLastError() == ERROR_NO_MORE_FILES;
-    CloseHandle(snap);
-    return complete;
-}
 }
 
 HostSignals::HostSignals(MOBase::IOrganizer& host, QObject* parent) : QObject(parent) {
@@ -77,14 +64,18 @@ HostSignals::HostSignals(MOBase::IOrganizer& host, QObject* parent) : QObject(pa
     const bool begins = host.onAboutToRun([self](const QString& path) {
         if (self) {
             QMutexLocker guard(&self->lock);
-            ++self->launched[path];
+            auto& item = self->launched[path];
+            ++item.count;
+            item.mine = item.mine && self->starting;
+            ++self->revision;
         }
         return true;
     });
     const bool ends = host.onFinishedRun([self](const QString& path, unsigned int) {
         if (self) {
             QMutexLocker guard(&self->lock);
-            if (--self->launched[path] <= 0) self->launched.remove(path);
+            if (--self->launched[path].count <= 0) self->launched.remove(path);
+            ++self->revision;
         }
     });
     observedRuns = begins && ends;
@@ -98,16 +89,51 @@ QStringList HostSignals::pendingLaunches() {
 void HostSignals::resetLaunches() {
     QMutexLocker guard(&lock);
     launched.clear();
+    ++revision;
+}
+
+void* HostSignals::start(MOBase::IOrganizer& host, const QString& binary, const QStringList& args, const QString& cwd) {
+    auto flag = [this](bool value) {
+        QMutexLocker guard(&lock);
+        if (value && starting) throw std::invalid_argument("Nested MO2 dispatch");
+        ++revision;
+        starting = value;
+    };
+    flag(true);
+    try {
+        auto handle = host.startApplication(binary, args, cwd);
+        flag(false);
+        return handle;
+    } catch (...) {
+        flag(false);
+        throw;
+    }
 }
 
 QJsonValue HostSignals::busy(const QString& game, QMainWindow* window) {
     QMutexLocker guard(&lock);
-    const auto paths = launched.keys();
+    auto paths = launched.keys();
+    const auto before = revision;
     guard.unlock();
     QSet<QString> names{game.toLower()};
     for (const auto& name : paths) names.insert(QFileInfo(name).fileName().toLower());
     QMap<quint32, QString> found;
-    const bool complete = scan(names, found) && observedRuns;
+    process::Table rows;
+    bool complete = process::snapshot(rows) && observedRuns;
+    for (auto it = rows.cbegin(); it != rows.cend(); ++it)
+        if (names.contains(it->name)) found.insert(it.key(), it->name);
+    guard.relock();
+    // A complete scan may retire *our* missed finish callback. A mixed or
+    // foreign record requires MO2's own callback or an explicit UI reset.
+    complete = complete && !starting && revision == before;
+    if (complete) for (const auto& path : std::as_const(paths)) {
+        if (launched.value(path).mine && !found.values().contains(QFileInfo(path).fileName().toLower())) {
+            launched.remove(path);
+            ++revision;
+        }
+    }
+    paths = launched.keys();
+    guard.unlock();
     const bool locked = !window || !window->isEnabled() || !IsWindowEnabled(HWND(window->winId()));
     if (complete && !locked && paths.isEmpty() && found.isEmpty()) return QJsonValue::Null;
     auto apps = found.values();
