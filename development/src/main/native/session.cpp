@@ -171,7 +171,9 @@ QFuture<QJsonObject> Session::nativeRead(QString path, QJsonObject args) {
         // has reserved the mutation. Let observers inspect the process list in
         // this interval without permitting a window action or another launch.
         const auto state = mutations.current().toObject();
-        if (path == "/procs" && state.value("op") == "run" && state.value("serverBootId") == options.boot) {
+        const auto operation = state.value("op");
+        if (path == "/procs" && (operation == "run" || operation == "fileWatchdogSort") &&
+            state.value("serverBootId") == options.boot) {
             return host.read(path, args).then([state](QJsonObject snapshot) {
                 snapshot.insert("mutation", state);
                 return snapshot;

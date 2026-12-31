@@ -71,13 +71,16 @@ Files::Files(const Layout& layout, const QString& leaseId)
     : lease(leaseId), metadata(dataPath(layout, "file_watchdog", layout.profile)),
       modlist(join(profilePath(layout, layout.profile), "modlist.txt")),
       destinations(watchdogNames(layout)), host(layout) {
-    const auto binding = watchdogBindings(host, host.profile).watchdog;
+    require(host.profile == host.profile.trimmed() && !host.profile.endsWith('.'),
+            "File Watchdog profile suffix is ambiguous");
+    binding = watchdogBindings(host, host.profile).watchdog;
     require(binding.value("enabled") == true, "File Watchdog not enabled");
     const auto runtime = destinations.takeFirst();
     if (folder(runtime)) {
         require(lease.isEmpty() && binding.value("staging") == leaf(runtime), "Unbound File Watchdog staging");
         staging = runtime;
         checkMod(staging);
+        stagingMetadata = readFile(join(staging, "meta.ini"));
         roots.insert(staging, LocalFolder(staging).id());
         require(payload(staging, true).isEmpty(), "File Watchdog staging has pre-existing files");
     } else require(binding.value("staging").toString().isEmpty(), "Unexpected File Watchdog staging path");
@@ -110,6 +113,7 @@ Files::Files(const Layout& layout, const QString& leaseId)
 }
 
 void Files::checkBoundary() const {
+    require(watchdogBindings(host, host.profile).watchdog == binding, "File Watchdog binding changed");
     for (auto it = roots.begin(); it != roots.end(); ++it)
         require(LocalFolder(it.key()).id() == it.value(), "File Watchdog directory changed");
     const auto names = watchdogNames(host);
@@ -120,7 +124,10 @@ void Files::checkBoundary() const {
     require(!optional(join(metadata, "fw_operation.lock")) && linkCount(modlist) == 1 &&
             readFile(modlist) == order && optional(join(metadata, "managed_routes.json")) == previous,
             "File Watchdog inputs changed");
-    if (!staging.isEmpty()) checkMod(staging);
+    if (!staging.isEmpty()) {
+        checkMod(staging);
+        require(optional(join(staging, "meta.ini")) == stagingMetadata, "File Watchdog staging ownership changed");
+    }
 }
 
 bool Files::collect(qint64 started, qint64 exited) {
@@ -148,12 +155,14 @@ bool Files::collect(qint64 started, qint64 exited) {
     }
     auto accept = [&](const QString& path, const QJsonObject& items) {
         for (auto it = items.begin(); it != items.end(); ++it) {
-            const auto stamp = files::stamp(join(path, it.key()));
+            const auto absolute = join(path, it.key());
+            const auto stamp = files::stamp(absolute);
             const auto name = research::folded(it.key());
             require(stamp.regular && stamp.created >= started && stamp.created <= exited &&
                     stamp.modified >= started && stamp.modified <= exited && !seen.contains(name),
                     "Ambiguous File Watchdog input: " + it.key());
             seen.insert(name);
+            identities.insert(absolute, stamp);
             require(!existing.contains(name) || existing.value(name) == it.value(),
                     "Existing File Watchdog output differs: " + it.key());
         }
@@ -163,20 +172,28 @@ bool Files::collect(qint64 started, qint64 exited) {
     return true;
 }
 
+void Files::verifyPayload(const QString& path, const QJsonObject& expected, bool runtime) const {
+    require(payload(path, runtime) == expected, "File Watchdog input changed after exit");
+    for (const auto& name : expected.keys()) {
+        const auto absolute = join(path, name);
+        require(files::stamp(absolute) == identities.value(absolute), "File Watchdog file replaced after exit");
+    }
+}
+
 void Files::verifyInputs() const {
     checkBoundary();
-    require(payload(host.overwrite, false) == inputs && (staging.isEmpty() || payload(staging, true) == staged),
-            "File Watchdog input changed after exit");
     for (auto it = prior.begin(); it != prior.end(); ++it)
         require(scan(it.key(), Kind::Plain) == it.value(), "File Watchdog destination changed");
+    verifyPayload(host.overwrite, inputs, false);
+    if (!staging.isEmpty()) verifyPayload(staging, staged, true);
 }
 
 QJsonObject Files::sort(const Invoke& invoke) {
     verifyInputs();
     if (!staged.isEmpty()) {
         invoke(true);
-        require(payload(staging, true).isEmpty() && payload(host.overwrite, false) == inputs,
-                "File Watchdog staging incomplete or Overwrite changed");
+        require(payload(staging, true).isEmpty(), "File Watchdog staging incomplete");
+        verifyPayload(host.overwrite, inputs, false);
     }
     if (!inputs.isEmpty()) invoke(false);
     require(research::children(host.overwrite).isEmpty(), "File Watchdog left files in Overwrite");

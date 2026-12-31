@@ -13,9 +13,12 @@ class Files {
     QByteArray order;
     std::optional<QByteArray> previous;
     QMap<QString, research::DirectoryId> roots;
-    QJsonObject inputs, staged;
+    QJsonObject binding, inputs, staged;
+    QMap<QString, research::FileStamp> identities;
+    std::optional<QByteArray> stagingMetadata;
     QMap<QString, Inventory> prior;
     void checkBoundary() const;
+    void verifyPayload(const QString& path, const QJsonObject& expected, bool runtime) const;
     void verifyInputs() const;
     QString archive(const QMap<QString, Inventory>& moved, const Inventory& records);
 public:

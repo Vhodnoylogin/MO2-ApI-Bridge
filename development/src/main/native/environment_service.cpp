@@ -532,10 +532,10 @@ void Service::watch(const std::shared_ptr<Sorting>& job) {
         require(job->main && job->ticket == current && job->unchanged(), "File Watchdog launch context changed");
         const auto end = job->launch->confirmedExit();
         require(end >= 0, "Cannot verify the File Watchdog process family");
-        if (end && ui.idle()) {
-            if (job->deadline.isForever()) job->deadline.setRemainingTime(15000);
-            ++job->stable;
-        } else job->stable = 0;
+        if (!end) job->deadline = QDeadlineTimer(QDeadlineTimer::Forever);
+        else if (job->deadline.isForever()) job->deadline.setRemainingTime(15000);
+        if (end && ui.idle()) ++job->stable;
+        else job->stable = 0;
         require(!job->deadline.hasExpired(), "MO2 did not settle after File Watchdog launch");
         if (job->stable >= 4) {
             auto hold = ui.mutations.acquire("fileWatchdogSort", boot);
@@ -683,11 +683,13 @@ Future Service::authorize(const Change& change, const QJsonObject& request) {
 QJsonObject Service::waiting(const Ticket& ticket, const QJsonObject& observation) const {
     if (!ticket->fault.isEmpty() || ui.profile() != ticket->profile.name)
         return blocked(ticket, "The save lease needs recovery", true);
-    const auto phase = returning() ? "restoring" : !ui.idle() ? "running" : "awaitingCheckpoint";
+    const bool running = (!sorting || sorting->deadline.isForever()) && !ui.idle();
+    const bool restoring = !running && returning();
+    const auto phase = running ? "running" : restoring ? "restoring" : "awaitingCheckpoint";
     auto saves = observation.isEmpty() ? ticket->profile.ownedSaves->receipt() : observation;
     if (observation.isEmpty()) saves.insert("probeVerified", false);
     auto out = status(ticket, phase, {{"profile", QJsonObject{{"ownedSaves", saves}}}});
-    out.insert("reason", returning() ? "deploymentReturnPending" : "saveCheckpointPending");
+    out.insert("reason", restoring ? "deploymentReturnPending" : "saveCheckpointPending");
     return out;
 }
 
@@ -750,7 +752,7 @@ Future Service::read(const QJsonObject& query) {
         const auto source = query.value("sourceProfile").toString();
         require(!query.contains("sourceProfile") || (research::validPart(source) && source.trimmed() == source),
                 "Expected one source profile name");
-        require(!current && ui.idle(), "Environment unavailable for a new preparation");
+        require(!reserved() && ui.idle(), "Environment unavailable for a new preparation");
         const auto layout = ui.sample();
         auto result = !last.isEmpty() && last.value("profile") == layout.profile
                     ? last : status({}, "idle");
@@ -763,6 +765,11 @@ Future Service::read(const QJsonObject& query) {
                                                     {"primaryPlugins", QJsonArray::fromStringList(primary)}});
             return result;
         });
+    }
+    if (!current && sorting) {
+        auto row = status({}, "restoring");
+        row.insert("reason", "deploymentReturnPending");
+        return done(row);
     }
     if (!current) {
         if (!last.isEmpty() && last.value("profile") == ui.profile()) return done(last);

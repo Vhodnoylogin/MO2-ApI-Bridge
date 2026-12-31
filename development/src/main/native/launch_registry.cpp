@@ -101,7 +101,9 @@ void Launch::refresh() {
 // authoritative. A process name disappearing alone cannot start a sort.
 qint64 Launch::confirmedExit(bool seal) {
     QMutexLocker guard(&lock);
-    if (sampling) return 0;
+    // A concurrent discovery pass must finish before sealing. Reading
+    // the last complete sample must not keep resetting the idle deadline.
+    if (seal && sampling) return 0;
     if (children.size() >= limit || target.role(root.identity.path).isEmpty()) return -1;
     auto family = children;
     family.prepend(root);

@@ -84,10 +84,18 @@ QFuture<QJsonObject> HostController::run(const Change& change, int timeout) {
         if (environmentService && host.isPluginEnabled(environment::Watchdog)) {
             const auto layout = environment::capture(host, window, change.instance, change.boot);
             const auto preview = programs::preview(request, layout.menu.read(), QJsonValue::Null);
-            expected = QDir::toNativeSeparators(preview.value("effectiveBinary").toString());
-            if (!target.role(expected).isEmpty()) {
+            expected = QDir::toNativeSeparators(QDir::cleanPath(preview.value("effectiveBinary").toString()));
+            if (!target.role(expected).isEmpty() || change.args.contains("leaseId")) {
                 change.record->stage("checkFileWatchdog");
-                outputs = std::make_shared<environment::watchdog::Files>(layout, change.args.value("leaseId").toString());
+                try {
+                    environment::require(!target.role(expected).isEmpty(), "Cannot identify the leased launch target");
+                    outputs = std::make_shared<environment::watchdog::Files>(layout, change.args.value("leaseId").toString());
+                } catch (const std::exception& e) {
+                    const QJsonObject refused{{"schema", environment::watchdog::Schema}, {"profile", layout.profile},
+                                              {"state","blocked"}, {"verified",false}, {"reason",QString::fromUtf8(e.what())}};
+                    return QtFuture::makeReadyValueFuture(QJsonObject{{"applied",false}, {"started",false},
+                        {"reason","fileWatchdogRefused"}, {"fileWatchdog",refused}});
+                }
                 change.check();
                 change.requireProfile(host.profileName());
             }
