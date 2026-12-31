@@ -5,6 +5,7 @@
 #include "downloads.h"
 #include "generator_inputs.h"
 #include "observation.h"
+#include "inspection.h"
 #include <QDeadlineTimer>
 #include <QJsonDocument>
 #include <Windows.h>
@@ -65,7 +66,8 @@ QJsonObject analyze(const QJsonObject& inputs) {
     const auto instance = inputs.value("instance").toString();
     const auto profile = request.value("profile");
     const auto mode = request.value("mode").toString();
-    if (mode != "saved" && mode != "project" && mode != "downloads" && mode != "observe" && mode != "generators")
+    if (mode != "saved" && mode != "project" && mode != "downloads" && mode != "observe" && mode != "generators" &&
+        mode != "compatibility")
         throw std::runtime_error("Unknown research mode");
     const auto previous = inputs.value("previous");
     const bool reuse = !previous.isUndefined() && !previous.isNull();
@@ -94,6 +96,7 @@ QJsonObject analyze(const QJsonObject& inputs) {
         }
     }
     if (mode == "project") return research::projectReport(saved, request);
+    if (mode == "compatibility") return research::compat::compatibility(saved);
     if (mode == "generators") return research::generatorReport(saved, profile.toString());
     if (mode == "downloads") return research::downloadsReport(saved, request);
     if (mode == "observe") {
@@ -118,7 +121,17 @@ QJsonObject analyze(const QJsonObject& inputs) {
 
 int main() {
     try {
-        return send({{"result", analyze(receive())}}) ? 0 : 1;
+        auto report = analyze(receive());
+        if (report.value("schema") == "skyrim-autotest/compatibility/1") {
+            QJsonArray names;
+            const auto profiles = report.take("profiles").toArray();
+            for (const auto& profile : profiles) {
+                if (!send({{"profile", profile}})) return 1;
+                names.append(profile.toObject().value("profile"));
+            }
+            report.insert("profiles", names);
+        }
+        return send({{"result", report}}) ? 0 : 1;
     } catch (const std::exception& error) {
         send({{"error", QString::fromUtf8(error.what()).left(512)}});
         return 1;

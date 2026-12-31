@@ -1,5 +1,6 @@
 #include "generator_inputs.h"
 #include "observation.h"
+#include "xml_input.h"
 #include <QRegularExpression>
 #include <QXmlStreamReader>
 #include <algorithm>
@@ -52,9 +53,9 @@ std::optional<Document> xml(GeneratorEvidence& ev, const QString& path, bool alt
         if (!alternative) ev.finding("bodyslide_invalid_xml", path, reason);
         return {};
     };
-    if (QByteArray(*raw).replace("\0", 1, "", 0).toUpper().contains("<!DOCTYPE"))
+    if (xmlDeclarations(*raw))
         return reject("DTD is not allowed");
-    QXmlStreamReader parser(*raw);
+    QXmlStreamReader parser(xmlInput(*raw));
     Document doc;
     int depth = 0;
     QList<std::pair<int, qsizetype>> stack;
@@ -93,12 +94,7 @@ std::optional<Document> xml(GeneratorEvidence& ev, const QString& path, bool alt
             --depth;
         }
     }
-    if (parser.hasError()) {
-        const auto column = qMax<qint64>(0, parser.columnNumber() - 1);
-        const auto label = parser.error() == QXmlStreamReader::NotWellFormedError ?
-            QString("not well-formed (invalid token)") : parser.errorString();
-        return reject(label + QString(": line %1, column %2").arg(parser.lineNumber()).arg(column));
-    }
+    if (parser.hasError()) return reject(xmlError(parser, *raw));
     return doc;
 }
 

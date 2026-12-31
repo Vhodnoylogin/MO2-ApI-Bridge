@@ -51,7 +51,7 @@ struct Metadata {
     }
 
     // Keys are case sensitive. Do not export arbitrary settings, notes or URLs.
-    void parse(const QByteArray& raw, bool mod) {
+    void parse(const QByteArray& raw, bool mod, bool packageOnly = false) {
         static const KeySet common{"gameName", "version", "repository"};
         static const KeySet installed{"modid", "installationFile"};
         static const KeySet downloads{"modID", "fileID", "installed", "uninstalled", "paused", "removed"};
@@ -70,15 +70,18 @@ struct Metadata {
             if (split < 0) continue;
             const auto key = line.left(split);
             auto value = line.mid(split + 1).trimmed();
-            if (section == "general" && (common.contains(key) || (mod ? installed : downloads).contains(key))) {
+            const bool wanted = packageOnly ? key == "version" || installed.contains(key)
+                                            : common.contains(key) || (mod ? installed : downloads).contains(key);
+            if (section == "general" && wanted) {
                 qsizetype begin = 0, end = value.size();
                 while (begin < end && value[begin] == '"') ++begin;
                 while (begin < end && value[end - 1] == '"') --end;
                 fields.insert(key, begin == end ? QStringLiteral("") : value.sliced(begin, end - begin));
-            } else if (mod && section == "installedfiles" && (key == "size" || pair.match(key).hasMatch())) {
+            } else if (!packageOnly && mod && section == "installedfiles" && (key == "size" || pair.match(key).hasMatch())) {
                 values.insert(key, value);
             }
         }
+        if (packageOnly) return;
         for (const auto& value : std::as_const(fields))
             if (value.contains(QChar::ReplacementCharacter)) throw std::runtime_error("Invalid metadata text");
         if (mod) parsePairs(values);
@@ -274,6 +277,17 @@ QJsonObject describe(const LocalFolder& folder, const Archive& file, PinnedInput
     associations.append(row, folded(file.name), mod, id, state);
     return row;
 }
+}
+
+QJsonObject installedMetadata(PinnedInputs& pins, const QString& path) {
+    QJsonObject result;
+    if (auto raw = pins.read(path, 2 << 20)) {
+        Metadata meta;
+        meta.parse(*raw, true, true);
+        for (auto key = meta.fields.cbegin(); key != meta.fields.cend(); ++key)
+            result.insert(key.key(), key.value());
+    }
+    return result;
 }
 
 QJsonObject downloadsReport(const QJsonObject& saved, const QJsonObject& request) {

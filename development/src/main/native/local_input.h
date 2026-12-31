@@ -26,18 +26,6 @@ struct FileStamp {
     bool operator==(const FileStamp&) const = default;
 };
 
-// Read-only mappings for indexed TES records and BSA tables. No bytes may
-// escape the view lifetime. Verify the source on completion of the read.
-class LocalMapping {
-    struct Impl;
-    std::unique_ptr<Impl> file;
-public:
-    LocalMapping(const QString& path, qint64 size, qint64 modifiedNs);
-    ~LocalMapping();
-    QByteArrayView bytes() const;
-    void verify() const;
-};
-
 // Each child holds its ancestors against replacement until the scan returns.
 // Do not reopen the entire path for every subdirectory of a large mod.
 class LocalFolder {
@@ -55,6 +43,20 @@ public:
     DirectoryId id() const;
     QList<DirectoryEntry> entries() const;
     FileStamp stamp(const QString& name) const;
+};
+
+// Read-only mappings for indexed TES records, assets and BSA tables. Only
+// ancestor handles can be shared between successive reads. Verify each view
+// before discarding it and never retain borrowed bytes in the parse cache.
+class LocalMapping {
+    struct Impl;
+    std::unique_ptr<Impl> file;
+public:
+    LocalMapping(const QString& path, qint64 size, qint64 modifiedNs,
+                 std::optional<LocalFolder>* parent = nullptr);
+    ~LocalMapping();
+    QByteArrayView bytes() const;
+    void verify() const;
 };
 
 // Never accept an extended prefix from a caller. Long absolute provider

@@ -19,8 +19,8 @@ ADVICE = {
     'generator_read': 'Check Bridge generator input access, versions and projection issues before using the output.',
     'bodyslide_invalid_xml': 'Check the reported project or configuration with an XML parser.',
     'bodyslide_unconfigured': 'Check the BodySlide destination and active projects for this profile.',
-    'pg_original_changed': 'Inspect the changed source after excluding the patch output. Check if the output needs regeneration.',
-    'pg_original_unresolved': 'Identify the original input or establish its archive priority before comparing checksums.',
+    'pg_original_changed': 'Compare the current input with the saved CRC and other copies at that path. A match alone does not establish which mod was used.',
+    'pg_original_unresolved': 'Check the active sources and inferred archive order. A matching alternative is a clue, not a reason to enable a mod.',
     'pg_patched_mismatch': 'Compare the patched file in its own output layer against the manifest.',
     'pg_output_overridden': 'Check whether the winning provider intentionally replaces generated output.',
 }

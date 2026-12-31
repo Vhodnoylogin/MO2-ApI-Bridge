@@ -49,6 +49,7 @@ struct Location {
 
 class Assets {
     Cache& cache;
+    std::optional<LocalFolder> parent;
     QHash<QString, std::shared_ptr<LocalMapping>> opened;
     QHash<QString, QJsonObject> queries;
     void indexAsset(const QString& path);
@@ -73,7 +74,7 @@ class Assets {
                 parsed.value = std::make_shared<T>(parse(Bytes(data)));
             } else {
                 if (limit >= 0 && source.file->size > limit) fail("oversized loose file");
-                LocalMapping view(physicalPath(path(source)), source.file->size, source.file->modified);
+                LocalMapping view(physicalPath(path(source)), source.file->size, source.file->modified, &parent);
                 parsed.value = std::make_shared<T>(parse(view.bytes()));
                 view.verify();
             }

@@ -24,7 +24,8 @@ try {
     $binary = @('compression','archives','records','vmad','pex')
     $readers = $binary.ForEach({"$src\$_.cpp"})
     $readerObjects = $binary.ForEach({"$_.obj"})
-    $analysis = @('assets','mesh_archives','plugin_order','forms','content','history','bindings')
+    $analysis = @('assets','mesh_archives','plugin_order','forms','content','history','bindings',
+                  'interfaces','distributions','configuration','meshes','installers','generation','compatibility')
     $analyzers = $analysis.ForEach({"$src\$_.cpp"})
     $analysisObjects = $analysis.ForEach({"$_.obj"})
     cl.exe @flags @includes /MP4 /c @files "$src\research_worker.cpp" "$tests\plugins.cpp" "$tests\recheck.cpp" "$tests\binary.cpp" @readers @analyzers

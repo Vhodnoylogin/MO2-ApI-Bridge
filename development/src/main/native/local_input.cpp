@@ -206,9 +206,10 @@ struct LocalMapping::Impl {
     Handle handle, section;
     std::unique_ptr<const char, Unmap> view;
     FileStamp stamp;
-    Impl(const QString& path, qint64 size, qint64 modifiedNs)
-        : directory(path.left(qMax<qsizetype>(3, path.lastIndexOf('\\')))), name(path.section('\\', -1)) {
+    Impl(const QString& path, qint64 size, qint64 modifiedNs, const QString& folder, std::optional<LocalFolder>* parent)
+        : directory(parent && *parent ? (*parent)->nearby(folder) : LocalFolder(folder)), name(path.section('\\', -1)) {
         if (!directory.exists() || childPath(directory.path(), name) != path) fail("Invalid mapped file", path);
+        if (parent) *parent = directory;
         auto h = CreateFileW(extended(path).c_str(), GENERIC_READ,
             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
             FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
@@ -225,8 +226,9 @@ struct LocalMapping::Impl {
     }
 };
 
-LocalMapping::LocalMapping(const QString& path, qint64 size, qint64 modifiedNs)
-    : file(std::make_unique<Impl>(path, size, modifiedNs)) {}
+LocalMapping::LocalMapping(const QString& path, qint64 size, qint64 modifiedNs, std::optional<LocalFolder>* parent)
+    : file(std::make_unique<Impl>(path, size, modifiedNs,
+                                 path.left(qMax<qsizetype>(3, path.lastIndexOf('\\'))), parent)) {}
 LocalMapping::~LocalMapping() = default;
 QByteArrayView LocalMapping::bytes() const { return {file->view.get(), file->stamp.size}; }
 void LocalMapping::verify() const {

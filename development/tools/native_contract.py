@@ -58,5 +58,40 @@ inline const QSet<QString> primaryMasters{{{', '.join(map(json.dumps, primaries)
 """
 
 
+def recommendations():
+    # Keep one source of truth during the transition. Only literal strings
+    # become native data. No Python file is loaded by the resulting worker.
+    root = Path(__file__).resolve().parents[1] / "src/main/mo2aibridge_research/compatibility"
+    fields = {}
+    for source in ("generation", "check"):
+        fields[f"mo2_readers/{source}.py"] = (root / f"{source}.py").read_bytes()
+    advice = ast.literal_eval(assignment(fields, "generation", "ADVICE"))
+    risks = ast.literal_eval(assignment(fields, "generation", "_RISKS"))
+    entries = assignment(fields, "check", "ADVICE")
+    if entries.keys[0] is not None or ast.unparse(entries.values[0]) != "generation.ADVICE":
+        raise ValueError("Review the compatibility recommendation table")
+    advice.update(ast.literal_eval(ast.Dict(entries.keys[1:], entries.values[1:])))
+    tree = ast.parse(fields["mo2_readers/check.py"])
+    fallback, = [ast.literal_eval(node.body[0].value.args[1]) for node in tree.body
+                 if isinstance(node, ast.FunctionDef) and node.name == "advice"]
+    if not risks <= advice.keys() or not all(type(x) is str for x in (*advice, *advice.values(), fallback)):
+        raise ValueError("Expected literal keys and recommendations")
+    rows = ",\n".join(f"    {{{json.dumps(key)}, {json.dumps(value)}}}" for key, value in sorted(advice.items()))
+    return f"""#pragma once
+#include <QHash>
+#include <QSet>
+#include <QString>
+namespace research::compat {{
+inline const QHash<QString, QString> recommendations{{
+{rows}
+}};
+inline const QSet<QString> generatorRisks{{{', '.join(map(json.dumps, sorted(risks)))}}};
+inline const QString fallback = {json.dumps(fallback)};
+}}
+"""
+
+
 if __name__ == "__main__":
-    Path(sys.argv[2]).write_text(generate(sys.argv[1]), encoding="ascii")
+    output = Path(sys.argv[2])
+    output.write_text(generate(sys.argv[1]), encoding="ascii")
+    output.with_name("recommendations.h").write_text(recommendations(), encoding="ascii")
