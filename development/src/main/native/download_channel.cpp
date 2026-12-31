@@ -33,14 +33,17 @@ struct DownloadChannel::Impl {
         if (mapping) CloseHandle(mapping);
     }
 
-    bool send(QJsonObject row) {
-        const auto next = row.value("seq").toInteger();
-        if (!view || next < seq || !next) return false;
+    QJsonObject identify(QJsonObject row) const {
         row.insert("serverBootId", boot);
         row.insert("instanceId", instance);
         row.insert("birth", birth);
         row.insert("pid", static_cast<qint64>(GetCurrentProcessId()));
-        const auto raw = QJsonDocument(row).toJson(QJsonDocument::Compact);
+        return row;
+    }
+    bool send(QJsonObject row) {
+        const auto next = row.value("seq").toInteger();
+        if (!view || next < seq || !next) return false;
+        const auto raw = QJsonDocument(identify(std::move(row))).toJson(QJsonDocument::Compact);
         if (raw.size() > qsizetype(pageSize - headerSize)) return false;
         HANDLE successor{};
         if (next != seq) {
@@ -93,6 +96,10 @@ DownloadChannel::DownloadChannel(QString instanceId, QString bootId) {
 DownloadChannel::~DownloadChannel() = default;
 qint64 DownloadChannel::birth() const { return impl ? impl->birth : 0; }
 qint64 DownloadChannel::now() { return static_cast<qint64>(GetTickCount64()); }
+
+QJsonObject DownloadChannel::identify(QJsonObject row) const {
+    return impl ? impl->identify(std::move(row)) : row;
+}
 
 bool DownloadChannel::publish(QJsonObject row) {
     if (impl && impl->send(std::move(row))) return true;

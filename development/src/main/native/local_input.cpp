@@ -134,10 +134,12 @@ DirectoryId LocalFolder::id() const {
 bool validPart(QStringView name) {
     if (!simple(name)) return false;
     const auto dot = name.indexOf('.');
-    const auto stem = name.left(dot < 0 ? name.size() : dot).toString().toUpper();
-    if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL") return false;
+    auto stem = name.left(dot < 0 ? name.size() : dot).toString().toUpper();
+    while (stem.endsWith(' ')) stem.chop(1);
+    if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL" ||
+        stem == "CONIN$" || stem == "CONOUT$") return false;
     return !(stem.size() == 4 && (stem.startsWith("COM") || stem.startsWith("LPT"))
-             && stem[3] >= '1' && stem[3] <= '9');
+             && QStringView(u"123456789¹²³").contains(stem[3]));
 }
 
 QString childPath(const QString& directory, const QString& filename) {

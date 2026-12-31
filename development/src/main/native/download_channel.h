@@ -12,6 +12,7 @@ public:
     DownloadChannel(const DownloadChannel&) = delete;
     DownloadChannel& operator=(const DownloadChannel&) = delete;
     bool publish(QJsonObject row);
+    QJsonObject identify(QJsonObject row) const;
     qint64 birth() const;
     static qint64 now();
 private:

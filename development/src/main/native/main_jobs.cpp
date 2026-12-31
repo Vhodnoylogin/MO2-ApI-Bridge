@@ -4,16 +4,16 @@
 
 namespace bridge {
 namespace {
-http::Reply run(const MainJobs::Task& task) {
+QFuture<http::Reply> run(const MainJobs::Async& task) {
     try { return task(); }
-    catch (const std::invalid_argument& e) { return http::Reply::error(400, QString::fromUtf8(e.what()), "badRequest"); }
-    catch (...) { return http::Reply::error(500, "Bridge job failed", "bridgeFailure"); }
+    catch (const std::invalid_argument& e) { return ready(http::Reply::error(400, QString::fromUtf8(e.what()), "badRequest")); }
+    catch (...) { return ready(http::Reply::error(500, "Bridge job failed", "bridgeFailure")); }
 }
 
 struct Job {
     const QString id;
     const QDeadlineTimer deadline;
-    MainJobs::Task task;
+    MainJobs::Async task;
     MutationGate::Hold lease;
     Record operation;
     Response response;
@@ -22,7 +22,7 @@ struct Job {
     QString error;
     bool polled = false;
 
-    Job(QString id, int timeout, MainJobs::Task task, MutationGate::Hold lease, Record operation)
+    Job(QString id, int timeout, MainJobs::Async task, MutationGate::Hold lease, Record operation)
         : id(std::move(id)), deadline(qMax(0, timeout), Qt::PreciseTimer), task(std::move(task)),
           lease(std::move(lease)), operation(std::move(operation)) {}
 
@@ -39,7 +39,7 @@ struct Job {
 };
 }
 
-struct MainJobs::State {
+struct MainJobs::State : std::enable_shared_from_this<State> {
     using Entry = std::shared_ptr<Job>;
     QString boot;
     Catalog messages;
@@ -87,9 +87,15 @@ struct MainJobs::State {
         job->publish("nativeRunning");
         auto task = std::move(job->task);
         guard.unlock();
-        auto result = run(task);
+        auto future = run(task);
         task = {};
-        guard.relock();
+        auto complete = [self = shared_from_this(), job](http::Reply reply) { self->finish(job, std::move(reply)); };
+        auto failure = [complete] { complete(http::Reply::error(500, "Bridge job failed", "bridgeFailure")); };
+        future.then(QtFuture::Launch::Sync, complete).onFailed(failure).onCanceled(failure);
+    }
+    void finish(const Entry& job, http::Reply result) {
+        QMutexLocker guard(&lock);
+        if (job->done()) return;
         if (result.status >= 400) {
             job->error = result.payload.toObject().value("error").toString();
             job->status = "failed";
@@ -113,11 +119,15 @@ MainJobs::MainJobs(QObject& receiver, QString boot, Catalog messages, int limit)
 }
 
 QFuture<http::Reply> MainJobs::submit(Task task, int timeout, Record record, MutationGate::Hold hold) {
+    return submitAsync([task = std::move(task)] { return ready(task()); }, timeout, std::move(record), std::move(hold));
+}
+
+QFuture<http::Reply> MainJobs::submitAsync(Async task, int timeout, Record record, MutationGate::Hold hold) {
     QMutexLocker guard(&state->lock);
     if (state->blocked(hold)) return ready(http::Reply::error(500, state->messages("err.runnerClosed"), "bridgeFailure"));
     if (target.thread() == QThread::currentThread()) {
         guard.unlock();
-        return ready(run(task));
+        return run(task);
     }
     if (state->jobs.size() >= state->limit) {
         auto prior = std::find_if(state->ordered.cbegin(), state->ordered.cend(),

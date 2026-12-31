@@ -64,6 +64,11 @@ public:
 QString localPath(QString raw, const QString& base = {});
 QString childPath(const QString& directory, const QString& filename);
 bool validPart(QStringView name);
+inline bool validMember(const QString& path) {
+    for (const auto& part : path.split('/'))
+        if (!validPart(part)) return false;
+    return true;
+}
 QList<DirectoryEntry> children(const QString& directory);
 std::optional<QByteArray> readOptional(const QString& path, int limit = 4 * 1024 * 1024);
 QByteArray readRequired(const QString& path, int limit = 4 * 1024 * 1024);

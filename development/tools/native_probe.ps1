@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Sdk, [Parameter(Mandatory)][string]$Mo2)
+param([Parameter(Mandatory)][string]$Sdk, [Parameter(Mandatory)][string]$Mo2, [string]$Python = 'python.exe')
 $ErrorActionPreference = 'Stop'
 $qt = Join-Path (Resolve-Path $Sdk) '6.7.1/msvc2019_64'
 $ui = Join-Path (Resolve-Path $Sdk) 'uibase/src'
@@ -11,6 +11,8 @@ $previous = $env:Path, $env:TEMP, $env:TMP
 Push-Location $out
 try {
     $env:TEMP = $env:TMP = $out.FullName
+    & $Python -I -B "$PSScriptRoot/native_casefold.py" casefold.inc
+    if ($LASTEXITCODE) { throw 'Case folding table generation failed' }
     $exports = dumpbin /nologo /exports $dll | ForEach-Object {
         if ($_ -match '^\s*\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\?\S+)') { $Matches[1] }
     }
@@ -24,9 +26,10 @@ try {
     $native = "$src/../../main/native"
     $includes += "-I$native"
     $sources = @('download_state','download_channel','download_monitor','research_job','local_input','organizer_read',
-                 'catalog','http_input','http_server','operations','json_wire','main_jobs')
+                 'catalog','http_input','http_server','operations','json_wire','main_jobs',
+                 'research_api','research_selection','session','guarded_close','text')
     $main = $sources.ForEach({"$native\$_.cpp"})
-    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server').ForEach({"$src\$_.cpp"})
+    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server').ForEach({"$src\$_.cpp"})
     cl.exe @flags @includes /MP4 /c @main @fixtures
     if ($LASTEXITCODE) { throw 'Native plugin compilation failed' }
     foreach ($role in 'BRIDGE','RESEARCH','INSTALLER') {
@@ -51,6 +54,8 @@ try {
     if ($LASTEXITCODE) { throw 'HTTP comparison fixture link failed' }
     cl.exe /nologo operation_server.obj main_jobs.obj operations.obj json_wire.obj @transport @libs
     if ($LASTEXITCODE) { throw 'HTTP operations fixture link failed' }
+    cl.exe /nologo session_server.obj research_api.obj research_selection.obj session.obj guarded_close.obj text.obj local_input.obj research_job.obj main_jobs.obj operations.obj json_wire.obj @transport @libs
+    if ($LASTEXITCODE) { throw 'Research HTTP fixture link failed' }
     $env:Path = "$hostDir;$hostDir\dlls;$env:Path"
     .\monitor.exe
     if ($LASTEXITCODE) { throw "Download monitor test failed $LASTEXITCODE" }

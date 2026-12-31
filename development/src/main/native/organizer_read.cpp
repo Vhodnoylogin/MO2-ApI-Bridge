@@ -216,8 +216,7 @@ QStringList OrganizerRead::paths(const QJsonObject& body) const {
     for (const auto& item : items) {
         const auto path = item.toString().replace('\\', '/');
         if (path.toUtf8().size() > 1024) throw std::runtime_error("Oversized VFS path");
-        for (const auto& part : path.split('/'))
-            if (!research::validPart(part)) throw std::runtime_error("Invalid VFS path");
+        if (!research::validMember(path)) throw std::runtime_error("Invalid VFS path");
         result.append(path);
     }
     return result;

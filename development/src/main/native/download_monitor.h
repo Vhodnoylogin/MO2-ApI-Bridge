@@ -2,6 +2,7 @@
 #include "download_channel.h"
 #include "download_state.h"
 #include <QAbstractItemModel>
+#include <QMutex>
 #include <QPointer>
 #include <QSet>
 #include <QTimer>
@@ -29,7 +30,7 @@ private:
 class DownloadMonitor final : public QObject {
 public:
     DownloadMonitor(MOBase::IOrganizer& organizer, QMainWindow* main, QString instance,
-                    QString boot, QObject* parent);
+                    QString boot, QObject* parent, std::function<void(const QJsonObject&)> changed = {});
     void refresh();
     QJsonObject snapshot() const;
 private:
@@ -39,6 +40,8 @@ private:
     QPointer<QMainWindow> window;
     QPointer<QAbstractItemModel> source;
     DownloadChannel channel;
+    std::function<void(const QJsonObject&)> changed;
+    mutable QMutex lock;
     DownloadState state;
     DownloadRows rows;
     bool resetting = false;

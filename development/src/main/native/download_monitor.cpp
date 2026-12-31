@@ -121,8 +121,9 @@ bool DownloadRows::differs(const QAbstractItemModel& model, int first, int last)
 }
 
 DownloadMonitor::DownloadMonitor(MOBase::IOrganizer& host, QMainWindow* main, QString instance,
-                                 QString boot, QObject* parent)
-    : QObject(parent), organizer(host), window(main), channel(std::move(instance), std::move(boot)) {
+                                 QString boot, QObject* parent, std::function<void(const QJsonObject&)> callback)
+    : QObject(parent), organizer(host), window(main), channel(std::move(instance), std::move(boot)),
+      changed(std::move(callback)) {
     connect(&heartbeat, &QTimer::timeout, this, &DownloadMonitor::refresh);
     refresh();
     heartbeat.start(1000);
@@ -175,17 +176,22 @@ void DownloadMonitor::refresh() {
 
 void DownloadMonitor::observe(DownloadCounts counts) {
     const auto now = channel.now();
-    state.update(counts, now);
-    channel.publish(state.snapshot(now));
+    QMutexLocker guard(&lock);
+    const bool transition = state.update(counts, now);
+    const auto row = state.snapshot(now);
+    channel.publish(row);
+    guard.unlock();
+    if (transition && changed) changed(snapshot());
 }
 
 QJsonObject DownloadMonitor::snapshot() const {
+    QMutexLocker guard(&lock);
     auto status = state.snapshot(channel.now());
     if (!channel.birth()) {
         status.insert("state", "unknown");
         status.insert("closeBlocked", true);
         status.insert("reason", "unavailable");
     }
-    return status;
+    return status.contains("seq") ? channel.identify(status) : status;
 }
 }

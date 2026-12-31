@@ -20,7 +20,7 @@ In a dedicated SDK directory place these dependencies:
 
 Run from repository root in a clean target/native directory:
 
-    ./development/tools/native_probe.ps1 -Sdk 'D:\path\sdk' -Mo2 'D:\path\MO2'
+    ./development/tools/native_probe.ps1 -Sdk 'D:\path\sdk' -Mo2 'D:\path\MO2' -Python 'D:\path\python.exe'
 
 The probe targets MO2 2.5.2 only. Exit code zero from load.exe means the
 three plugin identities loaded and unloaded in a standalone Qt process.
@@ -69,6 +69,8 @@ and the MSVC runtime. It does not import Python, Qt Widgets or UIBase.
     python -B -I development/src/test/native/compare_binary.py target/native-research/binary.exe 'D:\path\MO2' --archives --plugins --pex
     python -B -I development/src/test/native/compare_compatibility.py target/native-research/research_worker.exe 'D:\path\MO2' --fixtures
     python -B -I development/src/test/native/compare_compatibility.py target/native-research/research_worker.exe 'D:\path\MO2' --benchmark
+    python -B -I development/src/test/native/compare_session.py target/native-research/research_worker.exe 'D:\path\MO2' --fixtures
+    python -B -I development/src/test/native/compare_session.py target/native-research/research_worker.exe 'D:\path\MO2' 'D:\path\SkyrimAutotest' vr
     ./development/src/test/native/reparse.ps1 -Mo2 'D:\path\MO2'
 
 The first two tests check plugin state and raw order bytes against installed
@@ -107,6 +109,15 @@ complete normalized JSON against the installed Research with PG evidence.
 The optional benchmark runs both workers as subprocesses. It records wall
 time, peak working set and peak commit for each one. Concurrent profile
 or mod changes invalidate a comparison. Repeat it with stable inputs.
+
+The session test requires both native builds. Its temporary server accepts
+the test roots only over stdin. It supplies a synthetic organizer identity
+and a close counter. The fixtures exercise late download activity, manifest
+changes, saved IDs, selection and filtering. The second form takes the
+directory containing skyrim_autotest and either vr or se. It uses the
+installed client over HTTP, cancels one job, changes the event boundary
+during another one and compares the entire final report with the reference
+worker. No game or MO2 is started by this comparison.
 
 The last test creates and removes junctions on NTFS for profiles, active and
 disabled mods, nested directories and a download. No test writes
