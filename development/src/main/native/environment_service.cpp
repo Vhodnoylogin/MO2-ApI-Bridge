@@ -97,11 +97,12 @@ QJsonObject Service::blocked(const Ticket& ticket, const QString& why, bool reco
         evidence.remove("stagedPlugins");
     }
     if (ticket && (ticket->request.fixture || ticket->request.selection || !ticket->request.calibration.isEmpty() ||
-                   ticket->profile.ownedSaves)) {
+                   ticket->profile.ownedSaves || ticket->profile.screenshots)) {
         // A previous observation cannot establish current activation or save integrity.
         auto profile = evidence.value("profile").toObject();
         profile.remove("saveFixture");
         profile.remove("ownedSaves");
+        profile.remove("screenshots");
         profile.remove("vrCalibration");
         if (ticket->request.selection) profile.insert("activationVerified", false);
         evidence.insert("profile", profile);
@@ -142,6 +143,7 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
         const auto proof = inspect(layout, lease);
         if (profile.fixture) profile.fixture->audit();
         if (profile.ownedSaves) profile.ownedSaves->audit();
+        if (profile.screenshots) profile.screenshots->checkFiles(true);
         if (plugins) plugins->audit();
         return proof;
     }).then(this, [this, ticket, writer, initial, layout, order](const Proof& proof) -> Future {
@@ -194,22 +196,26 @@ Future Service::prepare(const Ticket& ticket, const Change& change) {
     const auto& lease = ticket->request.lease;
     require(layout.gameId == (lease.vr() ? "SkyrimVR" : "SkyrimSE"), "Runtime and game do not match");
     const auto& request = ticket->request;
-    if (request.calibration.isEmpty() && request.plugins.isEmpty()) return createCopy(ticket, change);
+    if (request.calibration.isEmpty() && request.plugins.isEmpty() && !request.screenshots)
+        return createCopy(ticket, change);
     struct Resolved {
-        Registry registry;
+        std::optional<Registry> registry;
+        std::shared_ptr<ScreenGuard> screenshots;
         std::optional<Calibration> calibration;
         std::shared_ptr<StagedPlugins> plugins;
     };
     change.record->stage("checkRegisteredResources");
     return QtConcurrent::run([dir = resourceDirectory, layout, request, budget = ui.verifyBytes] {
         Resolved result;
-        result.registry = Registry::load(dir);
-        if (!request.calibration.isEmpty()) result.calibration = Calibration::read(result.registry, request.calibration);
+        if (request.screenshots) result.screenshots = std::make_shared<ScreenGuard>(layout, request.target);
+        if (!request.calibration.isEmpty() || !request.plugins.isEmpty()) result.registry = Registry::load(dir);
+        if (!request.calibration.isEmpty()) result.calibration = Calibration::read(*result.registry, request.calibration);
         if (!request.plugins.isEmpty())
-            result.plugins = std::make_shared<StagedPlugins>(layout, result.registry, request.plugins, budget);
+            result.plugins = std::make_shared<StagedPlugins>(layout, *result.registry, request.plugins, budget);
         return result;
     }).then(this, [this, ticket, change](const Resolved& inputs) {
         ticket->registry = inputs.registry;
+        ticket->profile.screenshots = inputs.screenshots;
         ticket->profile.calibration = inputs.calibration;
         ticket->plugins = inputs.plugins;
         if (ticket->plugins) ticket->plugins->pin(ticket->request.pins, capacity);
@@ -285,9 +291,10 @@ Future Service::restore(const Ticket& ticket, const Change& change) {
     if (!ticket->confirmed) return release(ticket, change, {});
     change.record->stage("checkDeploymentRestored");
     auto audit = QtConcurrent::run([layout = ticket->prepared, lease = ticket->request.lease, proof = ticket->proof,
-                                    calibration = ticket->profile.calibration] {
+                                    calibration = ticket->profile.calibration, screenshots = ticket->profile.screenshots] {
         checkReturned(layout, lease, proof);
         if (calibration) calibration->checkSource();
+        if (screenshots) screenshots->checkFiles(false);
     }).then(this, [this, ticket, change] {
         check(ticket, change);
         return release(ticket, change, {});
@@ -393,6 +400,10 @@ Future Service::release(const Ticket& ticket, const Change& change, const QStrin
             if (!failure.isEmpty()) {
                 current.reset();
                 return blocked(ticket, failure, false);
+            }
+            if (profile.screenshots) {
+                profile.screenshots->release();
+                receipt.insert("screenshots", profile.screenshots->receipt(true));
             }
             QJsonObject evidence{{"profileRestored", true}, {"profile", receipt},
                                  {"settingsRestored", true}, {"deploymentRestored", true}};

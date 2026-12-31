@@ -188,8 +188,10 @@ void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObje
         require(lease.virtualVr(), "Calibration requires a virtual VR profile");
         calibration->remember(inputs);
     }
+    if (screenshots) screenshots->checkSettings(inputs, false);
     auto& preferences = inputs["skyrimprefs.ini"];
     preferences = settings(preferences, autoSaves, "Main");
+    if (screenshots) preferences = settings(preferences, screenshots->settings(), "Display");
     if (calibration) {
         preferences = settings(preferences, calibration->settings(), "VR");
         calibration->record(preferences);
@@ -207,6 +209,7 @@ void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObje
         }
         inputs[leaf] = values.isEmpty() ? raw : settings(raw, values);
     }
+    if (screenshots) screenshots->checkSettings(inputs, true);
     if (selection) {
         require(!lease.vr() && hashes == donor, "A reduced SE profile requires all three source order hashes");
         reduction = Reduction::apply(inputs, *selection, donor, primary);
@@ -248,6 +251,7 @@ void TestProfile::verifyTweaks() const {
 }
 
 void TestProfile::noteDispatch() noexcept {
+    if (screenshots) screenshots->noteDispatch();
     // MO2 writes this file synchronously during startApplication. Claim only
     // the observed file inside our pinned directory, never a later replacement.
     if (files.contains("initweaks.ini")) return;
@@ -275,6 +279,7 @@ void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun)
     // An unexpected new save must stop a launch or profile removal. It must
     // not prevent returning an already deployed Root Builder copy after exit.
     if (beforeRun) {
+        if (screenshots) screenshots->checkProfile(path);
         if (calibration) calibration->checkPreferences(readFile(join(path, "skyrimprefs.ini")));
         if (fixture) fixture->check();
         else if (ownedSaves) ownedSaves->check();
@@ -336,6 +341,7 @@ QJsonObject TestProfile::receipt() const {
                     {"profileId", directoryPin(identity)}, {"savesId", directoryPin(saves)}};
     if (fixture) out.insert("saveFixture", fixture->receipt());
     if (ownedSaves) out.insert("ownedSaves", ownedSaves->receipt());
+    if (screenshots) out.insert("screenshots", screenshots->receipt());
     if (calibration) out.insert("vrCalibration", calibration->receipt());
     if (reduction) reduction->describe(out);
     return out;

@@ -136,7 +136,7 @@ Options parse(const Change& change, int capacity) {
     const bool checkpoint = change.route == "/environment/checkpoint";
     if (checkpoint) keys.unite({"launchOperationId", "pairs"});
     if (prepare) keys.unite({"sourceProfile","runtime","testProfile","vfsPins","orderSha256","saveFixture",
-                             "copiedProfileMods","vrCalibration","stagedPlugins","ownedSaves"});
+                             "copiedProfileMods","vrCalibration","stagedPlugins","ownedSaves","screenshots"});
     for (const auto& name : body.keys()) require(keys.contains(name), "Unsupported environment option: " + name);
     static const QRegularExpression leaseId(R"(\A[0-9a-f]{32}\z)");
     Options options;
@@ -189,6 +189,11 @@ Options parse(const Change& change, int capacity) {
                 "Expected one save stem and both fixture SHA-256 values");
         options.fixture = SaveSpec{stem, pair.value("essSha256").toString().toLower(),
                                   pair.value("skseSha256").toString().toLower()};
+    }
+    if (body.contains("screenshots")) {
+        const auto request = body.value("screenshots").toObject();
+        require(request.size() == 1 && request.value("mode") == "native", "Expected native profile screenshots");
+        options.screenshots = true;
     }
     if (body.contains("ownedSaves")) {
         const auto saves = body.value("ownedSaves").toObject();
@@ -300,6 +305,7 @@ void capabilities(SessionOptions& options, const QString& game) {
     options.capabilities.insert("environmentScope", "profile-vfs-deployment/1");
     options.capabilities.insert("environmentSaveFixture", SaveFixtureSchema);
     options.capabilities.insert("environmentOwnedSaves", OwnedSchema);
+    options.capabilities.insert("environmentScreenshots", ScreenSchema);
     options.capabilities.insert("environmentSourceOrder", "profile-order/1");
 }
 

@@ -27,6 +27,7 @@ struct Options {
     QJsonObject calibration;
     QJsonArray plugins;
     QString devbench, launch;
+    bool screenshots = false;
     QJsonArray pairs;
 };
 Options parse(const Change& change, int capacity);

@@ -1,6 +1,7 @@
 #pragma once
 #include "profile_saves.h"
 #include "owned_saves.h"
+#include "profile_screenshots.h"
 #include "environment_resources.h"
 #include "profile_selection.h"
 #include "change.h"
@@ -27,6 +28,7 @@ public:
     QString name, original;
     std::optional<SaveFixture> fixture;
     std::shared_ptr<OwnedSaves> ownedSaves;
+    std::shared_ptr<ScreenGuard> screenshots;
     std::optional<Reduction> reduction;
     std::optional<Calibration> calibration;
     void prepareSaves(const Layout& host, const Lease& lease, const QString& devbenchSha256);
