@@ -246,6 +246,8 @@ QFuture<Reply> Session::dispatch(const http::Request& request) {
             auto input = request.post ? args : parameters(args);
             if (!request.post && (path == "/mods" || path == "/plugins") && args.contains("name"))
                 input.insert("name", args.value("name"));
+            if (!request.post && path == "/updates" && args.contains("mod"))
+                input.insert("mod", args.value("mod"));
             return jobs.submitAsync([this, path, input] {
                 return nativeRead(path, input)
                     .then([](const QJsonObject& data) { return Reply{200, data}; });

@@ -37,10 +37,11 @@ try {
                  'profile_actions','change','order_evidence','plugin_markers','plugin_transitions','order_documents','plugin_actions','order_writer',
                  'native_refresh','mod_actions','install_paths','mod_removal','remove_ui','fomod','fomod_files','fomod_xml','archive_listing','archive_scan','fomod_live',
                  'install_context','install_payload','install_audit','install_apply','update_policy',
+                 'update_inputs','update_response','update_service','nexus_transport',
                  'environment_input','environment_links','manager_bindings','environment_plan','managed_profile',
                  'environment_host','environment_service','guarded_file','environment_return','process_tree','launch_registry')
     $main = $sources.ForEach({"$native\$_.cpp"})
-    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','program_probe','order_probe','environment_probe','file_probe','process_probe','installer_probe','update_probe','benign_tool').ForEach({"$src\$_.cpp"})
+    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','program_probe','order_probe','environment_probe','file_probe','process_probe','installer_probe','update_probe','update_service_probe','benign_tool').ForEach({"$src\$_.cpp"})
     cl.exe @flags @includes /MP4 /c @main @fixtures
     if ($LASTEXITCODE) { throw 'Native plugin compilation failed' }
     $hostObjects = $sources.ForEach({"$_.obj"}) + @('ws2_32.lib','user32.lib')
@@ -86,6 +87,8 @@ try {
     if ($LASTEXITCODE) { throw 'Installer fixture link failed' }
     cl.exe /nologo update_probe.obj update_policy.obj @libs
     if ($LASTEXITCODE) { throw 'Update policy fixture link failed' }
+    cl.exe /nologo update_service_probe.obj @hostObjects @libs
+    if ($LASTEXITCODE) { throw 'Update service fixture link failed' }
     cl.exe /nologo program_probe.obj @hostObjects @libs
     if ($LASTEXITCODE) { throw 'Program preview fixture link failed' }
     cl.exe /nologo metadata_probe.obj @hostObjects @libs
@@ -114,6 +117,8 @@ try {
     if ($LASTEXITCODE) { throw 'Deployment safety comparison failed' }
     & $Python -I -B -X utf8 "$src/compare_order.py" ./order_probe.exe
     if ($LASTEXITCODE) { throw 'Marker comparison failed' }
+    .\update_service_probe.exe
+    if ($LASTEXITCODE) { throw 'Offline update service failed' }
     & $Python -I -B -X utf8 "$src/compare_updates.py" ./update_probe.exe
     if ($LASTEXITCODE) { throw 'Update policy comparison failed' }
     & $Python -I -B -X utf8 "$src/compare_graph.py" ./graph_probe.exe

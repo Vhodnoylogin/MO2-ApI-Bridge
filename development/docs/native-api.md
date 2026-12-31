@@ -71,3 +71,21 @@ and reads the installed payload again on verification. A zero count says
 nothing about whether MO2 extracted the selected files into the new mod.
 A matching payload can have `verified=false` when original download IDs
 are unknown. Preserve partial receipts and investigate before retrying.
+
+### Update checks
+
+The native `GET /updates` requires full access. It uses the official Nexus
+file list over HTTPS. MO2 2.5.2's public list callback leaves out timestamps
+required for a decision. For eligible pages only, the client uses the same
+local Nexus integration as MO2. Neither a remote URL nor an API key is an
+HTTP input. Redirects are disabled. An explicit unsupported host or account
+setting stops the request. Without a positive Nexus ID there is no remote
+request.
+
+The local snapshot includes other installations from each requested game and
+mod ID. Several archives with the same file ID can coexist in Downloads.
+If the directory or relevant metadata cannot be read, check
+`downloadsReadComplete` and `downloadReadIssues`. Incomplete evidence cannot
+authorize a version decision. The daily reserve applies to new requests.
+A reply already obtained is reusable within the same check, including the
+last allowed reply. Later checks re-read current inputs.

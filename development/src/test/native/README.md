@@ -420,3 +420,15 @@ normal removal puts the generated folder in the Windows Recycle Bin.
 Restore only that exact marker folder into its original disposable instance
 after verifying the original path. Never empty the bin to clean a test.
 Archive recycling is off for this scenario.
+
+### Update checks without an account
+
+`compare_updates.py` runs 2,048 generated file-role and date decisions
+against the Python reference. `update_service_probe` supplies an in-memory
+transport. It exercises page sharing by domain, the daily reserve shared
+by callers, delays, malformed and incomplete inputs, cancellation while
+the service is alive, and destruction with an outstanding reply. No live
+Nexus account, credentials or network requests are used by these tests.
+On isolated MO2 2.5.2 SE and VR, `check_host.py` checks the read-only
+denial and repeated full-token lookups of local mods without Nexus IDs.
+A successful offline check does not certify remote API availability.

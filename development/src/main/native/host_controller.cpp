@@ -9,6 +9,7 @@
 #include "fomod_live.h"
 #include "installation.h"
 #include "local_input.h"
+#include "update_service.h"
 #include "plugin_actions.h"
 #include <QtConcurrent/QtConcurrentRun>
 #include <imoinfo.h>
@@ -98,6 +99,7 @@ QFuture<QJsonObject> HostController::run(const Change& change, int timeout) {
 
 Host HostController::bind(const HostConfig& config) {
     Host bindings;
+    auto updateChecks = std::make_shared<updates::Service>(config.values.value("updates").toObject(),messages);
     auto archives = std::make_shared<install::ArchiveCache>(config.values,messages);
     const install::Manager installer{host,window,hooks,this,config.options.instance,config.options.boot,messages,
         config.values.value("listLimit").toInt(200),archives,[this](const QString& id) {
@@ -106,7 +108,7 @@ Host HostController::bind(const HostConfig& config) {
             return reply.status == 200 ? reply.payload.toObject() : QJsonObject{};
         }};
     using enum http::Access;
-    bindings.queries = {{"/help", Research}, {"/api", Full}, {"/mods", Research}, {"/plugins", Research}, {"/dependencies", Research},
+    bindings.queries = {{"/help", Research}, {"/api", Full}, {"/updates", Full}, {"/mods", Research}, {"/plugins", Research}, {"/dependencies", Research},
                         {"/diagnostics", Research}, {"/profiles", Research}, {"/profile", Full}, {"/profiles/capabilities", Full},
                         {"/mod/files", Research}, {"/overwrite", Research}, {"/mod", Full},
                         {"/mod/conflicts", Full}, {"/analyze", Full},
@@ -165,7 +167,8 @@ Host HostController::bind(const HostConfig& config) {
                !QApplication::activePopupWidget();
     };
     bindings.closeWindow = [this] { if (window && !quitting) window->close(); };
-    bindings.read = [this, archives, installer, boot=config.options.boot, budget=config.verifyBytes, timeout=config.verifyMs, values=config.values](const QString& path, const QJsonObject& args) {
+    bindings.read = [this, archives, installer, updateChecks, boot=config.options.boot, budget=config.verifyBytes, timeout=config.verifyMs, values=config.values](const QString& path, const QJsonObject& args) {
+        if (path == "/updates") return updateChecks->run(updates::capture(host,args,values,messages));
         if (path == "/api") return QtFuture::makeReadyValueFuture(interfaces(host));
         if (path == "/help") {
             const auto file = research::childPath(research::localPath(dataDirectory()),"API.md");

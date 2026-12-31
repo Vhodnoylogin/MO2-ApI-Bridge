@@ -31,6 +31,9 @@ def call(port, key, route, body=None, status=200):
         reply = conn.getresponse()
         result = json.loads(reply.read())
         if reply.status != status:
+            if route == 'install':
+                summary = {k:result.get(k) for k in ('failureStage','error','native','checks','payloadInventory','targetExists')}
+                raise AssertionError((route, reply.status, status, summary))
             raise AssertionError((route, reply.status, status, str(result)[:300]))
         return result
     finally:
@@ -79,6 +82,13 @@ def run(base, client_root, reference, pid, port, key_path):
     assert caps['research']['manifestSha256'] == sha256(manifest.read_bytes()).hexdigest()
     assert caps['apiHelp'] == '/help' and 'GET /help' in caps['researchRoutes']
     api('api', expected=403)
+    api('updates?mod=Higher', expected=403)
+    call(port,full,'updates',status=400)
+    summary = call(port,full,'updates?mod=Higher&mod=Missing&mod=Lower&mod=Higher')
+    assert [item['mod'] for item in summary['mods']] == ['Higher','Missing','Lower','Higher']
+    assert [item['verdict'] for item in summary['mods']] == ['NO-NEXUS-ID','ERROR','NO-NEXUS-ID','NO-NEXUS-ID']
+    assert summary['via']=='none' and summary['count']==4 and not summary['checked']
+    assert summary['unchecked']==0 and not summary['stopped'] and not summary['quota']
     manual = api('help')
     assert manual['version'] == first['bridgeVersion']
     assert manual['markdown'] == (key_path.parent/'API.md').read_text('utf-8')
