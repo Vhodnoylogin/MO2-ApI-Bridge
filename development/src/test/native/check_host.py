@@ -218,6 +218,10 @@ def run(base, client_root, reference, pid, port, key_path):
         report = api('analyze/paths', dict(target, paths=subset, name=layer))
         assert report['complete'] and report['count'] == len(subset), report
         assert report['snapshot']['state'] == 'no-observed-divergence'
+        assert report['snapshot']['mappingRechecked']
+        boundary = report['snapshot']['observations']
+        assert boundary['before'] == boundary['after']
+        assert len(boundary['before']['pluginOrderSha256']) == 64 and boundary['before']['pluginCount'] > 0
         for i, row in enumerate(report['files']):
             assert row['looseMember'] == (i in membership) and row['status'] == 'ok', row
             assert row['provider'] == (present and i in membership), row

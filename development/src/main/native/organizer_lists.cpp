@@ -68,6 +68,15 @@ bool active(MOBase::IPluginList& plugins, const QString& name) {
     return state.testFlag(MOBase::IPluginList::STATE_ACTIVE);
 }
 
+QJsonArray pluginOrder(MOBase::IPluginList& list) {
+    auto names = list.pluginNames();
+    std::sort(names.begin(), names.end(), unicodeLess);
+    QJsonArray rows;
+    for (const auto& name : std::as_const(names))
+        rows.append(QJsonArray{name, active(list, name), list.priority(name), list.loadOrder(name)});
+    return rows;
+}
+
 QJsonArray mods(MOBase::IModList& list, bool compact, const Fields& fields, const Fields& names, const Catalog& messages) {
     QJsonArray rows;
     const bool flags = compact || fields.contains("active") || fields.contains("essential");

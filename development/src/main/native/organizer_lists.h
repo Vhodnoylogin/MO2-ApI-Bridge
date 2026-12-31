@@ -11,6 +11,7 @@ using Fields = QSet<QString>;
 extern const Fields modFields, pluginFields;
 bool active(MOBase::IPluginList& list, const QString& name);
 MOBase::IModInterface* requireMod(MOBase::IOrganizer& host, const QString& name, const Catalog& messages, bool exact = true);
+QJsonArray pluginOrder(MOBase::IPluginList& list);
 QJsonArray mods(MOBase::IModList& list, bool compact, const Fields& fields = modFields, const Fields& names = {},
                 const Catalog& messages = {});
 QJsonArray plugins(MOBase::IOrganizer& host, const Fields& fields = pluginFields, const Fields& names = {},

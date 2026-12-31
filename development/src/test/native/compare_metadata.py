@@ -44,7 +44,7 @@ def cases():
                  members={'One': member}, sources={'One': origins})
         rows = [vfs.path_observation(p, 'Pack', q['sources'].get(p), q['members'].get(p),
                                      'snapshot-diverged' if moved else None) for p in ('One', 'Two', 'One')]
-        snapshot = dict(state='diverged' if moved else 'no-observed-divergence', nativeAtomic=False,
+        snapshot = dict(mappingRechecked=True, state='diverged' if moved else 'no-observed-divergence', nativeAtomic=False,
                         diskAtomic=False, externalWritersTracked=False, unobservedIntermediateChangesPossible=True,
                         observations=dict(before=q['before'], after=q['after']))
         yield q, dict(count=3, mod='Pack', complete=False, files=rows, snapshot=snapshot)

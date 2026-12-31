@@ -2,7 +2,6 @@
 #include "organizer_lists.h"
 #include "provenance.h"
 #include "text.h"
-#include "local_input.h"
 #include <imodinterface.h>
 #include <imodlist.h>
 #include <imoinfo.h>
@@ -10,29 +9,12 @@
 #include <QDir>
 #include <QJsonDocument>
 #include <QFileInfo>
-#include <windows.h>
 
 namespace bridge::inventory {
 namespace {
 QString canonical(const QString& path) {
     const auto real = QFileInfo(path).canonicalFilePath();
     return QDir::toNativeSeparators(real.isEmpty() ? QDir::cleanPath(path) : real);
-}
-
-QJsonValue loose(const research::LocalFolder& root, const QString& path) {
-    if (!root.exists()) return QJsonValue::Null;
-    auto folder = root;
-    const auto parts = path.split('/');
-    for (qsizetype i = 0; i + 1 < parts.size(); ++i) {
-        folder = folder.child(parts.at(i));
-        if (!folder.exists()) return false;
-    }
-    const auto file = "\\\\?\\" + research::childPath(folder.path(), parts.last());
-    const auto attributes = GetFileAttributesW(reinterpret_cast<LPCWSTR>(file.utf16()));
-    if (attributes == INVALID_FILE_ATTRIBUTES)
-        return GetLastError() == ERROR_FILE_NOT_FOUND ? QJsonValue(false) : QJsonValue(QJsonValue::Null);
-    if (attributes & FILE_ATTRIBUTE_REPARSE_POINT) return QJsonValue::Null;
-    return !(attributes & (FILE_ATTRIBUTE_DEVICE | FILE_ATTRIBUTE_DIRECTORY));
 }
 
 QString endorsed(MOBase::EndorsedState state) {
@@ -174,38 +156,4 @@ Card card(MOBase::IOrganizer& host, const QString& instance, const QString& boot
 }
 
 QJsonObject Card::read(int limit) const { return metadata::attach(fields, provenance, available, target, limit); }
-
-QJsonObject looseFiles(const QString& directory, const QStringList& paths) {
-    QJsonObject files;
-    try {
-        const research::LocalFolder root(research::localPath(directory));
-        for (const auto& path : paths) {
-            if (files.contains(path)) continue;
-            try { files.insert(path, loose(root, path)); }
-            catch (const std::exception&) { files.insert(path, QJsonValue::Null); }
-        }
-    } catch (const std::exception&) {}
-    return files;
-}
-
-QJsonObject pathReport(const QString& mod, const QStringList& paths, const QJsonObject& before, const QJsonObject& after,
-                       const QJsonObject& files, const QJsonObject& providers) {
-    const bool unchanged = before == after;
-    QJsonArray rows;
-    bool complete = unchanged;
-    for (const auto& path : paths) {
-        const auto value = providers.value(path);
-        const auto origins = unchanged && value.isArray() ? value : QJsonValue(QJsonValue::Null);
-        const auto member = unchanged && files.value(path).isBool() ? files.value(path) : QJsonValue(QJsonValue::Null);
-        const bool known = origins.isArray() && member.isBool();
-        complete &= known;
-        const auto names = origins.toArray();
-        rows.append(QJsonObject{{"path", path}, {"looseMember", member}, {"origins", origins},
-            {"status", !unchanged ? "snapshot-diverged" : known ? "ok" : "unknown"},
-            {"provider", origins.isArray() ? QJsonValue(names.contains(mod)) : QJsonValue(QJsonValue::Null)},
-            {"winner", names.isEmpty() ? QJsonValue(QJsonValue::Null) : names.first()}});
-    }
-    return {{"mod", mod}, {"snapshot", evidence({{"before", before}, {"after", after}})}, {"complete", complete},
-            {"count", paths.size()}, {"files", rows}};
-}
 }

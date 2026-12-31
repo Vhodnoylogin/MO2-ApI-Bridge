@@ -5,6 +5,24 @@ used for this build. A missing live interface has an empty list. This identifies
 the native surface of the loaded adapter. Use the routes and capabilities in
 `/session` to decide which HTTP calls the current server accepts.
 
+### Reading paths in one mod
+
+`POST /analyze/paths` compares two organizer observations around a physical
+membership check. Both include the profile, mod identity and priority order,
+plugin activation, priority and load order, and Bridge mutation generation.
+The host also rechecks the ordered origins of each distinct path. A change
+invalidates **every** row, including repeated paths. Discard the whole batch
+on `snapshot.state="diverged"`. A failed second observation leaves
+`snapshot.state="unknown"`, `mappingRechecked=false` and no usable rows.
+
+A missing path below a verified mod root yields `looseMember=false`. A
+missing root, an inaccessible component or a redirected directory or file
+leaves `looseMember=null`. A stable native provider list is independent of
+that uncertainty. Check `complete` and the individual statuses. These
+observations cannot exclude changes between samples or other disk writers.
+
+### Managing a test environment
+
 | Method | Effect | Inputs | Result |
 |---|---|---|---|
 | GET /environment | R | none | live state, profile, lease and evidence for this server boot |

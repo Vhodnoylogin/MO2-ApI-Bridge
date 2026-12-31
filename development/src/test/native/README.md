@@ -487,6 +487,24 @@ constructor normally creates this file. See MO2 2.5.2
 and [InstallationManager](https://github.com/ModOrganizer2/modorganizer/blob/v2.5.2/src/installationmanager.cpp).
 Manual FOMOD workflows and third-party dialogs remain outside this test.
 
+### Path analysis in isolation
+
+The normal native host build also runs `check_paths.ps1`. The C++ probe
+uses UIBase's plugin list interface and the production Qt scheduling and disk
+code. The probe holds the sole disk slot for 100 ms and creates the requested
+file from a timer before releasing it. It requires two observations on Qt, a
+responsive timer, a positive result for that late file and 256 ordered rows.
+Reversing plugin enumeration alone preserves the result.
+
+A profile change, mod order change, mutation generation, plugin activation,
+priority or load order, provider switch or target change invalidates all 256
+rows. A failed second plugin observation must instead return unknown. The
+directory checks include a private NTFS junction at the mod root, above it,
+inside it and as the last component, a non-directory ancestor, an absent
+root, missing descendants, duplicate names, Unicode and a path over 260
+characters. The probe uses a delayed work queue and local files. It does not
+measure the delay of the organizer's own callbacks on a particular machine.
+
 ### Portable game checks
 
 Build `game_probe.exe` with `native_probe.ps1` and the worker with

@@ -2,6 +2,9 @@
 #include "organizer_lists.h"
 #include "mod_observation.h"
 #include "host_files.h"
+#include "path_analysis.h"
+#include <imodinterface.h>
+#include <imodlist.h>
 #include <imoinfo.h>
 #include <QDir>
 #include <QPromise>
@@ -14,18 +17,19 @@ namespace bridge {
 QFuture<QJsonObject> OrganizerRead::analyzePaths(const QJsonObject& args, const Catalog& messages) {
     const auto names = paths(args);
     const auto name = inventory::modName(args, messages);
-    auto before = inventory::identity(host, instance, boot, name, true, true, messages);
-    before.insert("bridgeMutation", mutation());
-    const auto root = before.value("target").toObject().value("path").toString();
-    QJsonObject providers;
-    for (const auto& path : names)
-        if (!providers.contains(path)) providers.insert(path, inventory::origins(host, path).value("origins"));
-    return QtConcurrent::run(&pool, [root, names] { return inventory::looseFiles(root, names); })
-        .then(this, [this, name, messages, before, names, providers](const QJsonObject& files) {
-            auto after = inventory::identity(host, instance, boot, name, true, false, messages);
-            after.insert("bridgeMutation", mutation());
-            return inventory::pathReport(name, names, before, after, files, providers);
-        });
+    return inventory::analyzeBatch(*this, pool, name, names, [this, names, name, messages](bool initial) {
+        // Share the VFS observation of mods, plugin activation, priority,
+        // load order and mutation generation. Do not resolve paths on Qt.
+        auto state = order();
+        const auto* mod = initial ? inventory::requireMod(host, name, messages) : host.modList()->getMod(name);
+        state.insert("mod", name);
+        state.insert("modsPath", QDir::toNativeSeparators(QDir::cleanPath(host.modsPath())));
+        state.insert("target", mod && mod->name() == name ? QJsonValue(inventory::target(host, name, mod)) : QJsonValue::Null);
+        QJsonObject providers;
+        for (const auto& path : names)
+            if (!providers.contains(path)) providers.insert(path, inventory::origins(host, path).value("origins"));
+        return inventory::PathSample{state, providers};
+    });
 }
 
 namespace {

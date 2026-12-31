@@ -24,7 +24,4 @@ struct Card {
 };
 Card card(MOBase::IOrganizer& host, const QString& instance, const QString& boot, const QString& name,
           bool order, const Catalog& messages, const QJsonObject& config);
-QJsonObject looseFiles(const QString& root, const QStringList& paths);
-QJsonObject pathReport(const QString& mod, const QStringList& paths, const QJsonObject& before, const QJsonObject& after,
-                       const QJsonObject& files, const QJsonObject& providers);
 }

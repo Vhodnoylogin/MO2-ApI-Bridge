@@ -2,23 +2,21 @@
 #include "change.h"
 #include "mod_observation.h"
 #include "organizer_lists.h"
+#include "plugin_graph.h"
 #include "host_files.h"
 #include <imodinterface.h>
 #include <iprofile.h>
-#include "plugin_graph.h"
 #include "local_input.h"
 #include "image_info.h"
 #include "text.h"
 #include <imodlist.h>
 #include <imoinfo.h>
-#include <ipluginlist.h>
 #include <QtConcurrent/QtConcurrentRun>
 #include <QCoreApplication>
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QThread>
-#include <algorithm>
 #include <stdexcept>
 
 namespace bridge {
@@ -199,13 +197,11 @@ QJsonObject OrganizerRead::snapshot() const {
 
 QJsonObject OrganizerRead::order() const {
     onMain();
-    const auto modOrder = inventory::mods(*host.modList(), true);
-    auto& list = *host.pluginList();
-    auto names = list.pluginNames();
-    std::sort(names.begin(), names.end(), unicodeLess);
-    QJsonArray pluginOrder;
-    for (const auto& name : std::as_const(names))
-        pluginOrder.append(QJsonArray{name, inventory::active(list, name), list.priority(name), list.loadOrder(name)});
+    auto* const modList = host.modList();
+    auto* const plugins = host.pluginList();
+    if (!modList || !plugins) throw std::runtime_error("Organizer lists unavailable");
+    const auto modOrder = inventory::mods(*modList, true);
+    const auto pluginOrder = inventory::pluginOrder(*plugins);
     return {{"serverBootId", boot}, {"instanceId", instance}, {"profile", host.profileName()},
             {"profilePath", QDir::toNativeSeparators(QDir::cleanPath(host.profilePath()))},
             {"modCount", qint64(modOrder.size())}, {"modOrderSha256", inventory::orderDigest(modOrder)},
