@@ -116,8 +116,11 @@ public:
                 !organizer->profileName().startsWith("Autotest-")) return false;
             const auto expected = job + "/game-copy/" +
                 (root.endsWith("-se") ? "skse64_loader.exe" : "sksevr_loader.exe");
-            if (live::canonical(path) != expected || live::canonical(sample) != sample) return false;
-            QFile original(sample), standIn(expected);
+            if (QDir::fromNativeSeparators(path).compare(expected, Qt::CaseInsensitive) || live::canonical(sample) != sample)
+                return false;
+            const auto input = QFileInfo::exists(expected) ? expected : root + "/mods/Lower/Root/sksevr_loader.exe";
+            if (live::canonical(input) != input) return false;
+            QFile original(sample), standIn(input);
             return original.open(QIODevice::ReadOnly) && standIn.open(QIODevice::ReadOnly) &&
                 original.size() > 0 && original.size() < 1048576 && original.size() == standIn.size() &&
                 original.readAll() == standIn.readAll();

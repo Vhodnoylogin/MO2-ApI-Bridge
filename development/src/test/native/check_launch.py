@@ -82,7 +82,7 @@ def check(base, request, first, profile):
     print('Autotest launch contract; three tool handles, button, close, wait, timeout and idempotency OK', flush=True)
 
 
-def environment_tool(base, request, state, row, manager):
+def environment_tool(base, request, state, row, manager, verify):
     """Only the private, byte-identical stand-in may occupy the registered tool slot."""
     from skyrim_autotest import launch_receipts as receipts
     assert base.name in ('native-test-se', 'native-test-vr')
@@ -94,6 +94,10 @@ def environment_tool(base, request, state, row, manager):
     assert probe.is_file() and 0 < probe.stat().st_size < 1048576
     assert probe.read_bytes() == (Path(__file__).resolve().parents[4]/'target/native/bridge-probe.exe').read_bytes()
     assert stand_in.resolve() == stand_in and Path(row['evidence']['launcher']['binary']) == stand_in
+    source = stand_in
+    if row['evidence']['rootBuilder']['mode'] == 'copy-5.1.1':
+        source = base / 'mods/Lower/Root/sksevr_loader.exe'
+        assert source.resolve() == source and not stand_in.exists()
     session = request('session?include=ping')
     profile = row['profile']
     assert session['mo2Pid'] == manager['pid'] and session['ping']['profile'] == profile
@@ -103,7 +107,8 @@ def environment_tool(base, request, state, row, manager):
         reservation = receipts.reserve('fixture-' + case, session, manager, profile)
         body = receipts.run_body(state, reservation)
         assert body['leaseId'] == row['leaseId'] and body['binary'] == 'SKSE'
-        assert stand_in.read_bytes() == probe.read_bytes()
+        assert source.read_bytes() == probe.read_bytes()
+        assert source == stand_in or not stand_in.exists()
         if case == 'drift':
             extra = game / ('drift-' + uuid4().hex)
             with extra.open('xb') as stream:
@@ -123,12 +128,21 @@ def environment_tool(base, request, state, row, manager):
             cfg = {'game':str(game), 'edition':edition}
             states.append(receipts._loader(result, reservation, identifier, cfg))
             assert request('run', body) == result
+            if source != stand_in:
+                pending = request('environment')
+                assert pending['leaseId'] == row['leaseId'] and pending['profile'] == profile
+                assert pending['state'] == 'restoring' and not pending['ready'] and not pending['recoveryRequired'], pending
+                assert pending['reason'] == 'deploymentReturnPending' and request('ping')['busy'] is not None
+                verify()
         finally:
             idle(request, profile)
         final = request('operations?' + urlencode({'id':identifier}))
         retained = receipts._retained_launch(request('procs'), reservation)
         assert retained == final['launch'] and retained['exit'] == 27 and not retained['gameChildren'], retained
         assert receipts._loader(retained, reservation, identifier, cfg) == states[-1]
-        assert request('environment')['ready']
+        ready = request('environment')
+        assert ready['ready'], (ready.get('state'), ready.get('error'))
+        if source != stand_in:
+            assert not stand_in.exists() and not list((base/'plugins/data/RootBuilder').rglob('BuildData.json'))
     assert len(states) == 2 and states[0][0] != states[1][0] and states[0][1] != states[1][1]
     print('Autotest lease-bound stand-in, predispatch drift, two distinct receipts and replay OK', flush=True)

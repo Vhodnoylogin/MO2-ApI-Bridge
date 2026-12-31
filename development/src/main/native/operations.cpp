@@ -35,7 +35,7 @@ QJsonValue MutationGate::current() const {
 std::optional<qint64> MutationGate::readable(const QString& samplingBoot) const {
     QMutexLocker guard(&lock);
     const auto lease = owner.lock();
-    if (lease && !(lease->operation == "run" && lease->waitingForProcess &&
+    if (lease && !(((lease->operation == "run" && lease->waitingForProcess) || lease->operation == "environmentFinish") &&
                    !samplingBoot.isEmpty() && samplingBoot == lease->boot)) return {};
     return generation;
 }

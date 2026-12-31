@@ -63,9 +63,9 @@ QFuture<QJsonObject> HostController::run(const Change& change, int timeout) {
         for (const auto& arg : request.value("args").toArray()) args.append(arg.toString());
         change.record->stage("startApplication");
         auto handle = hooks.start(host, request.value("binary").toString(), args, request.value("cwd").toString());
-        auto result = launches->retain(change, request, std::move(target), handle);
-        if (environmentService) environmentService->noteDispatch(change);
-        return result;
+        auto pin = process::Reference::accept(handle);
+        if (environmentService) environmentService->noteDispatch(change, pin);
+        return launches->retain(change, request, std::move(target), std::move(pin));
     };
     if (environmentService && (environmentService->owned() || change.args.contains("leaseId"))) {
         return environmentService->authorize(change, request).then(this, [start](const QJsonObject& proof) {
@@ -115,6 +115,8 @@ Host HostController::bind(const HostConfig& config) {
     bindings.roots = [this](const QString& mode) { return hostRoots(host, mode); };
     bindings.ping = [this] {
         auto result = pingHost(host, window, hooks);
+        if (environmentService && environmentService->returning() && result.value("busy").isNull())
+            result.insert("busy", QJsonObject{{"environmentReturnPending", true}, {"processScanComplete", true}});
         result.insert("downloadActivity", downloads->snapshot());
         return result;
     };

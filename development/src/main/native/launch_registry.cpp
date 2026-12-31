@@ -153,8 +153,7 @@ void Registry::poll() {
     });
     if (!observer.isActive()) observer.start();
 }
-QFuture<QJsonObject> Registry::retain(const Change& change, const QJsonObject& request, Target target, void* handle) {
-    auto root = Reference::accept(handle);
+QFuture<QJsonObject> Registry::retain(const Change& change, const QJsonObject& request, Target target, Reference root) {
     const auto key = change.boot + ":p" + QString::number(entries.size() + 1);
     auto entry = std::make_shared<Launch>(std::move(target), std::move(root), key, request.value("binary").toString(),
                                           change.record->id, change.args, limit, duration);

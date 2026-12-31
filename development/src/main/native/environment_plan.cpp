@@ -194,7 +194,9 @@ Proof inspect(const Layout& host, const Lease& lease) {
         if (lease.vr()) {
             const auto winners = rootFiles(host, lease);
             if (!winners.rows.isEmpty()) {
-                const auto plan = verifyVr(host, lease, winners, gameCache(data, host.game), links);
+                proof.winners = winners.rows;
+                proof.cache = gameCache(data, host.game);
+                const auto plan = verifyVr(host, lease, winners, proof.cache, links);
                 for (auto it = plan.begin(); it != plan.end(); ++it) builder.insert(it.key(), it.value());
                 evidence.insert("loader", winners.rows.value(loaderName));
             }
@@ -223,13 +225,23 @@ Proof inspect(const Layout& host, const Lease& lease) {
         evidence.insert("openVR", vr);
     }
     const auto names = links.targets.keys();
-    evidence.insert("gameRoot", scan(host.game, Kind::Game, QSet<QString>(names.begin(), names.end())).evidence());
+    proof.original = scan(host.game, Kind::Game, QSet<QString>(names.begin(), names.end()));
+    evidence.insert("gameRoot", proof.original.evidence());
     require(source == orderFiles(host, lease.source) && current == orderFiles(host, host.profile),
             "Profile order changed during deployment verification");
     return proof;
 }
 
-void checkReturned(const Layout& prepared, const Lease& lease, const Proof& proof) {
+void checkProviders(const Layout& host, const Lease& lease, const Proof& proof) {
+    const auto plan = rootFiles(host, lease);
+    const auto builder = proof.evidence.value("rootBuilder").toObject();
+    require(!plan.rows.isEmpty() && plan.rows == proof.winners &&
+            builder.value("inputsSha256") == digest(plan.inputs), "Root Builder sources changed");
+    require(scan(join(host.plugins, "rootbuilder"), Kind::Plugin).fingerprint() == Package,
+            "Root Builder plugin changed");
+}
+
+QSet<QString> returnBindings(const Layout& prepared, const Lease& lease, const Proof& proof) {
     const auto& expected = proof.evidence;
     const auto bindings = integrations(prepared, lease, true);
     require(expected.value("rootDNA") == bindings.dna, "RootDNA ownership or deployment changed");
@@ -238,7 +250,12 @@ void checkReturned(const Layout& prepared, const Lease& lease, const Proof& proo
     for (const auto& item : prior.value("profiles").toArray())
         require(routes.contains(item), "File Watchdog route changed");
     const auto paths = bindings.targets.keys();
-    const auto tree = scan(prepared.game, Kind::Game, QSet<QString>(paths.begin(), paths.end()));
+    return {paths.begin(), paths.end()};
+}
+
+void checkReturned(const Layout& prepared, const Lease& lease, const Proof& proof) {
+    const auto& expected = proof.evidence;
+    const auto tree = scan(prepared.game, Kind::Game, returnBindings(prepared, lease, proof));
     require(expected.value("gameRoot") == tree.evidence(), "Game root was not restored to its original contents");
     const auto base = join(prepared.plugins, "data/RootBuilder");
     if (prepared.managers.value(Builder) == true) {

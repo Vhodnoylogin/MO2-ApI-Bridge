@@ -355,3 +355,28 @@ boundary. Only the separately compiled process fixture tests parent links.
 MO2 can generate `initweaks.ini` on dispatch, even when absent from the
 donor. Bridge retains its identity and stamp before cleanup. An unrelated
 file under that name still blocks restoration.
+
+#### Automatic copy return
+
+MO2 2.5.2 schedules an asynchronous start without dispatching the normal
+finish callback. In a private VR game copy with Root Builder 5.1.1 autobuild,
+place the stand-in in the sole winning Root folder and leave its target
+absent. The witness allows this case only after the same binary comparison.
+A verified launch captures the actual Copy manifest and file identities.
+The client may observe `state=restoring`, `ready=false`,
+`reason=deploymentReturnPending` and the same lease. After confirmed
+loader exit and four idle observations the service rechecks the complete
+build, sources, game files, backup and manager state. It only removes
+unchanged additions and newly created empty directories and restores
+verified stock bytes. Uncertain ownership leaves the lease blocked.
+The service does not issue a broad Clear or assume that File Watchdog
+sorted the contents of Overwrite.
+
+The Autotest development client at `8737659` exercised two consecutive
+launches on a disposable VR instance through the shared queue. A fixture
+covering five copies included a stock replacement, nested new file and
+an unrelated empty directory. Both rounds reached `prepared` again.
+The separate `file_probe` exercises altered receipts, busy files,
+replacement, unrelated additions and recovery without the organizer.
+This verifies the stand-in process. Actual game output and crash recovery
+are outside the observations.

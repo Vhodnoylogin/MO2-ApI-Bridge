@@ -1,5 +1,6 @@
 #pragma once
 #include "environment_host.h"
+#include "process_tree.h"
 #include <QPointer>
 
 namespace bridge {
@@ -26,6 +27,8 @@ class Service final : public QObject {
     bool inspecting = false;
 
     Layout sample() const;
+    void follow(const Ticket& ticket, int stable);
+    void finish(const Ticket& ticket, const MutationGate::Hold& hold);
     void check(const Ticket& ticket, const Writer& writer) const;
     QJsonObject status(const Ticket& ticket, QString state, QJsonObject evidence = {}) const;
     QJsonObject blocked(const Ticket& ticket, const QString& why, bool recovery) const;
@@ -37,7 +40,8 @@ class Service final : public QObject {
 public:
     Service(MOBase::IOrganizer& host, QMainWindow* window, HostSignals& hooks, OrganizerRead& reader,
             const HostConfig& config, QObject* parent);
-    void noteDispatch(const Change& change) noexcept;
+    void noteDispatch(const Change& change, const process::Reference& process) noexcept;
+    bool returning() const;
     bool owned() const { return bool(current); }
     QFuture<QJsonObject> read();
     QFuture<QJsonObject> authorize(const Change& change, const QJsonObject& request);

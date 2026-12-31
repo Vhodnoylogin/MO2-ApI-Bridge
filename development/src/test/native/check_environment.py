@@ -87,7 +87,9 @@ def run(base, client_root, pid, port, key_path):
 
     names = set(x.name for x in root.iterdir())
     phases = ['stale', 'mismatch', 'success']
-    if 'dna' in base.parent.name:
+    watchdog = (base/'plugins/file_watchdog/__init__.py').is_file()
+    dna = (base/'plugins/root_dna/root_dna.py').is_file()
+    if watchdog:
         phases.insert(1, 'foreign')
     for case in phases:
         s = session()
@@ -131,8 +133,10 @@ def run(base, client_root, pid, port, key_path):
             evidence = row['evidence']
             if (base.parent / 'game.before').exists():
                 assert Path(evidence['launcher']['binary']).parent == base.parent / 'game-copy'
-                if 'dna' in base.parent.name:
-                    assert evidence['rootDNA']['enabled'] and evidence['rootDNA']['activeLinks'] == 1
+                assert evidence['rootDNA']['enabled'] == dna and evidence['fileWatchdog']['enabled'] == watchdog
+                if dna:
+                    assert evidence['rootDNA']['activeLinks'] == 1
+                if watchdog:
                     assert evidence['fileWatchdog']['enabled'] and evidence['fileWatchdog']['outputs'] == 1
                     assert evidence['fileWatchdog']['inheritedStaging'] is False
                     assert evidence['fileWatchdog']['routing'] == 'isolated-overwrite'
@@ -159,7 +163,8 @@ def run(base, client_root, pid, port, key_path):
                 assert request('procs')['running'] == 0
             if (base.parent/'test-loader-only').is_file():
                 from check_launch import environment_tool
-                environment_tool(base, request, s.state, row, manager)
+                environment_tool(base, request, s.state, row, manager,
+                                 lambda: client.verify(s.state, key, transport.request, 12))
             if (base.parent/'game.before').exists():
                 game = base.parent/'game-copy'
                 assert game.resolve() == game and game.parent == base.parent

@@ -45,6 +45,7 @@ struct Inventory {
     QJsonObject files;
     QStringList directories;
     qint64 bytes = 0;
+    bool operator==(const Inventory&) const = default;
     QJsonObject evidence() const;
     QString fingerprint() const;
 };
@@ -62,10 +63,14 @@ struct Bindings {
 Bindings integrations(const Layout& host, const Lease& lease, bool returning = false);
 struct Proof {
     QJsonObject evidence;
-    QString loader;
+    QString loader, cache;
+    Inventory original;
+    QJsonObject winners;
     bool passive = false;
     bool operator==(const Proof& other) const = default;
 };
 Proof inspect(const Layout& host, const Lease& lease);
+void checkProviders(const Layout& host, const Lease& lease, const Proof& proof);
+QSet<QString> returnBindings(const Layout& prepared, const Lease& lease, const Proof& proof);
 void checkReturned(const Layout& prepared, const Lease& lease, const Proof& proof);
 }

@@ -182,7 +182,7 @@ void watchdog(const Layout& host, const Lease& lease, Bindings& bindings, bool r
     require(!runtime || (loaded && validPart(staging) && folder(join(host.mods, staging))),
             "Missing File Watchdog runtime staging");
     bindings.watchdog = {{"enabled", loaded}, {"staging", runtime ? staging : QString{}},
-                         {"cleanup", loaded ? "onFinishedRun" : "none"}};
+                         {"cleanup", loaded ? "verify-isolated-overwrite" : "none"}};
     if (loaded && host.profile != lease.source) {
         require(output(host, host.profile, "SKSE").isEmpty() &&
                 output(host, host.profile, "Start the Mayhem!").isEmpty(),

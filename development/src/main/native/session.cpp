@@ -161,6 +161,10 @@ QFuture<QJsonObject> Session::nativeRead(QString path, QJsonObject args) {
         if (!mutations.readable(options.boot)) throw std::invalid_argument("Bridge mutation active");
         return host.read(path, args);
     }
+    if (path == "/environment" && mutations.current().toObject().value("op") == "environmentFinish") {
+        expected(args, host.profile());
+        return host.read(path, args);
+    }
     const auto before = boundary(args);
     if (path == "/runtime/dll") {
         const auto member = args.value("path").toString().replace('\\', '/');

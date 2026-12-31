@@ -42,7 +42,7 @@ class Registry final : public QObject {
     void poll();
 public:
     Registry(const QJsonObject& settings, QObject* parent);
-    QFuture<QJsonObject> retain(const Change& change, const QJsonObject& request, Target target, void* handle);
+    QFuture<QJsonObject> retain(const Change& change, const QJsonObject& request, Target target, Reference root);
     QFuture<QJsonObject> read(const QString& boot, const QStringList& pending, const QJsonValue& busy) const;
     Reference find(const QString& key) const;
     bool owns(quint32 pid, const QJsonObject& body) const;

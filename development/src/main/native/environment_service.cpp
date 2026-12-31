@@ -1,4 +1,5 @@
 #include "environment_service.h"
+#include "environment_return.h"
 #include "host_config.h"
 #include "profile_actions.h"
 #include "host_signals.h"
@@ -58,6 +59,8 @@ struct Service::Assignment {
     bool registered = false, confirmed = false;
     QJsonObject order, originalOrder, checks;
     Proof proof;
+    process::Reference process;
+    std::optional<Deployment> deployment;
     QString fault;
 };
 
@@ -245,7 +248,7 @@ Future Service::apply(const Change& change) {
     if (const auto danger = change.danger(); !danger.isEmpty()) return done(danger);
     change.requireProfile(host.profileName());
     const bool creating = change.route == "/environment/prepare";
-    if (inspecting || (creating && current)) return done(blocked(current, "Environment is reserved", bool(current)));
+    if (inspecting || returning() || (creating && current)) return done(blocked(current, "Environment is reserved", bool(current)));
     try {
         const auto options = parse(change, capacity);
         if (!creating) {
@@ -268,9 +271,84 @@ Future Service::apply(const Change& change) {
     } catch (...) { return done(blocked({}, reason(), false)); }
 }
 
-void Service::noteDispatch(const Change& change) noexcept {
-    if (current && current->confirmed && change.args.value("leaseId") == current->request.lease.id)
-        current->profile.noteDispatch();
+bool Service::returning() const { return current && current->deployment.has_value(); }
+
+void Service::noteDispatch(const Change& change, const process::Reference& process) noexcept {
+    auto ticket = current;
+    if (!ticket || !ticket->confirmed || change.args.value("leaseId") != ticket->request.lease.id) return;
+    ticket->profile.noteDispatch();
+    if (ticket->proof.winners.isEmpty()) return;
+    try {
+        require(process.identity.known() && key(process.identity.path) == key(ticket->proof.loader),
+                "Cannot prove ownership of the Root Builder process");
+        ticket->deployment = captureDeployment(ticket->prepared, ticket->proof);
+        ticket->process = process;
+        QTimer::singleShot(250, this, [this, ticket] { follow(ticket, 0); });
+    } catch (...) {
+        ticket->fault = reason();
+        ticket->deployment.reset();
+    }
+}
+
+void Service::follow(const Ticket& ticket, int stable) {
+    if (ticket != current || !ticket->deployment) return;
+    try {
+        const auto live = ticket->process.alive();
+        require(live.isBool(), "Process status lost before deployment return");
+        if (live == false && available(host, window, hooks)) {
+            const auto process = ticket->process.observe();
+            require(process.same(ticket->process.identity) && process.exited > 0, "Loader exit not confirmed");
+            if (++stable >= 4) {
+                auto hold = hooks.mutations.acquire("environmentFinish", boot);
+                if (hold) {
+                    finish(ticket, hold);
+                    return;
+                }
+            }
+        } else stable = 0;
+        QTimer::singleShot(250, this, [this, ticket, stable] { follow(ticket, stable); });
+    } catch (...) {
+        ticket->fault = reason();
+        ticket->deployment.reset();
+        ticket->process = {};
+    }
+}
+
+void Service::finish(const Ticket& ticket, const MutationGate::Hold& hold) {
+    auto ensure = [this, ticket, hold] {
+        require(current == ticket && hooks.mutations.active(hold, boot) && available(host, window, hooks) &&
+                ticket->prepared.sameHost(sample()) && observe(reader) == ticket->order, "MO2 changed during deployment return");
+        ticket->profile.verify(ticket->prepared, ticket->request.lease, false);
+    };
+    ensure();
+    // MO2 2.5.2 does not call onFinishedRun for an asynchronous
+    // startApplication. Avoid a broad Clear or an unbounded wait on Qt.
+    const auto layout = ticket->prepared;
+    const auto lease = ticket->request.lease;
+    const auto proof = ticket->proof;
+    auto work = QtConcurrent::run([layout, lease, proof, receipt = *ticket->deployment] {
+        checkProviders(layout, lease, proof);
+        return std::make_shared<ReturnPlan>(layout, lease, proof, receipt);
+    }).then(this, [ensure, layout, lease, proof](const std::shared_ptr<ReturnPlan>& plan) {
+        ensure();
+        plan->commit();
+        return QtConcurrent::run([layout, lease, proof] { checkReturned(layout, lease, proof); });
+    }).unwrap().then(this, [ensure] {
+        ensure();
+        return QJsonObject{};
+    });
+    auto cleanup = [ticket, hold](const QString& error) {
+        ticket->fault = error;
+        ticket->deployment.reset();
+        ticket->process = {};
+    };
+    auto result = recover(work, this, [cleanup](const QString& error) {
+        cleanup(error);
+        return done(QJsonObject{{"failed", true}});
+    });
+    (void)result.then(this, [cleanup](const QJsonObject& result) {
+        if (result.isEmpty()) cleanup({});
+    });
 }
 
 Future Service::authorize(const Change& change, const QJsonObject& request) {
@@ -281,7 +359,7 @@ Future Service::authorize(const Change& change, const QJsonObject& request) {
         request.value("binary") != "SKSE" || !request.value("args").toArray().isEmpty() ||
         !request.value("cwd").toString().isEmpty())
         return done(blocked({}, "Expected a bound SKSE launch for the active environment", false));
-    if (inspecting || !ticket->confirmed || !ticket->fault.isEmpty())
+    if (inspecting || returning() || !ticket->confirmed || !ticket->fault.isEmpty())
         return done(blocked(ticket, "Environment is unavailable for launch", true));
     auto fail = [this, ticket](const QString& why) { return done(blocked(ticket, why, true)); };
     try { return recover(inspectNow(ticket, change, false), this, fail); }
@@ -294,6 +372,11 @@ Future Service::read() {
         return done(status({}, "idle"));
     }
     const auto ticket = current;
+    if (returning()) {
+        auto out = status(ticket, "restoring");
+        out.insert("reason", "deploymentReturnPending");
+        return done(out);
+    }
     if (!ticket->fault.isEmpty()) return done(blocked(ticket, ticket->fault, true));
     if (inspecting) return done(blocked(ticket, "Environment recheck in progress", false));
     inspecting = true;
