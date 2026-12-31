@@ -217,14 +217,32 @@ QString output(const Layout& host, const QString& profile, const QString& title)
     require(ini.status() == QSettings::NoError, "Cannot verify MO2 output assignment");
     return target;
 }
-void watchdog(const Layout& host, const Lease& lease, Bindings& bindings, bool returning) {
+}
+
+// These are the only output mod names owned by the pinned FW implementation.
+// Route selection (including optional integrations) stays in File Watchdog.
+QStringList watchdogNames(const Layout& host) {
+    QStringList result;
+    for (const auto* stem : {"Runtime Staging Output","Project Legacy Output","FAM Faces Output",
+                             "Community Shaders Output","Faster File Copy Cache","Cell Offsets Cache",
+                             "Other Overwrite Output"}) {
+        const auto shared = join(host.mods, "FileWatchdog - " + QString::fromLatin1(stem));
+        require(!folder(shared), "File Watchdog could modify an existing output mod");
+        result.append(shared + " - " + host.profile);
+    }
+    return result;
+}
+
+Bindings watchdogBindings(const Layout& host, const QString& source, bool returning) {
+    using namespace research;
+    Bindings bindings;
     const bool loaded = host.managers.value(Watchdog).toBool();
-    const auto staging = output(host, lease.source, "SKSE");
+    const auto staging = output(host, source, "SKSE");
     const auto runtime = staging.startsWith("FileWatchdog - Runtime Staging Output", Qt::CaseInsensitive);
     require(!runtime || (loaded && validPart(staging) && folder(join(host.mods, staging))),
             "Missing File Watchdog runtime staging");
     bindings.watchdog = {{"enabled", loaded}, {"staging", runtime ? staging : QString{}},
-                         {"cleanup", loaded ? "verify-isolated-overwrite" : "none"}};
+                         {"cleanup", loaded ? "sort-verified-output" : "none"}};
     if (loaded) {
         const auto code = verifyCode(host, "file_watchdog", "4.3.1", {
             {"__init__.py", "5a9aa112f28123118fba389ee0aef7751d10824875fd22fe03f217bec811bf48"}});
@@ -238,18 +256,15 @@ void watchdog(const Layout& host, const Lease& lease, Bindings& bindings, bool r
                         "File Watchdog has an unfinished operation");
         }
     }
-    if (loaded && host.profile != lease.source) {
+    if (loaded && host.profile != source) {
         require(output(host, host.profile, "SKSE").isEmpty() &&
                 output(host, host.profile, "Start the Mayhem!").isEmpty(),
                 "An inherited output binding would bypass the test profile");
         // 4.3.1 also drains unrelated Overwrite files and can prune existing
         // empty output mods on its onFinishedRun hook. Never lend those to it.
         require(children(host.overwrite).isEmpty(), "File Watchdog would process pre-existing Overwrite contents");
-        for (const auto* stem : {"Runtime Staging Output","Project Legacy Output","FAM Faces Output",
-                                 "Community Shaders Output","Faster File Copy Cache","Cell Offsets Cache",
-                                 "Other Overwrite Output"}) {
-            const auto shared = join(host.mods, "FileWatchdog - " + QString::fromLatin1(stem));
-            require(!folder(shared) && (returning || !folder(shared + " - " + host.profile)),
+        for (const auto& path : watchdogNames(host)) {
+            require(returning || !folder(path),
                     "File Watchdog could modify an existing output mod");
         }
         require(returning || !folder(dataPath(host, "file_watchdog", host.profile)),
@@ -259,7 +274,7 @@ void watchdog(const Layout& host, const Lease& lease, Bindings& bindings, bool r
         bindings.watchdog.insert("outputProfile", host.profile);
     }
     QJsonArray profiles;
-    for (const auto& profile : sorted({lease.source, host.profile})) {
+    for (const auto& profile : sorted({source, host.profile})) {
         const auto directory = dataPath(host, "file_watchdog", profile);
         require(!optional(join(directory, "fw_operation.lock")), "File Watchdog operation still active");
         const auto raw = optional(join(directory, "managed_routes.json"));
@@ -307,13 +322,15 @@ void watchdog(const Layout& host, const Lease& lease, Bindings& bindings, bool r
     }
     bindings.watchdog.insert("profiles", profiles);
     bindings.watchdog.insert("outputs", bindings.outputs.size());
-}
+    return bindings;
 }
 
 Bindings integrations(const Layout& host, const Lease& lease, bool returning) {
     Bindings result;
     dna(host, lease, result);
-    watchdog(host, lease, result, returning);
+    const auto fw = watchdogBindings(host, lease.source, returning);
+    result.watchdog = fw.watchdog;
+    result.outputs = fw.outputs;
     for (const auto& source : std::as_const(result.targets)) {
         for (const auto& output : std::as_const(result.outputs))
             require(!below(source, output) && !below(output, source) && key(source) != output,

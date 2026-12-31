@@ -180,7 +180,8 @@ QFuture<QJsonObject> Session::nativeRead(QString path, QJsonObject args) {
         if (!mutations.readable(options.boot)) throw std::invalid_argument("Bridge mutation active");
         return host.read(path, args);
     }
-    if (path == "/environment" && mutations.current().toObject().value("op") == "environmentFinish") {
+    const auto returning = mutations.current().toObject().value("op");
+    if (path == "/environment" && (returning == "environmentFinish" || returning == "fileWatchdogSort")) {
         expected(args, host.profile());
         return host.read(path, args);
     }

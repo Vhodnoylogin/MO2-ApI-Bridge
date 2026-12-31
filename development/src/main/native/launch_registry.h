@@ -22,7 +22,9 @@ class Launch final {
     const QDeadlineTimer deadline;
     mutable QMutex lock;
     QList<Reference> children;
+    QJsonObject sortReceipt;
     bool sampling = false;
+    bool sealed = false;
 public:
     const Reference root;
     Launch(Target expected, Reference pin, const QString& key, const QString& binary,
@@ -30,6 +32,8 @@ public:
     bool watching() const;
     void refresh();
     QJsonObject snapshot() const;
+    qint64 confirmedExit(bool seal = false);
+    void recordSort(const QJsonObject& receipt);
     QJsonObject reply(const QJsonObject& request, bool waited) const;
 };
 
@@ -42,7 +46,8 @@ class Registry final : public QObject {
     void poll();
 public:
     Registry(const QJsonObject& settings, QObject* parent);
-    QFuture<QJsonObject> retain(const Change& change, const QJsonObject& request, Target target, Reference root);
+    QFuture<QJsonObject> retain(const Change& change, const QJsonObject& request, Target target, Reference root,
+                                const std::function<void(const Entry&)>& retained = {});
     QFuture<QJsonObject> read(const QString& boot, const QStringList& pending, const QJsonValue& busy) const;
     Reference find(const QString& key) const;
     bool owns(quint32 pid, const QJsonObject& body) const;

@@ -1,13 +1,17 @@
 #pragma once
 #include "environment_host.h"
 #include "process_tree.h"
+namespace bridge::process { class Launch; }
 
 
 namespace bridge::environment {
+namespace watchdog { class Files; }
 // One process-bound lease. Only a matching restore may release a blocked
 // record. A failed read can never grant the caller permission to launch.
 class Service final : public QObject {
     struct Assignment;
+    struct Sorting;
+    std::shared_ptr<Sorting> sorting;
     using Ticket = std::shared_ptr<Assignment>;
     using Writer = std::optional<Change>;
     Adapter ui;
@@ -20,6 +24,8 @@ class Service final : public QObject {
     bool inspecting = false;
 
     void follow(const Ticket& ticket, int stable);
+    void watch(const std::shared_ptr<Sorting>& job);
+    void sorted(const std::shared_ptr<Sorting>& job, QJsonObject result, const QString& error = {});
     void finish(const Ticket& ticket, const MutationGate::Hold& hold);
     void check(const Ticket& ticket, const Writer& writer) const;
     QJsonObject status(const Ticket& ticket, QString state, QJsonObject evidence = {}) const;
@@ -37,8 +43,11 @@ class Service final : public QObject {
 public:
     Service(Adapter adapter, const SessionOptions& options, QObject* parent);
     void noteDispatch(const Change& change, const process::Reference& process) noexcept;
+    void sortAfterExit(std::shared_ptr<watchdog::Files> files, const std::shared_ptr<process::Launch>& launch,
+                       QMainWindow* main, std::function<bool()> unchanged);
     bool returning() const;
     bool owned() const { return bool(current); }
+    bool reserved() const { return owned() || returning(); }
     QFuture<QJsonObject> read(const QJsonObject& query);
     QFuture<QJsonObject> authorize(const Change& change, const QJsonObject& request);
     QFuture<QJsonObject> apply(const Change& change);

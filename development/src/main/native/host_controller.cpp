@@ -1,4 +1,5 @@
 #include "host_controller.h"
+#include "watchdog.h"
 #include "organizer_lists.h"
 #include "window_info.h"
 #include "request_values.h"
@@ -15,6 +16,7 @@
 #include <iplugingame.h>
 #include <QAction>
 #include <QApplication>
+#include <QDir>
 #include <QMessageBox>
 #include <QPushButton>
 
@@ -77,13 +79,35 @@ QFuture<QJsonObject> HostController::run(const Change& change, int timeout) {
         auto stopped = refusal(pingHost(host, window, hooks).value("busy"), "op.run", messages);
         if (!stopped.isNull()) return QtFuture::makeReadyValueFuture(stopped.toObject());
         process::Target target(game->binaryName(), game->gameDirectory().absolutePath());
+        std::shared_ptr<environment::watchdog::Files> outputs;
+        QString expected;
+        if (environmentService && host.isPluginEnabled(environment::Watchdog)) {
+            const auto layout = environment::capture(host, window, change.instance, change.boot);
+            const auto preview = programs::preview(request, layout.menu.read(), QJsonValue::Null);
+            expected = QDir::toNativeSeparators(preview.value("effectiveBinary").toString());
+            if (!target.role(expected).isEmpty()) {
+                change.record->stage("checkFileWatchdog");
+                outputs = std::make_shared<environment::watchdog::Files>(layout, change.args.value("leaseId").toString());
+                change.check();
+                change.requireProfile(host.profileName());
+            }
+        }
         QStringList args;
         for (const auto& arg : request.value("args").toArray()) args.append(arg.toString());
         change.record->stage("startApplication");
+        const auto epoch = hooks.runGeneration() + 1;
         auto handle = hooks.start(host, request.value("binary").toString(), args, request.value("cwd").toString());
         auto pin = process::Reference::accept(handle);
         if (environmentService) environmentService->noteDispatch(change, pin);
-        return launches->retain(change, request, std::move(target), std::move(pin));
+        return launches->retain(change, request, std::move(target), std::move(pin),
+            [this, outputs, expected, epoch](const std::shared_ptr<process::Launch>& launch) {
+                if (!outputs || !launch->root.handle) return;
+                const bool matches = launch->root.identity.known() &&
+                    !launch->root.identity.path.compare(expected, Qt::CaseInsensitive);
+                environmentService->sortAfterExit(outputs, launch, window, [this, matches, epoch] {
+                    return matches && hooks.runGeneration() == epoch && !quitting;
+                });
+            });
     };
     if (environmentService && (environmentService->owned() || change.args.contains("leaseId"))) {
         return environmentService->authorize(change, request).then(this, [start](const QJsonObject& proof) {
@@ -122,6 +146,8 @@ Host HostController::bind(const HostConfig& config) {
                         {"/plugins/state", "pluginState"}, {"/plugins/order", "pluginOrder"}, {"/install","install"}};
     if (environmentService) environment::routes(bindings);
     bindings.write = [this, installer, values=config.values](const Change& change) -> QFuture<QJsonObject> {
+        if (environmentService && environmentService->returning() && !change.route.startsWith("/environment/"))
+            return QtFuture::makeReadyValueFuture(QJsonObject{{"applied", false}, {"reason", "environmentReturnPending"}});
         if (change.route == "/run") return run(change, values.value("timeouts").toObject().value("runWait").toInt(3600));
         if (change.route.startsWith("/environment/")) return environmentService->apply(change);
         if (environmentService && environmentService->owned())
@@ -158,11 +184,11 @@ Host HostController::bind(const HostConfig& config) {
     bindings.activity = [this] { return downloads->snapshot(); };
     bindings.refreshDownloads = [this] { downloads->refresh(); };
     bindings.canClose = [this] {
-        return !quitting && (!environmentService || !environmentService->owned()) && window && window->isEnabled() && !QApplication::activeModalWidget() &&
+        return !quitting && (!environmentService || !environmentService->reserved()) && window && window->isEnabled() && !QApplication::activeModalWidget() &&
                !QApplication::activePopupWidget();
     };
     bindings.closeWindow = [this] { if (window && !quitting) window->close(); };
-    bindings.read = [this, archives, installer, updateChecks, boot=config.options.boot, budget=config.verifyBytes, timeout=config.verifyMs, values=config.values](const QString& path, const QJsonObject& args) {
+    bindings.read = [this, archives, installer, updateChecks, observe=bindings.ping, boot=config.options.boot, budget=config.verifyBytes, timeout=config.verifyMs, values=config.values](const QString& path, const QJsonObject& args) {
         if (path == "/updates") return updateChecks->run(updates::capture(host,args,values,messages));
         if (path == "/api") return QtFuture::makeReadyValueFuture(interfaces(host));
         if (path == "/environment") return environmentService->read(args);
@@ -208,7 +234,7 @@ Host HostController::bind(const HostConfig& config) {
             });
         }
         if (path == "/procs") {
-            const auto ping = pingHost(host, window, hooks);
+            const auto ping = observe();
             return launches->read(boot, hooks.pendingLaunches(), ping.value("busy"));
         }
         if (path == "/snapshot") return QtFuture::makeReadyValueFuture(reader->snapshot());
@@ -259,6 +285,8 @@ void HostController::start() {
             environmentService = std::make_unique<environment::Service>(
                 environment::organizerAdapter(host, window, hooks, *reader, config), options, this);
             environment::capabilities(options, game);
+            if (host.isPluginEnabled(environment::Watchdog))
+                options.capabilities.insert("fileWatchdogSort", environment::watchdog::Schema);
         }
         launches = std::make_unique<process::Registry>(config.values, this);
         session = std::make_unique<Session>(options, bind(config), hooks.mutations, hooks.events, this);
@@ -323,9 +351,9 @@ void HostController::display() {
     box.setText(messages("dialog.listening", {{"port", QString::number(port)}, {"token", full.location()},
                                              {"state", messages("dialog.running")}}));
     auto* halt = box.addButton(messages("dialog.stopButton"), QMessageBox::DestructiveRole);
-    halt->setEnabled(hooks.mutations.readable() && (!environmentService || !environmentService->owned()));
+    halt->setEnabled(hooks.mutations.readable() && (!environmentService || !environmentService->reserved()));
     box.addButton(QMessageBox::Close);
     box.exec();
-    if (box.clickedButton() == halt && hooks.mutations.readable() && (!environmentService || !environmentService->owned())) stop();
+    if (box.clickedButton() == halt && hooks.mutations.readable() && (!environmentService || !environmentService->reserved())) stop();
 }
 }

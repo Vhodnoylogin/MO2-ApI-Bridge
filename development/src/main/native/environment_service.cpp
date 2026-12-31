@@ -1,4 +1,8 @@
 #include "environment_service.h"
+#include "launch_registry.h"
+#include "watchdog.h"
+#include <QMainWindow>
+#include <QPointer>
 #include "environment_stage.h"
 #include "environment_return.h"
 #include "session.h"
@@ -61,6 +65,7 @@ struct Service::Assignment {
     Proof proof;
     process::Reference process;
     std::optional<Deployment> deployment;
+    QJsonObject sortReceipt;
     QString fault;
 };
 
@@ -86,6 +91,7 @@ QJsonObject Service::status(const Ticket& ticket, QString state, QJsonObject evi
     row.insert("state", state);
     row.insert("ready", state == "prepared" || state == "restored");
     row.insert("recoveryRequired", false);
+    if (ticket && !ticket->sortReceipt.isEmpty()) evidence.insert("fileWatchdogRun", ticket->sortReceipt);
     row.insert("evidence", evidence);
     return row;
 }
@@ -317,6 +323,11 @@ Future Service::restore(const Ticket& ticket, const Change& change) {
     auto audit = QtConcurrent::run([layout = ticket->prepared, lease = ticket->request.lease, proof = ticket->proof,
                                     calibration = ticket->profile.calibration, screenshots = ticket->profile.screenshots] {
         checkReturned(layout, lease, proof);
+        // Selecting the donor while a temporary output mod still exists
+        // lets MO2 append it to the donor's order. Refuse before switching.
+        if (layout.managers.value(Watchdog) == true)
+            for (const auto& path : watchdogNames(layout))
+                require(!folder(path), "Temporary File Watchdog output needs recovery before profile return");
         if (calibration) calibration->checkSource();
         if (screenshots) screenshots->checkFiles(false);
     }).then(this, [this, ticket, change] {
@@ -472,7 +483,101 @@ Future Service::apply(const Change& change) {
     } catch (...) { return done(blocked({}, reason(), false)); }
 }
 
-bool Service::returning() const { return current && current->deployment.has_value(); }
+bool Service::returning() const { return sorting || (current && current->deployment.has_value()); }
+
+struct Service::Sorting {
+    std::shared_ptr<watchdog::Files> files;
+    std::shared_ptr<process::Launch> launch;
+    QPointer<QMainWindow> main;
+    std::function<bool()> unchanged;
+    Ticket ticket;
+    int stable = 0;
+    QDeadlineTimer deadline{QDeadlineTimer::Forever};
+};
+
+void Service::sortAfterExit(std::shared_ptr<watchdog::Files> files, const std::shared_ptr<process::Launch>& launch,
+                            QMainWindow* main, std::function<bool()> unchanged) {
+    auto job = std::make_shared<Sorting>(Sorting{files, launch, main, std::move(unchanged), current});
+    sorting = job;
+    QJsonObject receipt{{"schema", watchdog::Schema}, {"state", "pending"}, {"profile", files->host.profile},
+                        {"verified", false}};
+    launch->recordSort(receipt);
+    if (current) current->sortReceipt = receipt;
+    QTimer::singleShot(250, this, [this, job] { watch(job); });
+}
+
+void Service::sorted(const std::shared_ptr<Sorting>& job, QJsonObject result, const QString& error) {
+    if (sorting != job) return;
+    if (!error.isEmpty()) {
+        result.insert("state", "blocked");
+        result.insert("verified", false);
+        result.insert("reason", error);
+        result.insert("recoveryRequired", true);
+        if (job->ticket) {
+            job->ticket->fault = error;
+            job->ticket->deployment.reset();
+            job->ticket->process = {};
+        }
+    }
+    result.insert("schema", watchdog::Schema);
+    result.insert("profile", job->files->host.profile);
+    job->launch->recordSort(result);
+    if (job->ticket) job->ticket->sortReceipt = result;
+    sorting.reset();
+}
+
+void Service::watch(const std::shared_ptr<Sorting>& job) {
+    if (sorting != job) return;
+    try {
+        require(job->main && job->ticket == current && job->unchanged(), "File Watchdog launch context changed");
+        const auto end = job->launch->confirmedExit();
+        require(end >= 0, "Cannot verify the File Watchdog process family");
+        if (end && ui.idle()) {
+            if (job->deadline.isForever()) job->deadline.setRemainingTime(15000);
+            ++job->stable;
+        } else job->stable = 0;
+        require(!job->deadline.hasExpired(), "MO2 did not settle after File Watchdog launch");
+        if (job->stable >= 4) {
+            auto hold = ui.mutations.acquire("fileWatchdogSort", boot);
+            if (hold && job->launch->confirmedExit(true) == end) {
+                auto check = [this, job, hold, end] {
+                    require(job->main && job == sorting && current == job->ticket && job->unchanged() &&
+                            ui.mutations.active(hold, boot) && job->launch->confirmedExit() == end &&
+                            job->files->host.sameHost(ui.sample()), "File Watchdog session changed");
+                };
+                check();
+                auto inputs = QtConcurrent::run([job, end] {
+                    return job->files->collect(job->launch->root.identity.born, end);
+                });
+                (void)inputs.then(this, [this, job, check](QFuture<bool> result) {
+                    try {
+                        const bool needed = result.result();
+                        check();
+                        require(ui.idle(), "Host became busy during File Watchdog scan");
+                        if (!needed) {
+                            sorted(job, {{"state","noOutput"}, {"verified",true}});
+                            return;
+                        }
+                        const auto receipt = watchdog::invoke(job->main, *job->files, check);
+                        // FW asks MO2 to rebuild the VFS after its dialog
+                        // closes. Keep the same reservation through that
+                        // refresh, including for an otherwise passive lease.
+                        (void)settled().then(this, [this, job, check, receipt](bool idle) {
+                            try {
+                                require(idle && job->unchanged() && ui.profile() == job->files->host.profile,
+                                        "MO2 did not settle after File Watchdog refresh");
+                                if (job->ticket) check();
+                                sorted(job, receipt);
+                            } catch (...) { sorted(job, receipt, reason()); }
+                        });
+                    } catch (...) { sorted(job, {}, reason()); }
+                });
+                return;
+            }
+        }
+        QTimer::singleShot(250, this, [this, job] { watch(job); });
+    } catch (...) { sorted(job, {}, reason()); }
+}
 
 void Service::noteDispatch(const Change& change, const process::Reference& process) noexcept {
     auto ticket = current;
@@ -498,7 +603,7 @@ void Service::follow(const Ticket& ticket, int stable) {
     try {
         const auto live = ticket->process.alive();
         require(live.isBool(), "Process status lost before deployment return");
-        if (live == false && ui.idle()) {
+        if (!sorting && live == false && ui.idle()) {
             const auto process = ticket->process.observe();
             require(process.same(ticket->process.identity) && process.exited > 0, "Loader exit not confirmed");
             if (++stable >= 4) {
@@ -578,11 +683,11 @@ Future Service::authorize(const Change& change, const QJsonObject& request) {
 QJsonObject Service::waiting(const Ticket& ticket, const QJsonObject& observation) const {
     if (!ticket->fault.isEmpty() || ui.profile() != ticket->profile.name)
         return blocked(ticket, "The save lease needs recovery", true);
-    const auto phase = !ui.idle() ? "running" : returning() ? "restoring" : "awaitingCheckpoint";
+    const auto phase = returning() ? "restoring" : !ui.idle() ? "running" : "awaitingCheckpoint";
     auto saves = observation.isEmpty() ? ticket->profile.ownedSaves->receipt() : observation;
     if (observation.isEmpty()) saves.insert("probeVerified", false);
     auto out = status(ticket, phase, {{"profile", QJsonObject{{"ownedSaves", saves}}}});
-    out.insert("reason", "saveCheckpointPending");
+    out.insert("reason", returning() ? "deploymentReturnPending" : "saveCheckpointPending");
     return out;
 }
 

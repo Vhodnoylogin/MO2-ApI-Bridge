@@ -79,11 +79,11 @@ Launch::Launch(Target expected, Reference pin, const QString& key, const QString
 
 bool Launch::watching() const {
     QMutexLocker guard(&lock);
-    return root.identity.known() && !target.images.isEmpty() && children.size() < limit && !deadline.hasExpired();
+    return !sealed && root.identity.known() && !target.images.isEmpty() && children.size() < limit && !deadline.hasExpired();
 }
 void Launch::refresh() {
     QMutexLocker guard(&lock);
-    if (sampling || !root.identity.known() || target.images.isEmpty() || children.size() >= limit) return;
+    if (sealed || sampling || !root.identity.known() || target.images.isEmpty() || children.size() >= limit) return;
     sampling = true;
     auto parents = children;
     parents.prepend(root);
@@ -97,11 +97,38 @@ void Launch::refresh() {
     sampling = false;
 }
 
+// The loader can exit long before the game. Keep every retained handle
+// authoritative. A process name disappearing alone cannot start a sort.
+qint64 Launch::confirmedExit(bool seal) {
+    QMutexLocker guard(&lock);
+    if (sampling) return 0;
+    if (children.size() >= limit || target.role(root.identity.path).isEmpty()) return -1;
+    auto family = children;
+    family.prepend(root);
+    qint64 result = 0;
+    for (const auto& item : family) {
+        const auto alive = item.alive();
+        if (alive == true) return 0;
+        const auto final = item.observe();
+        if (alive != false || !final.same(item.identity) || final.exited < final.born) return -1;
+        result = qMax(result, final.exited);
+    }
+    if (seal) sealed = true;
+    return result;
+}
+
+void Launch::recordSort(const QJsonObject& receipt) {
+    QMutexLocker guard(&lock);
+    sortReceipt = receipt;
+}
+
 QJsonObject Launch::snapshot() const {
     QMutexLocker guard(&lock);
     const auto retained = children;
+    const auto receipt = sortReceipt;
     guard.unlock();
     auto out = metadata;
+    if (!receipt.isEmpty()) out.insert("fileWatchdog", receipt);
     QJsonArray games, loadersFound;
     const auto role = target.role(root.identity.path);
     const auto card = root.card(!role.isEmpty());
@@ -153,12 +180,14 @@ void Registry::poll() {
     });
     if (!observer.isActive()) observer.start();
 }
-QFuture<QJsonObject> Registry::retain(const Change& change, const QJsonObject& request, Target target, Reference root) {
+QFuture<QJsonObject> Registry::retain(const Change& change, const QJsonObject& request, Target target, Reference root,
+                                     const std::function<void(const Entry&)>& retained) {
     const auto key = change.boot + ":p" + QString::number(entries.size() + 1);
     auto entry = std::make_shared<Launch>(std::move(target), std::move(root), key, request.value("binary").toString(),
                                           change.record->id, change.args, limit, duration);
     entries.insert(key, entry);
     change.record->attachLaunch([entry] { return entry->snapshot(); });
+    if (retained) retained(entry);
     if (entry->watching()) poll();
     if (!request.value("wait").toBool() || !entry->root.handle)
         return QtFuture::makeReadyValueFuture(entry->reply(request, false));

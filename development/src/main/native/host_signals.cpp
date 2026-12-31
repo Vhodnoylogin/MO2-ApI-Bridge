@@ -54,7 +54,10 @@ HostSignals::HostSignals(MOBase::IOrganizer& host, QObject* parent) : QObject(pa
         return registered;
     });
     bind("onProfileChanged", [&] { return host.onProfileChanged(
-        [add](MOBase::IProfile*, MOBase::IProfile*) { add("profiles.changed"); }); });
+        [add, self](MOBase::IProfile*, MOBase::IProfile*) {
+            if (self) ++self->runEpoch;
+            add("profiles.changed");
+        }); });
     bind("onProfileCreated", [&] { return host.onProfileCreated(
         [add](MOBase::IProfile*) { add("profiles.created"); }); });
     bind("onProfileRemoved", [&] { return host.onProfileRemoved(
@@ -65,6 +68,7 @@ HostSignals::HostSignals(MOBase::IOrganizer& host, QObject* parent) : QObject(pa
         if (self) {
             QMutexLocker guard(&self->lock);
             auto& item = self->launched[path];
+            ++self->runEpoch;
             ++item.count;
             item.mine = item.mine && self->starting;
             ++self->revision;
@@ -75,6 +79,7 @@ HostSignals::HostSignals(MOBase::IOrganizer& host, QObject* parent) : QObject(pa
         if (self) {
             QMutexLocker guard(&self->lock);
             if (--self->launched[path].count <= 0) self->launched.remove(path);
+            ++self->runEpoch;
             ++self->revision;
         }
     });
@@ -89,6 +94,7 @@ QStringList HostSignals::pendingLaunches() {
 void HostSignals::resetLaunches() {
     QMutexLocker guard(&lock);
     launched.clear();
+    ++runEpoch;
     ++revision;
 }
 
