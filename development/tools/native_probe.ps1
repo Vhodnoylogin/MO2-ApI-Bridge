@@ -34,6 +34,10 @@ try {
     $native = "$src/../../main/native"
     cl.exe @flags @includes "-I$native" "$src\plugins.cpp" "$native\saved_plugins.cpp" @libs
     if ($LASTEXITCODE) { throw 'Plugin test compilation failed' }
+    cl.exe @flags @includes "-I$native" /MP /c "$native\download_state.cpp" "$native\download_channel.cpp" "$src\channel.cpp"
+    if ($LASTEXITCODE) { throw 'Channel compilation failed' }
+    cl.exe /nologo channel.obj download_state.obj download_channel.obj @libs
+    if ($LASTEXITCODE) { throw 'Channel link failed' }
     $env:Path = "$hostDir;$hostDir\dlls;$env:Path"
     .\load.exe .\probe_BRIDGE.dll .\probe_RESEARCH.dll .\probe_INSTALLER.dll
     if ($LASTEXITCODE) { throw "Load test failed $LASTEXITCODE" }
