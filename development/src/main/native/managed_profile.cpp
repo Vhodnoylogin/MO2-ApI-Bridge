@@ -185,7 +185,6 @@ void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun)
     // An unexpected new save must stop a launch or profile removal. It must
     // not prevent returning an already deployed Root Builder copy after exit.
     if (beforeRun) {
-        checkOverrides();
         if (fixture) fixture->check();
         else if (ownedSaves) ownedSaves->check();
         else require(research::children(join(path, "saves")).isEmpty(), "Unexpected saves in new profile");
@@ -218,7 +217,7 @@ void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun)
         }
         require(pos == expected.size(), "Original mod order lost in copied profile");
     }
-    verifyPreferences(lease);
+    verifyPreferences(lease, beforeRun);
 }
 QJsonObject TestProfile::receipt() const {
     QJsonObject out{{"testProfile", name}, {"originalProfile", original}, {"sourceOrder", donor},
@@ -263,7 +262,7 @@ void TestProfile::discard(const Layout& host, const SaveFixture::Claim& claim, c
             require(*remainingDocuments == documents, "Test documents changed during interrupted cleanup");
         } else {
             if (files.contains("skyrimprefs.ini") && (!activationHand || files.contains("skyrim.ini")))
-                checkOverrides();
+                verifyOverrideReturn();
             checkSaveBackup(path, localSavePath);
             verifyTweaks();
             remainingDocuments = documents;

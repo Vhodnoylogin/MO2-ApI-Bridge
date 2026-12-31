@@ -1,15 +1,62 @@
 #include "managed_profile.h"
 #include "game_preferences.h"
-#include "guarded_file.h"
 #include "host_files.h"
-#include <QSettings>
+#include <vector>
 #include <QUrl>
 
 namespace bridge::environment {
 namespace {
-constexpr auto MoSaveAlias = "__MO_Saves\\";
+const QString MoSaveAlias = "__MO_Saves\\";
 using Overrides = QMap<QString, QString>;
+const Overrides AutoSaves{{"bSaveOnPause", "0"}, {"bSaveOnTravel", "0"}, {"bSaveOnWait", "0"}, {"bSaveOnRest", "0"}};
 const QStringList WandFiles{"skyrim.ini", "skyrimprefs.ini"};
+
+using ReadLocks = std::vector<std::unique_ptr<disk::ReadLock>>;
+QMap<QString, QByteArray> readPreferences(const QString& path, ReadLocks* locks = nullptr) {
+    QMap<QString, QByteArray> inputs;
+    for (const auto& leaf : GameIni) {
+        const auto file = join(path, leaf);
+        if (locks) {
+            locks->push_back(std::make_unique<disk::ReadLock>(file));
+            if (!locks->back()->missing()) inputs.insert(leaf, readFile(file));
+        } else if (const auto raw = optional(file)) inputs.insert(leaf, *raw);
+    }
+    return inputs;
+}
+
+void verifyIsolation(const QMap<QString, QByteArray>& inputs, const Lease& lease, const QString& localSavePath) {
+    // QSettings collapses repeated keys, interprets backslashes and misses
+    // overrides outside Main. Inspect every relevant game assignment.
+    static const auto autoKeys = [] {
+        QSet<QString> keys;
+        for (const auto& key : AutoSaves.keys()) keys.insert(key.toLower());
+        return keys;
+    }();
+    for (const auto& leaf : GameIni) {
+        QSet<QString> seen;
+        gamePreferences(inputs.value(leaf), [](const QString&) {},
+          [&](const QString& section, const QString& key, QStringView value) {
+            if (autoKeys.contains(key)) {
+                require(value == u"0" || value.compare(u"false", Qt::CaseInsensitive) == 0,
+                        "Autosaves enabled or ambiguous in " + leaf + ": " + key);
+            } else if (key == "slocalsavepath") {
+                require(section == "general" && (value == MoSaveAlias || value == localSavePath),
+                        "Unexpected save path in " + leaf);
+            } else if (key == "busemygamesdirectory" || (!lease.vr() && key == "balwaysactive")) {
+                require(section == "general" && (value == u"1" || value.compare(u"true", Qt::CaseInsensitive) == 0),
+                        "Profile setting changed in " + leaf + ": " + key);
+            } else return;
+            const auto id = section + '/' + key;
+            require(!seen.contains(id), "Duplicate profile setting in " + leaf + ": " + key);
+            seen.insert(id);
+        }, PreferenceEncoding::AsciiControls);
+        if (leaf == "skyrimprefs.ini")
+            for (const auto& key : autoKeys)
+                require(seen.contains("main/" + key), "Missing autosave setting: " + key);
+        if (!lease.vr() && (leaf == "skyrim.ini" || leaf == "skyrimcustom.ini"))
+            require(seen.contains("general/balwaysactive"), "Missing bAlwaysActive in " + leaf);
+    }
+}
 
 void verifyWands(const QMap<QString, QByteArray>& inputs) {
     for (const auto& leaf : GameIni) {
@@ -102,14 +149,13 @@ void TestProfile::projectPreferences(QMap<QString, QByteArray>& inputs, const La
     }
     inputs["settings.ini"] = settings(inputs.value("settings.ini"), {{"LocalSaves","true"}, {"LocalSettings","true"}});
     if (host.managers.value(Watchdog) == true) inputs["settings.ini"] = detachWatchdog(inputs.value("settings.ini"));
-    const Overrides autoSaves{{"bSaveOnPause", "0"}, {"bSaveOnTravel", "0"}, {"bSaveOnWait", "0"}, {"bSaveOnRest", "0"}};
     if (calibration) {
         require(lease.virtualVr(), "Calibration requires a virtual VR profile");
         calibration->remember(inputs);
     }
     if (screenshots) screenshots->checkSettings(inputs, false);
     auto& preferences = inputs["skyrimprefs.ini"];
-    preferences = settings(preferences, autoSaves, "Main");
+    preferences = settings(preferences, AutoSaves, "Main");
     if (screenshots) preferences = settings(preferences, screenshots->settings(), "Display");
     if (calibration) preferences = settings(preferences, calibration->settings(), "VR");
     localSavePath = join(path, "saves") + "\\";
@@ -135,6 +181,7 @@ void TestProfile::projectPreferences(QMap<QString, QByteArray>& inputs, const La
         }
         verifyWands(inputs);
     }
+    verifyIsolation(inputs, lease, localSavePath);
     if (calibration) calibration->record(inputs.value("skyrimprefs.ini"));
     if (screenshots) screenshots->checkSettings(inputs, true);
 }
@@ -151,40 +198,22 @@ void TestProfile::checkWandSource(const Layout& host) const {
     }
 }
 
-void TestProfile::checkOverrides() const {
-    if (!screenshots && !activationHand && !calibration) return;
-    QMap<QString, QByteArray> inputs;
-    for (const auto& leaf : GameIni) {
-        if (!screenshots && !activationHand && leaf != "skyrimprefs.ini") continue;
-        if (const auto raw = optional(join(path, leaf))) inputs.insert(leaf, *raw);
-    }
+void TestProfile::checkOverrides(const QMap<QString, QByteArray>& inputs) const {
     if (activationHand) verifyWands(inputs);
     if (screenshots) screenshots->checkSettings(inputs, true);
     if (calibration) calibration->checkPreferences(inputs.value("skyrimprefs.ini"));
 }
 
-void TestProfile::verifyPreferences(const Lease& lease) const {
-    auto setting = [&](const QString& file, const QString& option, bool expected) {
-        const auto p = join(path, file);
-        const disk::ReadLock held(p);
-        QSettings ini(p, QSettings::IniFormat);
-        ini.setFallbacksEnabled(false);
-        require(!held.missing() && disk::settingBool(ini.value(option)) == expected &&
-                ini.status() == QSettings::NoError, "Profile setting changed: " + option);
-    };
-    for (const auto* key : {"bSaveOnPause","bSaveOnTravel","bSaveOnWait","bSaveOnRest"})
-        setting("skyrimprefs.ini", QString("Main/") + key, false);
-    if (!lease.vr())
-        for (const auto* file : {"skyrim.ini","skyrimcustom.ini"}) setting(file, "bAlwaysActive", true);
-    for (const auto* file : {"skyrim.ini","skyrimcustom.ini","skyrimvr.ini"}) {
-        const auto data = optional(join(path, file));
-        if (!data) continue;
-        for (const auto& row : data->split('\n')) {
-            const auto pair = row.split('=');
-            if (pair.first().trimmed().toLower() == "slocalsavepath")
-                require(pair.size() == 2 && (pair[1].trimmed() == MoSaveAlias || pair[1].trimmed() == localSavePath.toUtf8()),
-                        "Unexpected save path in test profile");
-        }
-    }
+void TestProfile::verifyOverrideReturn() const {
+    if (screenshots || activationHand || calibration) checkOverrides(readPreferences(path));
+}
+
+void TestProfile::verifyPreferences(const Lease& lease, bool beforeRun) const {
+    // Hold all five inputs across verification. During discard the caller
+    // already owns exclusive file claims and cannot reopen a read lock.
+    ReadLocks held;
+    const auto inputs = readPreferences(path, &held);
+    verifyIsolation(inputs, lease, localSavePath);
+    if (beforeRun) checkOverrides(inputs);
 }
 }

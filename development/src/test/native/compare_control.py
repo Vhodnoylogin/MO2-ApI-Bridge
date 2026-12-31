@@ -191,6 +191,69 @@ def lifecycle(api, first, profiles, edition):
     print(edition, 'HTTP isolation, VFS rollback, replay, launch preconditions, late save and recovery OK')
 
 
+def preferences(api, first, profiles, edition):
+    # Only the throwaway model's files are changed. Exercise every INI read
+    # by the game, including optional tweaks and the secondary SaveGame keys.
+    source, target = 'Isolation', 'Autotest-20261231-190409-1ca1ae'
+    donor, folder = profiles/source, profiles/target
+    donor.mkdir()
+    for name in ('modlist.txt', 'plugins.txt', 'loadorder.txt'):
+        (donor/name).write_bytes(b'# fixture\n')
+    (donor/'skyrim.ini').write_bytes(b'[General]\nsLocalSavePath=old\\\n')
+    (donor/'skyrimcustom.ini').write_bytes(b'[General]\n; local note \xdf\n')
+    (donor/'skyrimvr.ini').write_bytes(b'; no override\n')
+    (donor/'skyrimprefs.ini').write_bytes(b'\xef\xbb\xbf[SaveGame]\rbSaveOnTravel=1\r')
+    tweaks = donor/'initweaks.ini'
+    request = dict(sourceProfile=source, testProfile=target, runtime='se' if edition == 'se' else 'vr-hardware')
+    for raw in (b'[General]\nsLocalSavePath=elsewhere\\\n', b'[SaveGame]\rbSaveOnWait=1\r'):
+        tweaks.write_bytes(raw)
+        before = contents(profiles)
+        refused = api('environment/prepare', dict(body(first), **request))
+        assert not refused['ready'] and not refused['recoveryRequired'] and not folder.exists()
+        assert 'initweaks.ini' in refused['error'], refused.get('error')
+        assert contents(profiles) == before
+    tweaks.write_bytes(b'[Other]\nignored=foo;bar\n')
+    before = contents(profiles)
+    row = api('environment/prepare', dict(body(first), **request))
+    assert row['ready'], row.get('error')
+    lease = row['leaseId']
+    try:
+        assert b'sLocalSavePath=__MO_Saves\\' in (folder/'skyrim.ini').read_bytes()
+        assert b'bSaveOnTravel=0' in (folder/'skyrimprefs.ini').read_bytes()
+        assert b'\xdf' in (folder/'skyrimcustom.ini').read_bytes()
+        cases = [
+            ('skyrim.ini', b'; comment\rsLocalSavePath=elsewhere\\\r'),
+            ('skyrimprefs.ini', b'[General]\nsLocalSavePath=elsewhere\\\n'),
+            ('skyrimcustom.ini', b'[General]\nbUseMyGamesDirectory=0\n'),
+            ('skyrimvr.ini', b'[General]\nSLOCALSavePath = elsewhere\\\n'),
+            ('initweaks.ini', b'[General] ; override\rsLocalSavePath=elsewhere\\\r'),
+            ('initweaks.ini', b'[Main]\rbsaveonrest=1\r'),
+            ('initweaks.ini', b'\x00sLocalSavePath=elsewhere\\\n'),
+            ('skyrimprefs.ini', b'[SaveGame]\nbSaveOnPause=1\n'),
+            ('skyrimprefs.ini', b'[Main]\nbSaveOnWait=1\nbSaveOnWait=0\n'),
+            ('skyrimprefs.ini', b'bsaveonrest=false\n'),
+        ]
+        if edition == 'se':
+            cases.append(('skyrimcustom.ini', b'[General]\nbAlwaysActive=0\nbAlwaysActive=1\n'))
+        with (folder/'skyrimprefs.ini').open('r+b'):
+            assert not api('test/authorize', body(first, target, lease))['ready']
+        for name, suffix in cases:
+            p = folder/name
+            raw = p.read_bytes()
+            try:
+                p.write_bytes(raw + suffix)
+                for result in (api('environment'), api('test/authorize', body(first, target, lease))):
+                    assert result['state'] == 'blocked' and result['recoveryRequired'], (name, suffix, result.get('error'))
+                    assert not result['ready'] and not result['evidence']['profileReady']
+            finally:
+                p.write_bytes(raw)
+        assert api('test/authorize', body(first, target, lease))['ready']
+    finally:
+        restored = api('environment/restore', body(first, target, lease))
+        assert restored['ready'] and contents(profiles) == before
+    print(edition, 'private save paths, legacy comments and autosave overrides,', len(cases), 'late changes refused')
+
+
 def reduction(api, first, profiles, edition):
     before = contents(profiles)
     target = 'Autotest-20261231-190104-01feaf'
@@ -295,6 +358,7 @@ if __name__ == '__main__':
     for edition in ('se', 'vr'):
         with running(executable, edition) as (api, port, token, first, profiles):
             lifecycle(api, first, profiles, edition)
+            preferences(api, first, profiles, edition)
             reduction(api, first, profiles, edition)
             if len(sys.argv) > 2:
                 client_check(api, port, token, first, profiles, edition)

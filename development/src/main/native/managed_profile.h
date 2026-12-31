@@ -26,9 +26,10 @@ class TestProfile {
     std::optional<research::FileStamp> generatedTweaks;
     void verifyTweaks() const;
     void projectPreferences(QMap<QString, QByteArray>& inputs, const Layout& host, const Lease& lease);
-    void verifyPreferences(const Lease& lease) const;
+    void verifyPreferences(const Lease& lease, bool beforeRun) const;
     void checkWandSource(const Layout& host) const;
-    void checkOverrides() const;
+    void checkOverrides(const QMap<QString, QByteArray>& inputs) const;
+    void verifyOverrideReturn() const;
 public:
     QString name, original;
     bool activationHand = false;

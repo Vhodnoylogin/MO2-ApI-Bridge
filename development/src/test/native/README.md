@@ -207,6 +207,13 @@ directory and refuses to remove replacement entries under the same names.
 An independent NTFS probe checks a held ancestor and rejects junctions at
 the source and destination.
 
+The control test also changes save paths, background activation and
+autosave settings in a private profile between preparation and authorization.
+It checks five game INIs, including overrides in SaveGame, mixed line
+endings, duplicate keys, an open writer and a legacy comment. Both status
+and launch authorization must refuse conflicting values. A normal recheck
+must succeed again after restoring the verified input.
+
 ### Optional profile and resource requests
 
 The offline build also runs `compare_resources.py`, `compare_saves.py`
