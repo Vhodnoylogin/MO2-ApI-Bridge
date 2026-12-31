@@ -292,10 +292,15 @@ std::optional<QByteArray> readOptional(const QString& path, int limit) {
     return readLocalFile(path, limit, nullptr);
 }
 
-QString verifiedDigest(const QString& path, const FileStamp& expected, const QDeadlineTimer& deadline) {
+QString verifiedDigest(const QString& path, const FileStamp& expected, const QDeadlineTimer& deadline, QByteArray* capture) {
     QCryptographicHash hash(QCryptographicHash::Sha256);
-    if (!readLocalFile(path, expected.size, &hash, &expected, &deadline) || deadline.hasExpired())
-        fail("Could not verify input", path);
+    auto bytes = readLocalFile(path, expected.size, capture ? nullptr : &hash, &expected, &deadline);
+    if (!bytes || deadline.hasExpired()) fail("Could not verify input", path);
+    if (capture) {
+        hash.addData(*bytes);
+        if (deadline.hasExpired()) fail("Could not verify input", path);
+        *capture = std::move(*bytes);
+    }
     return QString::fromLatin1(hash.result().toHex());
 }
 

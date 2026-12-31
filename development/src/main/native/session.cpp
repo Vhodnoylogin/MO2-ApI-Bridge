@@ -75,8 +75,6 @@ quint16 Session::start(http::Settings settings, quint16 firstPort, int attempts)
         settings.get.insert("/snapshot", Research);
         settings.post.insert("/vfs/lookup", Research);
         settings.post.insert("/vfs/verify", Research);
-    }
-    if (host.read) {
         settings.get.insert(host.queries);
         settings.post.insert(host.fresh);
     }
@@ -153,7 +151,13 @@ ResearchBoundary Session::boundary(const QJsonObject& body) const {
 QFuture<QJsonObject> Session::nativeRead(QString path, QJsonObject args) {
     if (!host.read) throw std::invalid_argument("Organizer reads unavailable");
     const auto before = boundary(args);
-    if (path.startsWith("/vfs/")) {
+    if (path == "/runtime/dll") {
+        const auto member = args.value("path").toString().replace('\\', '/');
+        if (!member.startsWith("skse/plugins/", Qt::CaseInsensitive) || !member.endsWith(".dll", Qt::CaseInsensitive))
+            throw std::invalid_argument("Expected SKSE/Plugins/*.dll");
+        args.insert("paths", QJsonArray{member});
+    }
+    if (path.startsWith("/vfs/") || path == "/analyze/paths" || path == "/runtime/dll") {
         requestedPaths(args.value("paths").toArray(), options.messages, options.pathLimit);
         args.insert("expectedInstance", options.instance);
         args.insert("expectedProfile", before.profile);

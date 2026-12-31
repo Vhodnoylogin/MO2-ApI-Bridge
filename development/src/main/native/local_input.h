@@ -72,7 +72,8 @@ inline bool validMember(const QString& path) {
 QList<DirectoryEntry> children(const QString& directory);
 std::optional<QByteArray> readOptional(const QString& path, int limit = 4 * 1024 * 1024);
 QByteArray readRequired(const QString& path, int limit = 4 * 1024 * 1024);
-QString verifiedDigest(const QString& path, const FileStamp& expected, const QDeadlineTimer& deadline);
+QString verifiedDigest(const QString& path, const FileStamp& expected, const QDeadlineTimer& deadline,
+                       QByteArray* capture = nullptr);
 
 // Retain a digest, including an explicit absent value, for each input.
 // Archive payloads are hashed incrementally and are never extracted.

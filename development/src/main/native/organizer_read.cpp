@@ -1,10 +1,12 @@
 #include "organizer_read.h"
+#include "mod_observation.h"
 #include "organizer_lists.h"
 #include "host_files.h"
 #include <imodinterface.h>
 #include <iprofile.h>
 #include "plugin_graph.h"
 #include "local_input.h"
+#include "image_info.h"
 #include "text.h"
 #include <imodlist.h>
 #include <imoinfo.h>
@@ -25,21 +27,6 @@ void onMain() {
         throw std::runtime_error("Organizer access requires the Qt application thread");
 }
 
-QString orderDigest(const QJsonArray& rows) {
-    const auto json = QJsonDocument(rows).toJson(QJsonDocument::Compact);
-    QByteArray formatted;
-    formatted.reserve(json.size());
-    bool quoted = false, escaped = false;
-    for (const char c : json) {
-        formatted += c;
-        if (escaped) escaped = false;
-        else if (quoted && c == '\\') escaped = true;
-        else if (c == '"') quoted = !quoted;
-        else if (!quoted && c == ',') formatted += ' ';
-    }
-    return research::sha256(formatted);
-}
-
 struct Sample {
     QJsonObject state;
     QJsonArray files;
@@ -49,6 +36,8 @@ struct Hash {
     QString status = "file-unreadable";
     QJsonValue digest = QJsonValue::Null;
     research::FileStamp stamp{};
+    QJsonObject pe;
+    QString peError;
 };
 using Digests = QHash<QString, Hash>;
 
@@ -58,7 +47,7 @@ research::FileStamp stamp(const QString& path) {
     return research::LocalFolder(path.left(qMax<qsizetype>(slash, 3))).stamp(path.mid(slash + 1));
 }
 
-Digests hashes(const QJsonArray& files, qint64 budget, int timeoutMs) {
+Digests hashes(const QJsonArray& files, qint64 budget, int timeoutMs, bool dll) {
     const QDeadlineTimer deadline(timeoutMs, Qt::PreciseTimer);
     Digests records;
     for (const auto& file : files) {
@@ -77,8 +66,13 @@ Digests hashes(const QJsonArray& files, qint64 budget, int timeoutMs) {
             else if (result.stamp.size > budget) result.status = "byte-limit";
             else {
                 budget -= result.stamp.size;
-                result.digest = research::verifiedDigest(path, result.stamp, deadline);
+                QByteArray data;
+                result.digest = research::verifiedDigest(path, result.stamp, deadline, dll ? &data : nullptr);
                 result.status = "verified";
+                if (dll) {
+                    try { result.pe = image::headers(data); }
+                    catch (const std::invalid_argument& e) { result.peError = QString::fromUtf8(e.what()); }
+                }
             }
         } catch (const std::exception&) {
             result.status = deadline.hasExpired() ? "time-limit" : "file-unreadable";
@@ -109,7 +103,14 @@ QJsonObject verified(const Sample& before, const Sample& after, const Digests& r
                 catch (const std::exception&) { changed = true; }
             }
             row.insert("status", changed ? "file-changed" : hash.status);
-            if (!changed) row.insert("sha256", hash.digest);
+            if (!changed && hash.status == "verified") {
+                row.insert("sha256", hash.digest);
+                if (!hash.pe.isEmpty()) row.insert("pe", hash.pe);
+                if (!hash.peError.isEmpty()) {
+                    row.insert("peError", hash.peError);
+                    complete = false;
+                }
+            }
         }
         if (row.value("status") != "verified" && row.value("status") != "not-found") complete = false;
         files.append(row);
@@ -155,6 +156,12 @@ QFuture<QJsonObject> OrganizerRead::query(const QString& path, const QJsonObject
     }
     if (path == "/overwrite")
         return QtConcurrent::run(&pool, [root = host.overwritePath()] { return disk::overwrite(root); });
+    if (path == "/mod") {
+        const auto capture = inventory::card(host, instance, boot, inventory::modName(args, messages), false, messages, config);
+        return QtConcurrent::run(&pool, [capture, limit = config.value("listLimit").toInt(200)] { return capture.read(limit); });
+    }
+    if (path == "/analyze" || path == "/mod/conflicts") return analyze(args, messages, config, path == "/mod/conflicts");
+    if (path == "/analyze/paths") return analyzePaths(args, messages);
     if (path == "/mod/files") {
         const auto name = args.value("name").toString();
         if (name.isEmpty()) throw std::invalid_argument(messages("err.needName").toStdString());
@@ -199,8 +206,8 @@ QJsonObject OrganizerRead::order() const {
         pluginOrder.append(QJsonArray{name, inventory::active(list, name), list.priority(name), list.loadOrder(name)});
     return {{"serverBootId", boot}, {"instanceId", instance}, {"profile", host.profileName()},
             {"profilePath", QDir::toNativeSeparators(QDir::cleanPath(host.profilePath()))},
-            {"modCount", qint64(modOrder.size())}, {"modOrderSha256", orderDigest(modOrder)},
-            {"pluginCount", qint64(pluginOrder.size())}, {"pluginOrderSha256", orderDigest(pluginOrder)},
+            {"modCount", qint64(modOrder.size())}, {"modOrderSha256", inventory::orderDigest(modOrder)},
+            {"pluginCount", qint64(pluginOrder.size())}, {"pluginOrderSha256", inventory::orderDigest(pluginOrder)},
             {"bridgeMutation", mutation()}};
 }
 
@@ -274,21 +281,46 @@ QJsonArray OrganizerRead::sample(const QStringList& names) const {
 }
 
 QJsonObject OrganizerRead::lookup(const QJsonObject& body) const {
-    const auto files = sample(paths(body));
+    const auto names = paths(body);
+    QJsonArray files;
+    if (body.contains("fields")) {
+        if (body.value("fields") != QJsonArray{"origins"})
+            throw std::invalid_argument("Only fields=[\"origins\"] or the full default are supported");
+        QHash<QString, QJsonObject> rows;
+        for (const auto& name : names) {
+            if (!rows.contains(name)) rows.insert(name, inventory::origins(host, name));
+            files.append(rows.value(name));
+        }
+    } else files = sample(names);
     bool complete = true;
     for (const auto& row : files) if (row.toObject().value("status") == "native-unavailable") complete = false;
     return {{"profile", host.profileName()}, {"count", qint64(files.size())}, {"files", files},
             {"mappingRechecked", false}, {"complete", complete}};
 }
 
-QFuture<QJsonObject> OrganizerRead::verify(const QJsonObject& body, qint64 budget, int timeoutMs) {
+QFuture<QJsonObject> OrganizerRead::verify(const QJsonObject& body, qint64 budget, int timeoutMs, bool dll) {
     const auto names = paths(body);
+    if (dll) budget = qMin(budget, image::MaxBytes);
+    if (!inFlight.expired()) {
+        auto evidence = inventory::evidence({{"before", QJsonValue::Null}, {"after", QJsonValue::Null}});
+        evidence.insert("mappingRechecked", false);
+        evidence.insert("reason", "verification-in-progress");
+        QJsonArray files;
+        for (const auto& name : names)
+            files.append(QJsonObject{{"path", name}, {"status", "not-run"}, {"origins", QJsonValue::Null},
+                {"winner", QJsonValue::Null}, {"real", QJsonValue::Null}, {"archive", QJsonValue::Null},
+                {"sha256", QJsonValue::Null}});
+        return QtFuture::makeReadyValueFuture(QJsonObject{{"profile", QJsonValue::Null}, {"count", names.size()},
+            {"files", files}, {"snapshot", evidence}, {"complete", false}});
+    }
+    const auto lease = std::make_shared<bool>(true);
+    inFlight = lease;
     const Sample before{order(), sample(names)};
-    return QtConcurrent::run(&pool, [files = before.files, budget, timeoutMs] {
-        return hashes(files, budget, timeoutMs);
-    }).then(this, [this, names, before](const Digests& records) {
+    return QtConcurrent::run(&pool, [files = before.files, budget, timeoutMs, dll] {
+        return hashes(files, budget, timeoutMs, dll);
+    }).then(this, [this, names, before, lease](const Digests& records) {
         const Sample after{order(), sample(names)};
-        return QtConcurrent::run(&pool, [before, after, records] { return verified(before, after, records); });
+        return QtConcurrent::run(&pool, [before, after, records, lease] { return verified(before, after, records); });
     }).unwrap();
 }
 }

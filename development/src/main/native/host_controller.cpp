@@ -42,9 +42,10 @@ Host HostController::bind(const HostConfig& config) {
     using enum http::Access;
     bindings.queries = {{"/mods", Research}, {"/plugins", Research}, {"/dependencies", Research},
                         {"/diagnostics", Research}, {"/profiles", Research}, {"/profile", Full},
-                        {"/mod/files", Research}, {"/overwrite", Research},
-                        {"/vfs", Research}, {"/origins", Full}, {"/resolve", Full}};
-    bindings.fresh = {{"/snapshot/diff", Research}};
+                        {"/mod/files", Research}, {"/overwrite", Research}, {"/mod", Full},
+                        {"/mod/conflicts", Full}, {"/analyze", Full},
+                        {"/runtime/dll", Research}, {"/vfs", Research}, {"/origins", Full}, {"/resolve", Full}};
+    bindings.fresh = {{"/snapshot/diff", Research}, {"/analyze/paths", Research}};
     bindings.profile = [this] { return host.profileName(); };
     bindings.roots = [this](const QString& mode) { return hostRoots(host, mode); };
     bindings.ping = [this] {
@@ -62,7 +63,7 @@ Host HostController::bind(const HostConfig& config) {
     bindings.read = [this, budget=config.verifyBytes, timeout=config.verifyMs, values=config.values](const QString& path, const QJsonObject& args) {
         if (path == "/snapshot") return QtFuture::makeReadyValueFuture(reader->snapshot());
         if (path == "/vfs/lookup") return QtFuture::makeReadyValueFuture(reader->lookup(args));
-        if (path == "/vfs/verify") return reader->verify(args, budget, timeout);
+        if (path == "/vfs/verify" || path == "/runtime/dll") return reader->verify(args, budget, timeout, path == "/runtime/dll");
         return reader->query(path, args, messages, values);
     };
     return bindings;
@@ -80,7 +81,8 @@ void HostController::start() {
     auto modFields = inventory::modFields.values();
     modFields.sort();
     options.capabilities = {{"modListFields", QJsonArray::fromStringList(modFields)},
-                            {"retiredOperationReadback", true}, {"drainingRestart", true}};
+                            {"vfsOriginsOnly", options.pathLimit > 0}, {"modPathAnalysis", options.pathLimit > 0},
+                            {"vfsArchiveOriginCoverage", true}, {"retiredOperationReadback", true}, {"drainingRestart", true}};
     options.profiles = hostRoots(host, {}).value("profiles").toString();
     options.instance = profilesIdentity(options.profiles);
     auto wanted = host.pluginSetting(PluginName, "port").toInt();

@@ -3,6 +3,7 @@
 #include <QJsonObject>
 #include <QThreadPool>
 #include <functional>
+#include <memory>
 
 namespace MOBase { class IOrganizer; }
 
@@ -19,12 +20,15 @@ public:
     QFuture<QJsonObject> query(const QString& path, const QJsonObject& args, const Catalog& messages,
                               const QJsonObject& config);
     QJsonObject lookup(const QJsonObject& body) const;
-    QFuture<QJsonObject> verify(const QJsonObject& body, qint64 budget, int timeoutMs);
+    QFuture<QJsonObject> verify(const QJsonObject& body, qint64 budget, int timeoutMs, bool dll = false);
 private:
     MOBase::IOrganizer& host;
     QString instance, boot;
     Mutation mutation;
     QThreadPool pool;
+    std::weak_ptr<void> inFlight;
+    QFuture<QJsonObject> analyze(const QJsonObject& args, const Catalog& messages, const QJsonObject& config, bool conflicts);
+    QFuture<QJsonObject> analyzePaths(const QJsonObject& args, const Catalog& messages);
     QStringList paths(const QJsonObject& body) const;
     QJsonObject order() const;
     QJsonArray sample(const QStringList& paths) const;

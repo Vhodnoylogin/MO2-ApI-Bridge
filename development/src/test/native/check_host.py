@@ -100,11 +100,65 @@ def run(base, client_root, reference, pid, port, key_path):
     assert last['files'] == ['BridgeNative/тест.txt'] and not last['more']
     api('mod/files?name=Higher&path=../Lower', expected=400)
     assert api('mod/files?name=Higher&path=Missing')['complete'] is False
+    assert caps['vfsOriginsOnly'] and caps['modPathAnalysis'] and caps['vfsArchiveOriginCoverage']
+    api('mod?name=Higher', expected=403)
+    card = call(port, full, 'mod?name=Higher')
+    assert card['mod'] == 'Higher' and card['active'] and Path(card['path']) == base/'mods/Higher'
+    assert card['snapshot']['state'] == 'no-observed-divergence'
+    assert card['installProvenanceStatus']['state'] == 'absent', card['installProvenanceStatus']
+    info = call(port, full, 'analyze?name=Higher')
+    assert info['complete'] and info['files'] == 2 and info['inventoryComplete']
+    assert info['card']['path'] == card['path'] and info['snapshot']['state'] == 'no-observed-divergence'
+    assert info['sample'] == sorted(str(Path(paths[i])) for i in (0, 3))
+    clashes = info['conflicts']
+    assert (clashes['attempted'], clashes['contested'], clashes['winsCount'], clashes['losesCount']) == (2, 2, 1, 1), clashes
+    assert clashes['wins'][0]['file'] == str(Path(paths[0])) and clashes['loses'][0]['file'] == str(Path(paths[3]))
+    assert call(port, full, 'mod/conflicts?name=Higher&path=BridgeNative')['conflicts'] == clashes
+    light = call(port, full, 'analyze?name=Higher&conflicts=0&limit=-1')
+    assert light['complete'] and not light['conflicts']['checked'] and len(light['sample']) == 1
+    call(port, full, 'mod/conflicts?name=Higher&limit=-1', status=400)
+    call(port, full, 'mod/conflicts?name=Higher&path=../Disabled', status=400)
+    call(port, full, 'mod?name=Missing', status=400)
+    subset = paths + paths[:1]
+    origins = api('vfs/lookup', dict(target, fields=['origins'], paths=subset))
+    assert origins['complete'] and origins['files'][0] == origins['files'][-1]
+    assert all(set(row) == {'path', 'origins', 'winner', 'status'} for row in origins['files'])
+    api('vfs/lookup', dict(target, fields=['winner'], paths=subset), 400)
+    for layer, membership, present in [('Higher', {0, 3, 4}, True), ('Disabled', {0, 1, 3, 4}, False)]:
+        report = api('analyze/paths', dict(target, paths=subset, name=layer))
+        assert report['complete'] and report['count'] == len(subset), report
+        assert report['snapshot']['state'] == 'no-observed-divergence'
+        for i, row in enumerate(report['files']):
+            assert row['looseMember'] == (i in membership) and row['status'] == 'ok', row
+            assert row['provider'] == (present and i in membership), row
+            assert row['origins'] == origins['files'][i]['origins'] and row['winner'] == origins['files'][i]['winner']
+    api('analyze/paths', dict(target, name='Higher', paths=['../a']), 400)
+    api('analyze/paths', dict(target, name='Higher', paths=subset, expectedProfile='Other'), 400)
+    api('analyze/paths', dict(target, name='Higher', paths=paths[:1]*257), 400)
+    print('Mod receipts, sampled conflicts, disabled loose files and origin-only VFS checked', flush=True)
     items = api('overwrite')
     assert items['complete'] and not items['atomic']
     assert next(r for r in items['files'] if r['path'] == paths[3]) == dict(
         path=paths[3], bytes=known[3].stat().st_size, modifiedNs=known[3].stat().st_mtime_ns)
     print('Profile settings, mod file pagination, invalid paths and Overwrite verified', flush=True)
+    sample_dll = base/'mods/Lower/SKSE/Plugins/NativeSample.dll'
+    if sample_dll.exists():
+        def dll(name, expected=200):
+            return api('runtime/dll?' + urlencode(dict(path=name)), expected=expected)
+        good = dll('SKSE/Plugins/NativeSample.dll')
+        item, = good['files']
+        assert good['complete'] and good['snapshot']['mappingRechecked'] and item['winner'] == 'Lower', good
+        assert item['sha256'] == sha256(sample_dll.read_bytes()).hexdigest()
+        assert item['pe']['architecture'] == 'x64' and 'qt6core.dll' in map(str.lower, item['pe']['imports'])
+        bad = dll('SKSE/Plugins/Broken.dll')
+        assert not bad['complete'] and bad['files'][0]['peError'] == 'Truncated PE'
+        assert bad['files'][0]['sha256'] == sha256(b'MZ').hexdigest()
+        assert dll('SKSE/Plugins/Absent.dll')['files'][0]['status'] == 'not-found'
+        for name in ('SKSE/other.dll', 'SKSE/Plugins/../a.dll', '../b.dll', 'SKSE/Plugins/file.txt'):
+            dll(name, 400)
+        multi = call(port, full, 'mod/conflicts?name=Disabled&path=OriginBatch')
+        assert multi['complete'] and multi['files'] == multi['conflicts']['succeeded'] == 519, multi['conflicts']
+        print('Static DLLs, same-byte hash and three batches of origins OK', flush=True)
     snapshot = api('snapshot')
     mods = api('mods?fields=active,essential,priority,version')
     assert mods['mods'] == snapshot['mods'] and mods['count'] == len(snapshot['mods'])

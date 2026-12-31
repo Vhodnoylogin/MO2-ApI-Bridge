@@ -100,6 +100,13 @@ void write(QByteArray& out, const QJsonValue& value, const QJsonValue& tokens) {
 }
 }
 
+QJsonValue numberHints(QByteArrayView source) { return numberTokens(source); }
+bool floatToken(const QJsonValue& value, const QJsonValue& hint) {
+    if (!value.isDouble()) return false;
+    const auto original = hint.toString();
+    return value.toVariant().typeId() == QMetaType::Double || original.contains('.') ||
+           original.contains('e', Qt::CaseInsensitive);
+}
 QByteArray compactJson(const QJsonValue& value, QByteArrayView source) {
     QByteArray out;
     write(out, value, numberTokens(source));
