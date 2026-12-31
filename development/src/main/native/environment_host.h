@@ -40,7 +40,9 @@ struct Adapter {
     MutationGate& mutations;
     std::function<QString()> profile;
     std::function<QStringList()> primary;
-    std::function<Activation()> activation;
+    // Always return managed mods in saved (highest-first) priority order.
+    // Only a reduced SE profile also needs a separate plugin activation list.
+    std::function<Activation(bool includePlugins)> activation;
     std::function<bool()> idle;
     std::function<Layout()> sample;
     std::function<QJsonObject()> order;

@@ -62,7 +62,10 @@ It cannot replace permission, a queue reservation or a durable recovery record.
 5. Require a successful terminal operation. Its `result` must match the instance,
    boot, lease, runtime and test profile. Require `state="prepared"`,
    `ready=true`, `evidence.profileReady=true`, `evidence.vfsReady=true` and
-   zero `evidence.vfs.mismatches`. Inspect `checked` and `items`. Only the
+   zero `evidence.vfs.mismatches`. Bridge checks the exact set and relative
+   priority of active managed mods against the copy before and after the VFS
+   audit. Foreign content, separators and Overwrite are outside that mod list.
+   Inspect `checked` and `items`. Only the
    specified paths and mandatory runtime checks were verified. Preparation
    starts no game. Any separately authorized launch must use the registered
    `SKSE` entry, a fresh operation, this lease and current session bindings,

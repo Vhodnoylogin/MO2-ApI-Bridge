@@ -45,6 +45,7 @@ public:
     void create(const Layout& host, const Lease& lease, const QJsonObject& hashes,
                 const std::optional<Selection>& selection = {}, const QStringList& primary = {});
     void verify(const Layout& host, const Lease& lease, bool beforeRun) const;
+    void checkActiveMods(const QStringList& highestFirst) const;
     void checkOriginal(const Layout& host) const;
     void noteDispatch() noexcept;
     void discard(const Layout& host, const SaveFixture::Claim& claim = {}, const OwnedSaves::Claim& generated = {});

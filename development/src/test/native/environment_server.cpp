@@ -96,8 +96,13 @@ struct Model {
             [this] { return layout.profile; },
             [this] { return layout.gameId == "SkyrimSE" ? QStringList{"Skyrim.esm","Update.esm"}
                                                        : QStringList{"Skyrim.esm","Update.esm","SkyrimVR.esm"}; },
-            // Deliberately independent of the order documents being tested.
-            [] {
+            [this](bool includePlugins) {
+                if (!includePlugins) {
+                    const auto forced = optional(join(layout.plugins, "simulated-active-mods.txt"));
+                    const auto names = forced ? activeMods(*forced) : active(layout, layout.profile);
+                    return Activation{QStringList(names.crbegin(), names.crend()), {}, {}};
+                }
+                // Independent of the documents projected by the reduction request.
                 return Activation{{"Выбрано", "Основа"}, {"Skyrim.esm", "Update.esm", "Base.esm", "Use.esp"},
                     {"Skyrim.esm", "Update.esm", "Base.esm", "Use.esp", "Inactive.esl"}};
             },

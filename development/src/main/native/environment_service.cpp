@@ -124,6 +124,13 @@ QFuture<bool> Service::settled() {
     return result;
 }
 
+void Service::checkActivation(const Ticket& ticket) const {
+    auto& profile = ticket->profile;
+    const auto activation = ui.activation(profile.reduction.has_value());
+    profile.checkActiveMods(activation.mods);
+    if (profile.reduction) profile.reduction->confirm(activation, ui.primary());
+}
+
 Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool initial) {
     check(ticket, writer);
     const auto layout = ui.sample();
@@ -133,8 +140,7 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
     const auto order = ui.order();
     require(initial || (ticket->confirmed && layout.sameHost(ticket->prepared) && order == ticket->order),
             "Manager, profile or in-memory order changed");
-    if (auto& selection = ticket->profile.reduction)
-        selection->confirm(ui.activation(), ui.primary());
+    checkActivation(ticket);
     if (writer) writer->record->stage("checkEnvironment");
     return QtConcurrent::run([layout, profile = ticket->profile, lease = ticket->request.lease,
                               registry = ticket->registry, plugins = ticket->plugins] {
@@ -156,8 +162,7 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
             .then(this, [this, ticket, writer, initial, layout, order, proof](const QJsonObject& checks) {
                 check(ticket, writer);
                 require(layout.sameHost(ui.sample()) && order == ui.order(), "Environment changed during VFS audit");
-                if (auto& selection = ticket->profile.reduction)
-                    selection->confirm(ui.activation(), ui.primary());
+                checkActivation(ticket);
                 if (ticket->plugins) ticket->plugins->checkIdentities();
                 ticket->profile.verify(layout, ticket->request.lease, true);
                 auto evidence = proof.evidence;

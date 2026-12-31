@@ -264,9 +264,23 @@ def registration_order(api, first, profiles, edition):
         (donor/name).write_bytes(b'# test\n')
     runtime = 'se' if edition == 'se' else 'vr-hardware'
     before = contents(profiles)
+    observation = profiles.parent/'plugins/simulated-active-mods.txt'
+    # The first observation is part of the proof too. Checking that each
+    # requested mod exists would miss an extra mod or a swapped priority.
+    for reported in ('+Выбрано\n+Лишний\n+Основа', '+Основа\n+Выбрано', '+Основа'):
+        observation.write_bytes(reported.encode())
+        row = api('environment/prepare', dict(body(first), sourceProfile=source, testProfile=target, runtime=runtime))
+        assert not row['ready'] and 'priorities' in row['error'] and not row['recoveryRequired']
+        assert contents(profiles) == before
+    observation.write_bytes('+Выбрано\n+Основа'.encode())
     row = api('environment/prepare', dict(body(first), sourceProfile=source, testProfile=target, runtime=runtime))
     assert row['ready'], row.get('error')
     try:
+        observation.write_bytes('+Основа\n+Выбрано'.encode())
+        assert not api('environment')['ready']
+        assert not api('test/authorize', body(first, target, row['leaseId']))['ready']
+        observation.unlink()
+        assert api('environment')['ready']
         p = folder/'modlist.txt'
         assert p.read_bytes() == rows
         for mod in ('-Неактивный', '-Не установлен', '-Лишний', '+Неактивный'):

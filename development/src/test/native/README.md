@@ -300,6 +300,14 @@ It does not measure the frame rate of MO2 or an actual game deployment.
 The ordered list is still compared in full. A temporary set answers
 membership queries. The checked bytes of each mod list also supply
 the active names, avoiding a second disk read for that observation.
+The first two indexed results above were collected at `8e66261`.
+
+A further test checks the exact list of active managed mods with the
+organizer both before and after the VFS audit. With those two extra
+samples, rechecking 5,000 rows took 124.44 and 122.48 ms (medians of
+two further runs). The control fixture substitutes a missing, additional
+or reordered mod while keeping the saved order intact. Preparation must
+roll back each initial mismatch. A late change must block authorization.
 
 ### Saved profile copies
 

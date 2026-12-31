@@ -249,12 +249,11 @@ Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignal
             require(game, "Game unavailable");
             return game->primaryPlugins();
         },
-        [&host] {
+        [&host](bool includePlugins) {
             auto* list = host.modList();
-            auto* plugins = host.pluginList();
-            require(list && plugins, "Could not verify profile activation");
+            require(list, "Could not verify profile activation");
             Activation state;
-            QMap<int, QString> mods, active;
+            QMap<int, QString> mods;
             for (const auto& name : list->allModsByProfilePriority()) {
                 if (!list->state(name).testFlag(MOBase::IModList::STATE_ACTIVE)) continue;
                 const auto* item = list->getMod(name);
@@ -264,6 +263,11 @@ Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignal
                 require(priority >= 0 && !mods.contains(-priority), "Ambiguous active mod priority");
                 mods.insert(-priority, name);
             }
+            state.mods = mods.values();
+            if (!includePlugins) return state;
+            auto* plugins = host.pluginList();
+            require(plugins, "Could not verify plugin activation");
+            QMap<int, QString> active;
             QSet<QString> identities;
             for (const auto& name : plugins->pluginNames()) {
                 const auto id = research::folded(name);
@@ -275,7 +279,6 @@ Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignal
                 require(index >= 0 && !active.contains(index), "Ambiguous active plugin order");
                 active.insert(index, name);
             }
-            state.mods = mods.values();
             state.plugins = active.values();
             return state;
         },

@@ -1,6 +1,7 @@
 #include "managed_profile.h"
 #include "profile_actions.h"
 #include "guarded_file.h"
+#include <algorithm>
 #include <vector>
 #include "host_files.h"
 #include "text.h"
@@ -174,6 +175,10 @@ void TestProfile::checkOriginal(const Layout& host) const {
     require(donor == orderFiles(host, sourceName) && previous == orderFiles(host, original),
             "Source or original profile order changed");
     if (activationHand) checkWandSource(host);
+}
+void TestProfile::checkActiveMods(const QStringList& highestFirst) const {
+    require(std::equal(originalMods.crbegin(), originalMods.crend(), highestFirst.cbegin(), highestFirst.cend()),
+            "Active mods or their priorities differ from the prepared profile");
 }
 void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun) const {
     require(host.profile == name && sourceName == lease.source && path == join(host.profiles, name),
