@@ -268,6 +268,11 @@ Future Service::apply(const Change& change) {
     } catch (...) { return done(blocked({}, reason(), false)); }
 }
 
+void Service::noteDispatch(const Change& change) noexcept {
+    if (current && current->confirmed && change.args.value("leaseId") == current->request.lease.id)
+        current->profile.noteDispatch();
+}
+
 Future Service::authorize(const Change& change, const QJsonObject& request) {
     const auto ticket = current;
     if (!ticket || change.args.value("leaseId") != ticket->request.lease.id ||

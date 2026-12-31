@@ -109,7 +109,18 @@ public:
             root != live::canonical(QCoreApplication::applicationDirPath())) return false;
         if (!organizer->onAboutToRun([this, organizer](const QString& path) {
             ++runs;
-            return live::fixture(*organizer, root) && live::canonical(path) == root + "/bridge-probe.exe";
+            const auto sample = root + "/bridge-probe.exe";
+            if (live::fixture(*organizer, root)) return live::canonical(path) == sample;
+            const auto job = QFileInfo(root).absolutePath();
+            if (!job.contains("/target/host-check/") || !QFileInfo::exists(job + "/test-loader-only") ||
+                !organizer->profileName().startsWith("Autotest-")) return false;
+            const auto expected = job + "/game-copy/" +
+                (root.endsWith("-se") ? "skse64_loader.exe" : "sksevr_loader.exe");
+            if (live::canonical(path) != expected || live::canonical(sample) != sample) return false;
+            QFile original(sample), standIn(expected);
+            return original.open(QIODevice::ReadOnly) && standIn.open(QIODevice::ReadOnly) &&
+                original.size() > 0 && original.size() < 1048576 && original.size() == standIn.size() &&
+                original.readAll() == standIn.readAll();
         })) return false;
         return organizer->onUserInterfaceInitialized([this, organizer](QMainWindow* main) {
             if (!main || !live::fixture(*organizer, root)) return;

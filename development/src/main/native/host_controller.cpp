@@ -63,7 +63,9 @@ QFuture<QJsonObject> HostController::run(const Change& change, int timeout) {
         for (const auto& arg : request.value("args").toArray()) args.append(arg.toString());
         change.record->stage("startApplication");
         auto handle = hooks.start(host, request.value("binary").toString(), args, request.value("cwd").toString());
-        return launches->retain(change, request, std::move(target), handle);
+        auto result = launches->retain(change, request, std::move(target), handle);
+        if (environmentService) environmentService->noteDispatch(change);
+        return result;
     };
     if (environmentService && (environmentService->owned() || change.args.contains("leaseId"))) {
         return environmentService->authorize(change, request).then(this, [start](const QJsonObject& proof) {

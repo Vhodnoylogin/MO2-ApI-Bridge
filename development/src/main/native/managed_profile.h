@@ -17,6 +17,8 @@ class TestProfile {
     QStringList originalMods;
     QString localSavePath;
     QString sourceName;
+    std::optional<research::FileStamp> generatedTweaks;
+    void verifyTweaks() const;
 public:
     QString name, original;
     QJsonObject donor, previous;
@@ -24,6 +26,7 @@ public:
     void create(const Layout& host, const Lease& lease, const QJsonObject& hashes);
     void verify(const Layout& host, const Lease& lease, bool beforeRun) const;
     void checkOriginal(const Layout& host) const;
+    void noteDispatch() noexcept;
     void discard(const Layout& host);
     QJsonObject receipt() const;
 };

@@ -157,6 +157,9 @@ def run(base, client_root, pid, port, key_path):
                     refusal = request('run', body)
                     assert not refusal['applied'] and refusal['reason'] == 'environmentRefused', refusal
                 assert request('procs')['running'] == 0
+            if (base.parent/'test-loader-only').is_file():
+                from check_launch import environment_tool
+                environment_tool(base, request, s.state, row, manager)
             if (base.parent/'game.before').exists():
                 game = base.parent/'game-copy'
                 assert game.resolve() == game and game.parent == base.parent

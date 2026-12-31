@@ -207,6 +207,30 @@ void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObje
     checkOriginal(host);
 }
 
+void TestProfile::verifyTweaks() const {
+    if (files.contains("initweaks.ini")) return;
+    const auto root = research::LocalFolder(path);
+    if (!generatedTweaks) {
+        require(!optional(join(path, "initweaks.ini")), "Unclaimed MO2 tweaks file");
+        return;
+    }
+    require(root.stamp("initweaks.ini") == *generatedTweaks, "Generated MO2 tweaks file changed");
+}
+
+void TestProfile::noteDispatch() noexcept {
+    // MO2 writes this file synchronously during startApplication. Claim only
+    // the observed file inside our pinned directory, never a later replacement.
+    if (files.contains("initweaks.ini")) return;
+    try {
+        verifyId(path, identity);
+        auto stamp = research::LocalFolder(path).stamp("initweaks.ini");
+        if (stamp.regular && linkCount(join(path, "initweaks.ini")) == 1) generatedTweaks = stamp;
+    } catch (...) {
+        // Do not discard the process handle or suppress launch reporting.
+        // An unclaimed file blocks subsequent verification and cleanup.
+    }
+}
+
 void TestProfile::checkOriginal(const Layout& host) const {
     require(donor == orderFiles(host, sourceName) && previous == orderFiles(host, original),
             "Source or original profile order changed");
@@ -217,6 +241,7 @@ void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun)
     checkOriginal(host);
     verifyId(path, identity);
     verifyId(join(path, "saves"), saves);
+    verifyTweaks();
     if (beforeRun) require(research::children(join(path, "saves")).isEmpty(), "Unexpected saves in new profile");
     checkSaveBackup(path, localSavePath);
     const auto flags = disk::profileFlags(host.profiles, name);
@@ -280,13 +305,14 @@ void TestProfile::discard(const Layout& host) {
             require(directory.child("saves").entries().isEmpty(), "Unclaimed saves require review");
         }
         checkSaveBackup(path, localSavePath);
+        verifyTweaks();
         QStringList remove;
         for (const auto& entry : directory.entries()) {
             if (saves && !entry.redirected && entry.directory && entry.name == "saves") continue;
             const auto leaf = entry.name.toLower();
             require(!entry.directory && !entry.redirected &&
                     (files.contains(leaf) || leaf == "savepath.ini" || leaf == "lockedorder.txt" || leaf == "archives.txt" ||
-                     leaf == "skyrimcustom.ini") && linkCount(join(path, entry.name)) == 1,
+                     leaf == "skyrimcustom.ini" || (leaf == "initweaks.ini" && generatedTweaks)) && linkCount(join(path, entry.name)) == 1,
                     "Unknown test profile entry retained: " + entry.name);
             remove.append(entry.name);
         }

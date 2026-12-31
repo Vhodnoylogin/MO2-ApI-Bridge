@@ -12,6 +12,9 @@ LRESULT CALLBACK handle(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
 }
 }
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int) {
+    wchar_t filename[MAX_PATH]{};
+    if (!GetModuleFileNameW(nullptr, filename, MAX_PATH)) return 33;
+    if (std::wcsstr(filename, L"_loader.exe")) { Sleep(600); return 27; }
     if (std::wcscmp(args, L"--quick") == 0) { Sleep(300); return 26; }
     WNDCLASSW cls{};
     cls.hInstance = instance;

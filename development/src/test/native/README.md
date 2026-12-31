@@ -332,3 +332,26 @@ These manager fixtures use MO2's Python plugin only for the third-party
 managers. The independent host tests run without it. Manager callbacks
 during actual gameplay and recovery across a crash still require separate
 evidence. All runs used the shared queue and checked MO2 exit and restoration.
+
+### Testing the lease-bound application route
+
+For an isolated game-directory **copy** only, select a private directory
+under `target/host-check/`, install the compiled `bridge-probe.exe` in the
+portable MO2 root and put a byte-identical copy in the registered loader slot
+of the private game copy. Create the empty marker `test-loader-only` in their
+shared private parent. The witness admits a generated profile only with this
+marker and byte equality. `check_environment.py` also requires a match with
+the freshly built executable in `target/native` before any dispatch.
+Never do this in an installed game or shared MO2 instance.
+
+The development Autotest client's `launch_receipts.reserve` and `run_body`
+supply the request, including the active lease. A foreign file added to the
+private game copy after preparation must block dispatch with zero retained
+launches. Remove the file, send the first dispatch, replay its idempotency
+key, then issue a second reservation. Both observed handles must match the
+client's loader receipt checks and distinct processes must exit with code 27.
+The stand-in cannot launch a child. It tests the protocol up to the loader
+boundary. Only the separately compiled process fixture tests parent links.
+MO2 can generate `initweaks.ini` on dispatch, even when absent from the
+donor. Bridge retains its identity and stamp before cleanup. An unrelated
+file under that name still blocks restoration.
