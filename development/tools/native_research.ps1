@@ -21,7 +21,7 @@ try {
     $objects = $sources.ForEach({"$_.obj"})
     $flags = @('/nologo','/MD','/std:c++20','/EHsc','/utf-8','/O2','/W4','/Zc:__cplusplus','/permissive-','/DNOMINMAX','/DQT_NO_DEBUG')
     $includes = @("-I$qt\include","-I$qt\include\QtCore","-I$src","-I.")
-    $binary = @('compression','archives','records','vmad')
+    $binary = @('compression','archives','records','vmad','pex')
     $readers = $binary.ForEach({"$src\$_.cpp"})
     $readerObjects = $binary.ForEach({"$_.obj"})
     cl.exe @flags @includes /MP4 /c @files "$src\research_worker.cpp" "$tests\plugins.cpp" "$tests\recheck.cpp" "$tests\binary.cpp" @readers

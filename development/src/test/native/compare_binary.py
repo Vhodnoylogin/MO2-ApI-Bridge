@@ -12,7 +12,7 @@ import zlib
 exe, instance = map(lambda p: Path(p).resolve(), sys.argv[1:3])
 sys.path.insert(0, str(instance / "plugins/mo2aibridge/research"))
 from mo2aibridge_research import saved_profiles, profile_layers
-from mo2aibridge_research.compatibility import archives, members, records
+from mo2aibridge_research.compatibility import archives, declarations, members, records
 
 
 @contextmanager
@@ -177,11 +177,47 @@ def plugins(ask):
           "bindings", properties, "properties", flush=True)
 
 
+def scripts(ask):
+    saved = saved_profiles.export(instance)
+    index = profile_layers.build(saved)
+    files = methods = calls = alternate = 0
+    for layer in index.sources(saved["profiles"][0]["profile"]):
+        for (namespace, key), relative in index.entries(layer):
+            if namespace != "Data" or not key.startswith("scripts/") or not key.endswith(".pex"):
+                continue
+            path = Path(layer["path"]) / relative
+            raw = path.read_bytes()
+            actual = ask(kind="pex", name=path.stem, **file_request(path))
+            try:
+                row = declarations.decode(raw)
+                expected = dict(name=row.name, parent=row.parent, version=row.version,
+                                properties=row.properties, functions=sorted(row.functions),
+                                calls=sorted(map(list, row.calls)))
+                methods += len(row.functions)
+                calls += len(row.calls)
+            except (ValueError, IndexError) as exc:
+                expected = dict(error=str(exc))
+            try:
+                expected["layout"] = declarations.pex_layout(raw, path.stem)
+                alternate += expected["layout"] != "standard"
+            except (ValueError, IndexError) as exc:
+                expected["layoutError"] = str(exc)
+            if actual != expected:
+                raise AssertionError((path, str({k: (v, actual.get(k)) for k, v in expected.items()
+                                                 if v != actual.get(k)})[:300]))
+            files += 1
+    index.recheck()
+    print(instance.name, files, "PEX", methods, "functions", calls, "call targets",
+          alternate, "payload-only lengths", flush=True)
+
+
 if __name__ == "__main__":
     with session() as ask:
         compression(ask)
         if "--plugins" in sys.argv:
             plugins(ask)
+        if "--pex" in sys.argv:
+            scripts(ask)
         if "--archives" in sys.argv:
             data = Path(saved_profiles.layout(instance)["paths"]["game"]) / "Data"
             total = names = samples = 0

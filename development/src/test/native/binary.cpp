@@ -1,6 +1,7 @@
 // Differential test entry point only. Input is a single verified local file.
 #include "archives.h"
 #include "records.h"
+#include "pex.h"
 #include "crc32.h"
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -71,6 +72,27 @@ QJsonObject analyze(const QJsonObject& request) {
     }
     const auto path = request.value("path").toString();
     LocalMapping view(path, request.value("size").toInteger(), request.value("time").toInteger());
+    if (command == "pex") {
+        QJsonObject out;
+        try {
+            const auto item = decodePex(view.bytes());
+            QJsonObject props;
+            for (auto i = item.properties.cbegin(); i != item.properties.cend(); ++i)
+                props.insert(i.key(), i.value());
+            auto methods = item.functions.values();
+            auto calls = item.calls.values();
+            std::sort(methods.begin(), methods.end());
+            std::sort(calls.begin(), calls.end());
+            QJsonArray refs;
+            for (const auto& [cls, method] : std::as_const(calls)) refs.append(QJsonArray{cls, method});
+            out = {{"name", item.name}, {"parent", item.parent}, {"version", item.version},
+                   {"calls", refs}, {"properties", props}, {"functions", QJsonArray::fromStringList(methods)}};
+        } catch (const std::exception& exc) { out.insert("error", QString::fromUtf8(exc.what())); }
+        try { out.insert("layout", pexLayout(view.bytes(), request.value("name").toString())); }
+        catch (const std::exception& exc) { out.insert("layoutError", QString::fromUtf8(exc.what())); }
+        view.verify();
+        return out;
+    }
     if (command == "plugin") {
         const auto report = summarize(Plugin(view.bytes(), path.section('\\', -1), true));
         view.verify();
