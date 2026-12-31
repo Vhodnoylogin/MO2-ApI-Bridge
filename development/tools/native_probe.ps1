@@ -24,9 +24,10 @@ try {
     $native = "$src/../../main/native"
     $includes += "-I$native"
     $sources = @('download_state','download_channel','download_monitor','research_job','local_input','organizer_read',
-                 'catalog','http_input','http_server')
+                 'catalog','http_input','http_server','operations','json_wire','main_jobs')
     $main = $sources.ForEach({"$native\$_.cpp"})
-    cl.exe @flags @includes /MP4 /c @main "$src\live.cpp" "$src\live_research.cpp" "$src\channel.cpp" "$src\monitor.cpp" "$src\job.cpp" "$src\http.cpp"
+    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server').ForEach({"$src\$_.cpp"})
+    cl.exe @flags @includes /MP4 /c @main @fixtures
     if ($LASTEXITCODE) { throw 'Native plugin compilation failed' }
     foreach ($role in 'BRIDGE','RESEARCH','INSTALLER') {
         $extra = @()
@@ -45,8 +46,11 @@ try {
     if ($LASTEXITCODE) { throw 'Monitor link failed' }
     cl.exe /nologo job.obj research_job.obj @libs
     if ($LASTEXITCODE) { throw 'Research job test link failed' }
-    cl.exe /nologo http.obj http_server.obj http_input.obj catalog.obj ws2_32.lib @libs
+    $transport = @('http_server.obj','http_input.obj','catalog.obj','ws2_32.lib')
+    cl.exe /nologo http.obj @transport @libs
     if ($LASTEXITCODE) { throw 'HTTP comparison fixture link failed' }
+    cl.exe /nologo operation_server.obj main_jobs.obj operations.obj json_wire.obj @transport @libs
+    if ($LASTEXITCODE) { throw 'HTTP operations fixture link failed' }
     $env:Path = "$hostDir;$hostDir\dlls;$env:Path"
     .\monitor.exe
     if ($LASTEXITCODE) { throw "Download monitor test failed $LASTEXITCODE" }

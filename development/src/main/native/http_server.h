@@ -19,6 +19,7 @@ struct Request {
     QJsonObject args;
     bool post = false;
     Access access = Access::Full;
+    QByteArray rawBody;
 };
 
 struct Reply {

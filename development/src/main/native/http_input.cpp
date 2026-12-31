@@ -186,6 +186,7 @@ Input::Outcome Input::feed(QByteArrayView bytes) {
         if (wrapper.size() != 1) return problem(400, "http.invalidJson");
         object = wrapper.first().isObject();
         request.args = wrapper.first().toObject();
+        request.rawBody = std::move(pending);
     }
     pending.clear();
     if (!(request.post ? settings.post : settings.get).contains(request.path)) {

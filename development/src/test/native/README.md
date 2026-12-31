@@ -29,6 +29,7 @@ Set PATH to include the MO2 root and its dlls directory before starting tests.
 
     python -B -I development/src/test/native/check_channel.py target/native/channel.exe 'D:\path\Skyrim Dashboard'
     python -B -I development/src/test/native/compare_http.py target/native/http.exe
+    python -B -I development/src/test/native/compare_operations.py target/native/operation_server.exe
 
 This test uses the installed Launch Queue decoder and five event subscriptions
 in one process. It never requests a reservation or opens the queue database.
@@ -42,6 +43,11 @@ status, scope header and decoded reply in English and Russian. It also checks
 port conflicts, fragmented requests, non-resetting input deadlines and 23
 consecutive capacity refusals while two operations are in progress. The
 fixture deliberately blocks its main thread during these checks.
+
+The operations fixture uses the real Qt event loop and disposable synthetic
+commands. It checks boot-scoped retry keys, numeric and Unicode fingerprints,
+simultaneous retries, mutation leases, overdue jobs, polling, retired
+operations and the delayed shutdown record. No fixture edits an MO2 instance.
 
 ## Native Research worker
 
@@ -197,3 +203,34 @@ before launch, then verify and undo only the temporary registration after exit.
 | probe_INSTALLER.dll | bfaf85549fc801af1a04d5fd13b02d15a2b8da9d01a477baff19da584ec415ed |
 | probe_RESEARCH.dll | e4443e4c56c793d44aabfdaa1a4b9b3a08e2442a45f70d4e156321d0fc84fb21 |
 | research_worker.exe | b93cfc075d517802116ef08d2bd7abb14f0248f34b2714a4ec1309367a36cdee |
+
+### Compatibility and host checks at b2eb9e2
+
+On 2026-12-31 all 51 normalized compatibility reports matched the Python
+reference with PG provider evidence. Measurements below are one sequential
+run per instance, C++ first. I/O contention and cache warmth vary. RAM is
+peak process working set in MiB, including mapped files. A concurrent mod
+change invalidated an earlier VR test read. That comparison was repeated
+with the queue reserved.
+
+| Saved profiles | Count | C++ s | Python s | C++ RAM | Python RAM |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SE | 5 | 10.43 | 21.87 | 892 | 818 |
+| VR | 5 | 91.52 | 143.19 | 1389 | 1322 |
+| SE test | 10 | 9.23 | 16.84 | 490 | 479 |
+| VR test | 31 | 21.03 | 24.40 | 393 | 387 |
+
+The two private MO2 hosts completed seven native jobs each, including
+generators and compatibility, with 18 recorded organizer reads. All reports,
+VFS lookups and split proofs matched. No Python module was loaded by MO2.
+The 10 ms Qt heartbeat advanced 204 times in SE and 169 in VR. Maximum
+observed interval was 23 ms in each. Both runs exited normally and released
+their queue reservations after restoration. The earlier empty SE load order
+produced the expected gaps in both implementations and was excluded.
+
+| Test image | SHA-256 |
+| --- | --- |
+| probe_BRIDGE.dll | 1ab7c1064c20adfb184caa2558751f551fb019a75f53ec151819baa7a242bf9f |
+| probe_INSTALLER.dll | 0e8952b9e13241a83d2266653753d3572ebfc45da7baa01eee3039b9fd6f1357 |
+| probe_RESEARCH.dll | f80c4064e49501a7e1e5d77b088ec38df41205aa5856f6d4adc902f495c15bd2 |
+| research_worker.exe | ef0fb57b5a524b1563e99d22471ad0f222a2ec53fcf7701719f5b1abe31ebc02 |
