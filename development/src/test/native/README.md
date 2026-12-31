@@ -162,10 +162,12 @@ by the production plugin.
 
 The build runs `compare_control.py` against `environment_server.exe`. The
 test adapter replaces the UIBase callbacks with a private profile list,
-an inert program registration and deterministic missing VFS paths. The
+an inert program registration and simulated VFS providers under a private root. The
 HTTP server, operation records, lease, profile files, save verification,
 launch preconditions and recovery use the production C++ implementations.
-The test-only authorization route never dispatches an executable.
+The fixture's `/test/authorize` and `/test/dispatch` routes exercise the
+checks and dispatch bookkeeping without starting an executable. Neither
+route exists in the plugin.
 
 To include the matching external client, put the MO2 distribution and its
 `dlls` directory on the current process's DLL search path, then run from
@@ -199,11 +201,42 @@ On 2026-12-31 all 1,312 synthetic cases matched, including 1,051 refusals.
 Four subsets of each of five SE and four SE test profiles also matched.
 Those 36 checks use saved inputs and a simulated activation list. They do
 not exercise the organizer. The filesystem probe covers 48 lifecycles and
-116 expected refusals across SE, virtual VR and hardware VR. In particular
+132 expected refusals across SE, virtual VR and hardware VR. In particular
 it retries cleanup with a locked settings file, saves folder or profile
 directory and refuses to remove replacement entries under the same names.
 An independent NTFS probe checks a held ancestor and rejects junctions at
 the source and destination.
+
+### Saved profile copies
+
+Use `compare_profile_copies.py` to check the complete profile writer on
+copies of saved orders and settings. The server receives a synthetic name.
+The script reads the source documents twice and checks the identities,
+modification times and contents. It does not copy saves, select an actual
+profile or run a program through MO2. The optional final argument for VR
+must be a stock OpenVR library whose SHA-256 matches the reference. The
+fixture only reads and copies its bytes.
+
+```powershell
+$test = 'development/src/test/native/compare_profile_copies.py'
+$server = 'target/native/environment_server.exe'
+python -I -B -X utf8 $test $server se 'D:\path\to\SE\profiles'
+python -I -B -X utf8 $test $server vr 'D:\path\to\VR\profiles' 'D:\path\to\backup\openvr_api.dll'
+```
+
+On 2026-12-31, the native server at `c096a44` completed all 69 prepare,
+readback, authorization-only and restore cycles. Each cycle included
+private screenshot preferences. All 379 input documents were unchanged.
+
+| Saved inputs | Profiles | Documents | Cycles |
+|---|---:|---:|---:|
+| SE | 5 | 55 | 5 |
+| SE test | 4 | 40 | 4 |
+| VR | 5 | 49 | 10 |
+| VR test | 25 | 235 | 50 |
+
+Each VR profile ran once per runtime. The test does not exercise the
+installed mod payloads, actual game roots, VFS or physical devices.
 
 ## Live ABI test
 
