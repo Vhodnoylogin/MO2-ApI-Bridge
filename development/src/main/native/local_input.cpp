@@ -2,7 +2,6 @@
 #include <Windows.h>
 #include <memory>
 #include <stdexcept>
-#include <vector>
 
 namespace research {
 namespace {
@@ -38,40 +37,6 @@ std::wstring extended(const QString& path) {
     return (QStringLiteral("\\\\?\\") + path).toStdWString();
 }
 
-// Hold ancestors against rename while opening descendants. Never traverse a
-// junction or symlink, even if the final target is on the same volume.
-class Folder {
-    std::vector<Handle> chain;
-public:
-    bool exists = true;
-    QString path;
-    explicit Folder(const QString& dir) {
-        checkDrive(dir);
-        path = dir.left(3);
-        for (const auto& part : dir.mid(3).split('\\', Qt::SkipEmptyParts)) {
-            path = childPath(path, part);
-            if (!exists) continue;
-            const auto h = CreateFileW(extended(path).c_str(), FILE_READ_ATTRIBUTES,
-                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-            if (h == INVALID_HANDLE_VALUE) {
-                const auto error = GetLastError();
-                if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
-                    fail("Cannot access directory", path);
-                exists = false;
-                continue;
-            }
-            Handle guard(h);
-            BY_HANDLE_FILE_INFORMATION info{};
-            if (!GetFileInformationByHandle(h, &info) ||
-                !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
-                (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
-                fail("Redirected or invalid directory", path);
-            chain.emplace_back(std::move(guard));
-        }
-    }
-};
-
 qint64 timestamp(FILETIME t) {
     return static_cast<qint64>((quint64(t.dwHighDateTime) << 32) | t.dwLowDateTime);
 }
@@ -85,6 +50,66 @@ BY_HANDLE_FILE_INFORMATION metadata(HANDLE h, const QString& path) {
         fail("Expected an ordinary local file", path);
     return info;
 }
+}
+
+struct LocalFolder::Node {
+    std::shared_ptr<const Node> parent;
+    Handle handle;
+    DirectoryId identity;
+};
+
+LocalFolder::LocalFolder(const QString& path) {
+    checkDrive(path);
+    directory = path.left(3);
+    descend({});
+    for (const auto& part : path.mid(3).split('\\', Qt::SkipEmptyParts)) descend(part);
+}
+
+LocalFolder::LocalFolder(const LocalFolder& parent, const QString& name)
+    : current(parent.current), directory(parent.directory) {
+    if (name.isEmpty()) fail("Empty directory entry", directory);
+    descend(name);
+}
+
+LocalFolder LocalFolder::child(const QString& name) const { return LocalFolder(*this, name); }
+
+void LocalFolder::descend(const QString& name) {
+    if (!name.isEmpty()) {
+        directory = childPath(directory, name);
+        if (!exists()) return;
+    }
+    const auto h = CreateFileW(extended(directory).c_str(), FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        const auto error = GetLastError();
+        if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND)
+            fail("Cannot access directory", directory);
+        current.reset();
+        return;
+    }
+    Handle guard(h);
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!GetFileInformationByHandle(h, &info) ||
+        !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ||
+        (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+        fail("Redirected or invalid directory", directory);
+    current = std::make_shared<Node>(Node{current, std::move(guard),
+        {info.dwVolumeSerialNumber, length(info.nFileIndexHigh, info.nFileIndexLow)}});
+}
+
+DirectoryId LocalFolder::id() const {
+    if (!exists() || !current->identity.file) fail("Missing directory identity", directory);
+    return current->identity;
+}
+
+bool validPart(QStringView name) {
+    if (!simple(name)) return false;
+    const auto dot = name.indexOf('.');
+    const auto stem = name.left(dot < 0 ? name.size() : dot).toString().toUpper();
+    if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL") return false;
+    return !(stem.size() == 4 && (stem.startsWith("COM") || stem.startsWith("LPT"))
+             && stem[3] >= '1' && stem[3] <= '9');
 }
 
 QString childPath(const QString& directory, const QString& filename) {
@@ -101,12 +126,15 @@ QString localPath(QString raw, const QString& base) {
     for (const auto& part : raw.mid(3).split('\\', Qt::SkipEmptyParts)) {
         if (part != ".") result = childPath(result, part);
     }
-    return Folder(result).path;
+    return LocalFolder(result).path();
 }
 
 QList<DirectoryEntry> children(const QString& directory) {
-    Folder folder(directory);
-    if (!folder.exists) fail("Missing directory", directory);
+    return LocalFolder(directory).entries();
+}
+
+QList<DirectoryEntry> LocalFolder::entries() const {
+    if (!exists()) fail("Missing directory", directory);
     WIN32_FIND_DATAW data{};
     const auto pattern = extended(directory + (directory.endsWith('\\') ? "*" : "\\*"));
     const auto first = FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &data,
@@ -134,8 +162,8 @@ std::optional<QByteArray> readOptional(const QString& path, int limit) {
     const auto split = path.lastIndexOf('\\');
     if (split < 2 || !simple(QStringView(path).mid(split + 1)) || limit < 0)
         fail("Invalid file input", path);
-    Folder parent(path.left(qMax<qsizetype>(split, 3)));
-    if (!parent.exists) return std::nullopt;
+    LocalFolder parent(path.left(qMax<qsizetype>(split, 3)));
+    if (!parent.exists()) return std::nullopt;
     const auto h = CreateFileW(extended(path).c_str(), GENERIC_READ,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
         FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);

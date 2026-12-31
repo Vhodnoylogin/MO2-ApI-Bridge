@@ -1,6 +1,7 @@
 // Private pipe executable. The host selects the instance and verifies the session.
 // Never accept paths from a public query or start a process here.
 #include "saved_profiles.h"
+#include "profile_layers.h"
 #include <QJsonDocument>
 #include <Windows.h>
 #include <array>
@@ -50,14 +51,35 @@ QJsonObject analyze(const QJsonObject& inputs) {
     const auto roots = inputs.value("roots").toObject();
     const auto instance = inputs.value("instance").toString();
     const auto profile = request.value("profile");
-    if (request.value("mode") != "saved") throw std::runtime_error("Unknown research mode");
+    const auto mode = request.value("mode").toString();
+    if (mode != "saved" && mode != "project") throw std::runtime_error("Unknown research mode");
+    const auto previous = inputs.value("previous");
+    const bool reuse = !previous.isUndefined() && !previous.isNull();
     if (instance.isEmpty() || roots.value("instance").toString() != instance ||
         !roots.value("profiles").isString() || !roots.value("mods").isString() ||
         !roots.value("overwrite").isString() ||
         (!profile.isUndefined() && (!profile.isString() || profile.toString().isEmpty())) ||
-        (!inputs.value("previous").isUndefined() && !inputs.value("previous").isNull()))
+        (reuse && (mode == "saved" || !previous.isObject())))
         throw std::runtime_error("Invalid saved request");
-    return research::exportSaved(instance, roots, profile.toString());
+    // Never use a path or mod order taken from the previous JSON as an input.
+    // Rebuild it for this host and compare before narrowing its profile set.
+    const auto filter = previous.toObject().value("profileFilter").toArray();
+    auto saved = research::exportSaved(instance, roots, reuse ? filter.at(0).toString() : profile.toString());
+    if (reuse) {
+        if (saved != previous.toObject()) throw std::runtime_error("Saved instance or input changed");
+        if (profile.isString()) {
+            QJsonArray selected;
+            const auto records = saved.value("profiles").toArray();
+            for (const auto& record : records)
+                if (record.toObject().value("profile") == profile) selected.append(record);
+            if (selected.isEmpty()) throw std::runtime_error("Profile is missing from the selected saved report");
+            saved.insert("profileFilter", QJsonArray{profile});
+            saved.insert("profiles", selected);
+            saved.insert("complete", selected.first().toObject().value("complete"));
+        }
+    }
+    if (mode == "project") return research::projectReport(saved, request);
+    return saved;
 }
 }
 

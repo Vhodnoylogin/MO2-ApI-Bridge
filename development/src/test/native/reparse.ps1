@@ -25,10 +25,37 @@ try {
     }
     if ((Get-FileHash "$physical\modlist.txt").Hash -ne $id) { throw 'Target changed' }
     'NTFS profile and ancestor redirects rejected'
+    Remove-Item -LiteralPath $link.FullName
+    $link = $null
+    $dirs = 'mods\Normal','profiles\A','profiles\B','overwrite','game\Data'
+    foreach ($dir in $dirs) { New-Item -ItemType Directory -Path "$root\$dir" -Force | Out-Null }
+    '[General]',"gamePath=$root\game" | Set-Content -Encoding ascii "$root\ModOrganizer.ini"
+    $msg.request.mode = 'project'
+    $msg.request.paths = @('Data/Linked/modlist.txt')
+    foreach ($name in 'A','B') {
+        $prefix = if ($name -eq 'A') { '-' } else { '+' }
+        "$($prefix)Normal","$($prefix)Junction" | Set-Content -Encoding ascii "$root\profiles\$name\modlist.txt"
+        foreach ($file in 'plugins.txt','loadorder.txt') {
+            '# empty' | Set-Content -Encoding ascii "$root\profiles\$name\$file"
+        }
+    }
+    $top = New-Item -ItemType Junction -Path "$root\mods\Junction" -Target $physical.FullName
+    $link = New-Item -ItemType Junction -Path "$root\mods\Normal\Linked" -Target $physical.FullName
+    $result = ($msg | ConvertTo-Json -Compress -Depth 5 | & "$bin\research_worker.exe" | ConvertFrom-Json).result
+    $a, $b = $result.profiles
+    if ($LASTEXITCODE -or !$a.complete -or $a.alternativesComplete -or $a.alternativeIssues.Count -ne 2 -or
+        $b.complete -or !$b.alternativesComplete -or $b.issues.Count -ne 2 -or $result.physicalFiles -ne 0 -or
+        $result.issues.Count -ne 2 -or $result.alternativeIssues.Count -ne 2 -or
+        ($b.issues.reason | Where-Object { $_ -ne 'redirected' })) {
+        throw 'The redirected mod or subdirectory was traversed or attributed to the wrong profile'
+    }
+    'Both redirected layers ignored, active and disabled coverage separated'
 } finally {
     $env:Path = $previous
-    if ($link -and (Get-Item -LiteralPath $link.FullName).LinkType -eq 'Junction') {
-        Remove-Item -LiteralPath $link.FullName
+    foreach ($junction in $link,$top) {
+        if ($junction -and (Get-Item -LiteralPath $junction.FullName).LinkType -eq 'Junction') {
+            Remove-Item -LiteralPath $junction.FullName
+        }
     }
     if ((Resolve-Path -LiteralPath $root).Path -eq $root -and
         (Split-Path $root -Parent) -eq $bin -and (Split-Path $root -Leaf) -match '^fixture-[0-9a-f]{32}$' -and

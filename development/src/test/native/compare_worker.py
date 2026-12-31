@@ -34,9 +34,9 @@ def invoke(job, *, reject=False):
     return answer["result"]
 
 
-def compare(folder, **request):
+def compare(folder, *, previous=None, **request):
     roots = ref.layout(folder)["paths"]
-    job = dict(instance=str(folder), roots=roots, request=request, previous=None)
+    job = dict(instance=str(folder), roots=roots, request=request, previous=previous)
     expected = worker.analyze(**job)
     actual = invoke(job)
     if encode(actual) != encode(expected):
@@ -71,8 +71,9 @@ def fixture():
         yield root, a, b, ini
 
 
-def check_mutation(root, mutate, expected):
-    with subprocess.Popen([exe.with_name("recheck.exe"), root], env=env,
+def check_mutation(root, mutate, expected, *, index=False):
+    args = [exe.with_name("recheck.exe"), root] + (["index"] if index else [])
+    with subprocess.Popen(args, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as p:
         assert p.stdout.readline().strip() == b"ready"
         mutate()
@@ -134,7 +135,87 @@ def saved():
           sha256(encode(report)).hexdigest())
 
 
+def project_fixtures():
+    with fixture() as (root, a, b, ini):
+        paths = ref.layout(root)["paths"]
+        mods = Path(paths["mods"])
+        lower, higher, disabled = (mods / name for name in ("Lower", "Higher", "Disabled"))
+        data, overwrite = Path(paths["game"]) / "Data", Path(paths["overwrite"])
+        for d in (data, lower, higher, disabled, overwrite, mods / "Unused"):
+            for f in ("test.esl", "meta.ini", "readme.txt", "fomod/ModuleConfig.xml",
+                      "textures/тест.dds", "Root/d3d11.dll", "1.mohidden/2.esp", "3.esl.mohidden"):
+                (d / f).parent.mkdir(exist_ok=True)
+                (d / f).write_bytes(str(d).encode())
+        (lower / "Root/Straße.dll").write_bytes(b"a")
+        (disabled / "only.esl").write_bytes(b"disabled")
+        (data / "Dawnguard.esm").write_bytes(b"dlc")
+        (a / "modlist.txt").write_text("*DLC: Dawnguard\n+HIGHER\n+lower\n-Disabled\n"
+                                      "-Empty_separator\n-Missing\n", encoding="utf-8")
+        (b / "modlist.txt").write_bytes(b"+Disabled\n-Lower\n-Higher\n+Missing\n")
+        happy = compare(root, mode="saved")
+        requested = ["Data/Test.esl", "Data/only.esl", "Data/Dawnguard.esm", "Data/Root/d3d11.dll",
+                     r"Data\TEXTURES\ТЕСТ.dds", "Data/meta.ini", "Data/textures/тест.dds",
+                     "Data/readme.txt", "Data/fomod/ModuleConfig.xml", "Data/3.esl.mohidden",
+                     "Data/1.mohidden/2.esp", "Data/not-found"]
+        physical = compare(root, mode="project", previous=happy,
+                           paths=requested + ["Root/d3d11.dll", "Root/strasse.dll"])
+        assert not physical["complete"] and not physical["alternativesComplete"]
+        beta, alpha = physical["profiles"]
+        assert alpha["complete"] and not alpha["alternativesComplete"]
+        assert not beta["complete"] and beta["alternativesComplete"]
+        assert alpha["selected"]["Root/strasse.dll"]["path"] == "Straße.dll"
+        assert alpha["selected"]["Data/only.esl"] is None
+        native = compare(root, mode="project", previous=happy, profile=a.name, paths=requested, view="vfs")
+        rows = native["profiles"][0]["selected"]
+        assert rows["Data/Test.esl"]["expectedOrigins"] == ["Overwrite", "data", "Lower", "Higher"]
+        assert rows["Data/Dawnguard.esm"]["expectedOrigins"] == ["DLC: Dawnguard"]
+        assert rows["Data/1.mohidden/2.esp"] and not rows["Data/fomod/ModuleConfig.xml"]
+        compare(root, mode="project", paths=[f"Data/test/{i}.nif" for i in range(256)])
+        job = dict(instance=str(root), roots=paths, request=dict(mode="project", profile=a.name))
+        wrong = dict(happy, paths=dict(paths, game=paths["profiles"]))
+        invoke(dict(job, previous=wrong), reject=True)
+        invoke(dict(job, previous=compare(root, mode="saved", profile=b.name)), reject=True)
+        for bad in (None, "Data/a", [], ["Root/../x"], ["Data/con.txt"], ["Data/\t"],
+                    ["Data/" + "я" * 512], ["Data/x"] * 257, ["Data/"], ["data/a"], ["Data/x."]):
+            invoke(dict(job, request=dict(mode="project", paths=bad)), reject=True)
+        for view in ("vfs", "bad", ""):
+            invoke(dict(job, request=dict(mode="project", view=view, paths=["Root/a"])), reject=True)
+        check_mutation(root, lambda: None, 0, index=True)
+        check_mutation(root, lambda: (higher / "test.esl").write_bytes(b"changed"), 1, index=True)
+        check_mutation(root, lambda: (disabled / "only.esl").unlink(), 1, index=True)
+        check_mutation(root, lambda: (mods / "New").mkdir(), 1, index=True)
+        def replace():
+            (mods / "New").rename(root / "Old")
+            (mods / "New").mkdir()
+        check_mutation(root, replace, 1, index=True)
+        (a / "plugins.txt").unlink()
+        invoke(dict(job, previous=happy), reject=True)
+        assert not compare(root, mode="project", profile=a.name)["complete"]
+        (lower / "Root/STRASSE.DLL").write_bytes(b"two casefold identities")
+        invoke(job, reject=True)
+        (lower / "Root/STRASSE.DLL").unlink()
+        ini.write_text(ini.read_text(encoding="utf-8") + f"\n[Settings]\noverwrite_directory={mods.as_posix()}\n",
+                       encoding="utf-8")
+        invoke(dict(job, roots=dict(paths, overwrite=str(mods))), reject=True)
+    print("Projection views, aliases, inventory changes, previous reports and path bounds OK")
+
+
+def project():
+    report = compare(instance, mode="saved")
+    for view in ("physical", "vfs"):
+        paths = ["Data/Skyrim.esm", "Data/UPDATE.esm", "Data/Dawnguard.esm", r"Data\Update.esm",
+                 "Data/SkyrimVR.esm", "Data/SKSE/plugins/activeragdoll.dll",
+                 "Data/meshes/actors/character/behaviors/0_master.hkx",
+                 "Data/Root/OpenVR_API.dll" if view == "vfs" else "Root/openvr_api.dll"]
+        projection = compare(instance, mode="project", paths=paths, previous=report, view=view)
+        print(instance.name, view, len(projection["profiles"]), "profiles", projection["sources"], "layers",
+              projection["physicalFiles"], "files", sha256(encode(projection)).hexdigest(), flush=True)
+
+
 if __name__ == "__main__":
     saved()
     if "--fixtures" in sys.argv:
         synthetic()
+        project_fixtures()
+    if "--project" in sys.argv:
+        project()
