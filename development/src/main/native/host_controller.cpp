@@ -7,6 +7,7 @@
 #include "mod_actions.h"
 #include <QtConcurrent/QtConcurrentRun>
 #include <imoinfo.h>
+#include <iplugingame.h>
 #include <QAction>
 #include <QApplication>
 #include <QMessageBox>
@@ -56,7 +57,15 @@ Host HostController::bind(const HostConfig& config) {
     bindings.changes = {{"/profiles/clone", "profileClone"}, {"/profiles/select", "profileSelect"},
                         {"/profiles/rename", "profileRename"}, {"/toggle", "toggle"}, {"/refresh", "refresh"},
                         {"/mods/priority", "priority"}, {"/mods/rename", "rename"}};
+    if (environmentService) {
+        bindings.queries.insert("/environment", Full);
+        bindings.changes.insert("/environment/prepare", "environmentPrepare");
+        bindings.changes.insert("/environment/restore", "environmentRestore");
+    }
     bindings.write = [this, values=config.values](const Change& change) -> QFuture<QJsonObject> {
+        if (change.route.startsWith("/environment/")) return environmentService->apply(change);
+        if (environmentService && environmentService->owned())
+            return QtFuture::makeReadyValueFuture(QJsonObject{{"applied", false}, {"reason", "environmentBusy"}});
         if (change.route.startsWith("/profiles/"))
             return QtFuture::makeReadyValueFuture(profiles::apply(host, window, change, values));
         if (change.route == "/toggle" || change.route == "/refresh" || change.route.startsWith("/mods/"))
@@ -73,11 +82,12 @@ Host HostController::bind(const HostConfig& config) {
     bindings.activity = [this] { return downloads->snapshot(); };
     bindings.refreshDownloads = [this] { downloads->refresh(); };
     bindings.canClose = [this] {
-        return !quitting && window && window->isEnabled() && !QApplication::activeModalWidget() &&
+        return !quitting && (!environmentService || !environmentService->owned()) && window && window->isEnabled() && !QApplication::activeModalWidget() &&
                !QApplication::activePopupWidget();
     };
     bindings.closeWindow = [this] { if (window && !quitting) window->close(); };
     bindings.read = [this, boot=config.options.boot, budget=config.verifyBytes, timeout=config.verifyMs, values=config.values](const QString& path, const QJsonObject& args) {
+        if (path == "/environment") return environmentService->read();
         if (path == "/profiles/capabilities") return QtFuture::makeReadyValueFuture(profiles::capabilities(messages));
         if (path == "/mods/preview") return QtFuture::makeReadyValueFuture(
             mods::preview(host, args, messages, pingHost(host, window, hooks).value("busy"),
@@ -144,6 +154,12 @@ void HostController::start() {
             });
         reader = std::make_unique<OrganizerRead>(host, options.instance, options.boot,
             [this] { return hooks.mutations.observation(); }, this);
+        const auto game = host.managedGame() ? host.managedGame()->gameShortName() : QString{};
+        if (options.pathLimit > 0 && (game == "SkyrimSE" || game == "SkyrimVR")) {
+            environmentService = std::make_unique<environment::Service>(host, window, hooks, *reader, config, this);
+            options.capabilities.insert("environment", environment::Schema);
+            options.capabilities.insert("environmentScope", "profile-vfs-deployment/1");
+        }
         session = std::make_unique<Session>(options, bind(config), hooks.mutations, hooks.events, this);
         session->log().retain(retired);
         port = session->start(settings, quint16(wanted), config.attempts);
@@ -164,6 +180,7 @@ void HostController::stop() {
     }
     full.clear();
     research.clear();
+    environmentService.reset();
     reader.reset();
     downloads.reset();
     port = 0;
@@ -203,9 +220,10 @@ void HostController::display() {
     box.setTextFormat(Qt::PlainText);
     box.setText(messages("dialog.listening", {{"port", QString::number(port)}, {"token", full.location()},
                                              {"state", messages("dialog.running")}}));
-    const auto* halt = box.addButton(messages("dialog.stopButton"), QMessageBox::DestructiveRole);
+    auto* halt = box.addButton(messages("dialog.stopButton"), QMessageBox::DestructiveRole);
+    halt->setEnabled(!environmentService || !environmentService->owned());
     box.addButton(QMessageBox::Close);
     box.exec();
-    if (box.clickedButton() == halt) stop();
+    if (box.clickedButton() == halt && (!environmentService || !environmentService->owned())) stop();
 }
 }

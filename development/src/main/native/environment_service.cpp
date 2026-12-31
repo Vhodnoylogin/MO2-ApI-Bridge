@@ -1,0 +1,271 @@
+#include "environment_service.h"
+#include "host_config.h"
+#include "profile_actions.h"
+#include "host_signals.h"
+#include "organizer_read.h"
+#include <QDeadlineTimer>
+#include <QException>
+#include <QMainWindow>
+#include <QTimer>
+#include <QtConcurrent/QtConcurrentRun>
+#include <imoinfo.h>
+
+namespace bridge::environment {
+namespace {
+using Future = QFuture<QJsonObject>;
+Future done(const QJsonObject& result) { return QtFuture::makeReadyValueFuture(result); }
+QString reason(std::exception_ptr e = std::current_exception()) {
+    while (e) {
+        try { std::rethrow_exception(e); }
+        catch (const QUnhandledException& wrapped) { e = wrapped.exception(); }
+        catch (const std::exception& error) { return QString::fromUtf8(error.what()).left(1024); }
+        catch (...) { break; }
+    }
+    return "Environment observation failed";
+}
+template<class F>
+Future recover(Future work, QObject* owner, F handler) {
+    return work.then(owner, [handler](Future result) {
+        try { return done(result.result()); }
+        catch (...) { return handler(reason()); }
+    }).unwrap();
+}
+
+struct Wait : std::enable_shared_from_this<Wait> {
+    QDeadlineTimer deadline{7000};
+    QPromise<bool> reply;
+    int hits = 0;
+    std::function<bool()> ready;
+    void poll(QObject* owner) {
+        try {
+            hits = ready() ? hits + 1 : 0;
+            if (!deadline.hasExpired() && hits < 2) {
+                QTimer::singleShot(50, owner, [owner, self = shared_from_this()] { self->poll(owner); });
+                return;
+            }
+        } catch (...) { hits = 0; }
+        reply.addResult(hits >= 2);
+        reply.finish();
+    }
+};
+}
+
+struct Service::Assignment {
+    Options request;
+    TestProfile profile;
+    PassiveSettings passive;
+    Layout before, prepared;
+    bool registered = false, confirmed = false;
+    QJsonObject order, checks;
+    Proof proof;
+    QString fault;
+};
+
+Service::Service(MOBase::IOrganizer& organizer, QMainWindow* main, HostSignals& signalsHost,
+                 OrganizerRead& observer, const HostConfig& config, QObject* parent)
+    : QObject(parent), host(organizer), window(main), hooks(signalsHost), reader(observer),
+      instance(config.options.instance), boot(config.options.boot), capacity(config.options.pathLimit),
+      timeout(config.verifyMs), budget(config.verifyBytes) {}
+
+Layout Service::sample() const {
+    require(window, "MO2 window unavailable");
+    return capture(host, window, instance, boot);
+}
+void Service::check(const Ticket& ticket, const Writer& writer) const {
+    require(current == ticket, "Environment lease changed");
+    if (writer) writer->check();
+    else require(hooks.mutations.readable().has_value(), "Environment mutation active");
+    require(available(host, window, hooks), "MO2, its profile or a process is busy");
+}
+QJsonObject Service::status(const Ticket& ticket, QString state, QJsonObject evidence) const {
+    QJsonObject row{{"schema", Schema}, {"instanceId", instance}, {"serverBootId", boot}, {"leaseId", QJsonValue::Null}};
+    if (ticket) {
+        row = ticket->request.lease.identity(ticket->before);
+        row.insert("originalProfile", ticket->before.profile);
+        row.insert("testProfile", ticket->profile.name);
+    }
+    row.insert("profile", host.profileName());
+    row.insert("state", state);
+    row.insert("ready", state == "prepared" || state == "restored");
+    row.insert("recoveryRequired", false);
+    row.insert("evidence", evidence);
+    return row;
+}
+QJsonObject Service::blocked(const Ticket& ticket, const QString& why, bool recovery) const {
+    auto out = status(ticket, "blocked", ticket ? ticket->checks : QJsonObject{});
+    out.insert("reason", recovery ? "environmentRecovery" : "environmentRefused");
+    out.insert("error", why);
+    out.insert("applied", false);
+    out.insert("recoveryRequired", recovery);
+    return out;
+}
+QFuture<bool> Service::settled() {
+    auto wait = std::make_shared<Wait>();
+    wait->ready = [this] { return available(host, window, hooks); };
+    auto result = wait->reply.future();
+    wait->reply.start();
+    QTimer::singleShot(50, this, [this, wait] { wait->poll(this); });
+    return result;
+}
+
+Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool initial) {
+    check(ticket, writer);
+    const auto layout = sample();
+    require(layout.profile == ticket->profile.name && layout.profiles == ticket->before.profiles &&
+            layout.game == ticket->before.game && layout.gameId == ticket->before.gameId,
+            "Active test profile or game changed");
+    const auto order = observe(reader);
+    require(initial || (ticket->confirmed && layout.sameHost(ticket->prepared) && order == ticket->order),
+            "Manager, profile or in-memory order changed");
+    if (writer) writer->record->stage("checkEnvironment");
+    return QtConcurrent::run([layout, profile = ticket->profile, lease = ticket->request.lease] {
+        profile.verify(layout, lease, true);
+        return inspect(layout, lease);
+    }).then(this, [this, ticket, writer, initial, layout, order](const Proof& proof) -> Future {
+        check(ticket, writer);
+        require(layout.sameHost(sample()) && order == observe(reader), "Environment changed during root audit");
+        require(initial || ticket->proof == proof, "Deployment, inputs or manager settings changed");
+        if (writer) writer->record->stage("checkVfs");
+        return vfs(reader, layout, ticket->request.pins, budget, timeout, writer ? &*writer : nullptr)
+            .then(this, [this, ticket, writer, initial, layout, order, proof](const QJsonObject& checks) {
+                check(ticket, writer);
+                require(layout.sameHost(sample()) && order == observe(reader), "Environment changed during VFS audit");
+                ticket->profile.verify(layout, ticket->request.lease, true);
+                auto evidence = proof.evidence;
+                evidence.insert("profile", ticket->profile.receipt());
+                evidence.insert("profileReady", true);
+                evidence.insert("vfsReady", checks.value("mismatches") == 0);
+                evidence.insert("vfs", checks);
+                evidence.insert("observedOrder", order);
+                ticket->checks = evidence;
+                require(checks.value("mismatches") == 0, "VFS pin mismatch");
+                if (initial) {
+                    ticket->prepared = layout;
+                    ticket->proof = proof;
+                    ticket->order = order;
+                    ticket->confirmed = true;
+                }
+                return status(ticket, "prepared", evidence);
+            });
+    }).unwrap();
+}
+
+Future Service::prepare(const Ticket& ticket, const Change& change) {
+    check(ticket, change);
+    const auto& layout = ticket->before;
+    const auto& lease = ticket->request.lease;
+    require(layout.gameId == (lease.vr() ? "SkyrimVR" : "SkyrimSE"), "Runtime and game do not match");
+    change.record->stage("createTestProfile");
+    ticket->profile.create(layout, lease, ticket->request.order);
+    check(ticket, change);
+    require(layout.sameHost(sample()), "Source session changed before activation");
+    ticket->passive.suspend(host, layout);
+    profiles::registerTemporary(window, ticket->profile.name, true, change.messages);
+    ticket->registered = true;
+    change.record->stage("selectTestProfile");
+    choose(host, window, change, ticket->profile.name);
+    return settled().then(this, [this, ticket, change](bool idle) {
+        require(idle, "MO2 did not settle on the test profile");
+        return inspectNow(ticket, change, true);
+    }).unwrap();
+}
+
+Future Service::release(const Ticket& ticket, const Change& change, const QString& failure) {
+    auto retain = [this, ticket, failure](const QString& why) {
+        ticket->fault = failure.isEmpty() ? why : failure + " / " + why;
+        auto out = blocked(ticket, ticket->fault, true);
+        out.insert("failed", true);
+        return done(out);
+    };
+    try {
+        change.check();
+        const auto& profile = ticket->profile;
+        if (!failure.isEmpty() && !profile.exists() && ticket->passive.changed.isEmpty()) {
+            current.reset();
+            return done(blocked(ticket, failure, false));
+        }
+        check(ticket, change);
+        const auto observed = sample();
+        require(observed.profiles == ticket->before.profiles && observed.game == ticket->before.game &&
+                (observed.profile == profile.name || observed.profile == profile.original),
+                "Cannot identify managed profile for restoration");
+        change.record->stage(failure.isEmpty() ? "restoreProfile" : "rollbackProfile");
+        if (observed.profile == profile.name) choose(host, window, change, profile.original);
+        auto finish = settled().then(this, [this, ticket, change, failure](bool idle) {
+            require(idle, "MO2 did not settle on the original profile");
+            check(ticket, change);
+            auto& profile = ticket->profile;
+            const auto currentHost = sample();
+            require(currentHost.profile == ticket->before.profile && currentHost.profiles == ticket->before.profiles,
+                    "Original MO2 profile not restored");
+            ticket->passive.restore(host);
+            profile.checkOriginal(currentHost);
+            if (ticket->registered) {
+                profiles::registerTemporary(window, profile.name, false, change.messages);
+                ticket->registered = false;
+            }
+            const auto receipt = profile.receipt();
+            profile.discard(currentHost);
+            require(ticket->before.sameHost(sample()), "Original MO2 state not restored");
+            profile.checkOriginal(currentHost);
+            if (!failure.isEmpty()) {
+                current.reset();
+                return blocked(ticket, failure, false);
+            }
+            last = status(ticket, "restored", {{"profileRestored", true}, {"profile", receipt},
+                {"settingsRestored", true}, {"deploymentRestored", true}});
+            current.reset();
+            return last;
+        });
+        return recover(finish, this, retain);
+    } catch (...) { return retain(reason()); }
+}
+
+Future Service::apply(const Change& change) {
+    if (const auto danger = change.danger(); !danger.isEmpty()) return done(danger);
+    change.requireProfile(host.profileName());
+    const bool creating = change.route == "/environment/prepare";
+    if (inspecting || (creating && current)) return done(blocked(current, "Environment is reserved", bool(current)));
+    try {
+        const auto options = parse(change, capacity);
+        if (!creating) {
+            if (!current && last.value("leaseId") == options.lease.id && last.value("profile") == change.profile)
+                return done(last);
+            require(current && current->request.lease.id == options.lease.id, "Lease does not own this environment");
+            return release(current, change, {});
+        }
+        require(!retired.contains(options.lease.id), "Lease identifier already used");
+        auto ticket = std::make_shared<Assignment>();
+        ticket->request = options;
+        ticket->before = sample();
+        ticket->profile.name = options.target;
+        current = ticket;
+        retired.insert(options.lease.id);
+        auto rollback = [this, ticket, change](const QString& why) { return release(ticket, change, why); };
+        try { return recover(prepare(ticket, change), this, rollback); }
+        catch (...) { return rollback(reason()); }
+    } catch (...) { return done(blocked({}, reason(), false)); }
+}
+
+Future Service::read() {
+    if (!current) {
+        if (!last.isEmpty() && last.value("profile") == host.profileName()) return done(last);
+        return done(status({}, "idle"));
+    }
+    const auto ticket = current;
+    if (!ticket->fault.isEmpty()) return done(blocked(ticket, ticket->fault, true));
+    if (inspecting) return done(blocked(ticket, "Environment recheck in progress", false));
+    inspecting = true;
+    auto failed = [this, ticket](const QString& why) {
+        inspecting = false;
+        return done(blocked(ticket, why, true));
+    };
+    try {
+        auto future = inspectNow(ticket, {}, false).then(this, [this](const QJsonObject& row) {
+            inspecting = false;
+            return row;
+        });
+        return recover(future, this, failed);
+    } catch (...) { return failed(reason()); }
+}
+}

@@ -1,4 +1,5 @@
 #include "organizer_read.h"
+#include "change.h"
 #include "mod_observation.h"
 #include "organizer_lists.h"
 #include "host_files.h"
@@ -211,12 +212,13 @@ QJsonObject OrganizerRead::order() const {
             {"bridgeMutation", mutation()}};
 }
 
-QStringList OrganizerRead::paths(const QJsonObject& body) const {
+QStringList OrganizerRead::paths(const QJsonObject& body, const Change* writer) const {
     onMain();
+    if (writer) writer->check();
     const auto items = body.value("paths").toArray();
     if (items.isEmpty() || items.size() > 256 || body.value("expectedServerBootId") != boot ||
         body.value("expectedInstance") != instance || body.value("expectedProfile") != host.profileName() ||
-        mutation().value("active") != false)
+        mutation().value("active") != (writer != nullptr))
         throw std::runtime_error("Unexpected VFS target, batch or mutation");
     QStringList result;
     for (const auto& item : items) {
@@ -298,8 +300,9 @@ QJsonObject OrganizerRead::lookup(const QJsonObject& body) const {
             {"mappingRechecked", false}, {"complete", complete}};
 }
 
-QFuture<QJsonObject> OrganizerRead::verify(const QJsonObject& body, qint64 budget, int timeoutMs, bool dll) {
-    const auto names = paths(body);
+QFuture<QJsonObject> OrganizerRead::verify(const QJsonObject& body, qint64 budget, int timeoutMs, bool dll,
+                                          const Change* writer) {
+    const auto names = paths(body, writer);
     if (dll) budget = qMin(budget, image::MaxBytes);
     if (!inFlight.expired()) {
         auto evidence = inventory::evidence({{"before", QJsonValue::Null}, {"after", QJsonValue::Null}});

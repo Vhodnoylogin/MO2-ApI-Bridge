@@ -13,7 +13,7 @@ namespace {
 using namespace research;
 using Overrides = QMap<QString, QString>;
 
-QByteArray settings(QByteArray raw, const Overrides& overrides) {
+QByteArray settings(QByteArray raw, const Overrides& overrides, const QByteArray& section = "General") {
     // Preserve unmodified settings verbatim, in particular MO2's @ByteArray
     // values and the case and escaping of game-specific INI keys.
     const bool bom = raw.startsWith("\xef\xbb\xbf");
@@ -22,7 +22,7 @@ QByteArray settings(QByteArray raw, const Overrides& overrides) {
     const auto lines = raw.replace("\r\n", "\n").replace('\r', '\n').split('\n');
     auto pending = overrides;
     QByteArray out = bom ? QByteArray("\xef\xbb\xbf") : QByteArray{};
-    bool general = false, found = false;
+    bool selected = false, found = false;
     auto append = [&](const QString& name) {
         out += name.toUtf8() + '=' + pending.take(name).toUtf8() + newline;
     };
@@ -30,17 +30,19 @@ QByteArray settings(QByteArray raw, const Overrides& overrides) {
         auto line = lines.at(index).trimmed();
         const auto bare = line.left(line.indexOf(';') >= 0 ? line.indexOf(';') : line.size()).trimmed();
         if (bare.startsWith('[') && bare.endsWith(']')) {
-            if (general) for (const auto& key : pending.keys()) append(key);
-            general = bare.mid(1, bare.size() - 2).trimmed().toLower() == "general";
-            require(!general || !found, "Multiple General sections in a profile INI");
-            found |= general;
-        } else if (general && bare.contains('=')) {
+            if (selected) for (const auto& key : pending.keys()) append(key);
+            selected = bare.mid(1, bare.size() - 2).trimmed().compare(section, Qt::CaseInsensitive) == 0;
+            require(!selected || !found, "Duplicate target section in a profile INI");
+            found |= selected;
+        } else if ((selected || section == "Main") && bare.contains('=')) {
             const auto key = bare.left(bare.indexOf('=')).trimmed().toLower();
             bool edited = false;
             for (auto it = overrides.begin(); it != overrides.end(); ++it) {
                 if (key != it.key().toLatin1().toLower()) continue;
-                require(pending.contains(it.key()), "Duplicate profile setting");
-                append(it.key());
+                if (selected) {
+                    require(pending.contains(it.key()), "Duplicate profile setting");
+                    append(it.key());
+                } else out += it.key().toUtf8() + '=' + it.value().toUtf8() + newline;
                 edited = true;
                 break;
             }
@@ -48,7 +50,7 @@ QByteArray settings(QByteArray raw, const Overrides& overrides) {
         }
         if (index + 1 != lines.size() || !lines.last().isEmpty()) out += lines.at(index) + newline;
     }
-    if (!found) out += "[General]" + newline;
+    if (!found) out += "[" + section + "]" + newline;
     for (const auto& key : pending.keys()) append(key);
     return out;
 }
@@ -85,6 +87,33 @@ void writeNew(const QString& path, const QByteArray& bytes) {
     file.close();
     require(readFile(path) == bytes, "Profile write did not persist");
 }
+constexpr auto MoSaveAlias = "__MO_Saves\\";
+void checkSaveBackup(const QString& path, const QString& saves) {
+    const auto data = optional(join(path, "savepath.ini"), 4096);
+    if (!data) return;
+    // MO2 backs up the explicit path before substituting __MO_Saves\.
+    // Never enable or remove a backup pointing outside this test profile.
+    auto lines = *data;
+    if (lines.startsWith("\xef\xbb\xbf")) lines.remove(0, 3);
+    QSet<QByteArray> fields;
+    for (auto row : lines.split('\n')) {
+        row = row.trimmed();
+        if (row.isEmpty()) continue;
+        if (fields.isEmpty()) require(row.toLower() == "[general]", "Unexpected local save section");
+        else {
+            const auto sep = row.indexOf('=');
+            const auto name = row.left(sep).trimmed().toLower();
+            const auto value = row.mid(sep + 1).trimmed();
+            require(sep > 0 && !fields.contains(name) &&
+                    ((name == "slocalsavepath" && value == saves.toUtf8()) ||
+                     (name == "busemygamesdirectory" && value == "1")), "Unknown MO2 savepath backup");
+            fields.insert(name);
+            continue;
+        }
+        fields.insert("[general]");
+    }
+    require(fields.contains("slocalsavepath"), "Missing owned path in MO2 backup");
+}
 void verifyId(const QString& path, const std::optional<DirectoryId>& identity) {
     require(identity && LocalFolder(path).id() == *identity, "Managed profile directory changed");
 }
@@ -115,7 +144,7 @@ void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObje
         const auto leaf = entry.name.toLower();
         // Only MO2 and game settings. Do not carry backups, recovery files
         // or executable content across profile boundaries.
-        if (!leaf.endsWith(".ini") && !leaf.endsWith(".txt")) continue;
+        if (leaf == "savepath.ini" || (!leaf.endsWith(".ini") && !leaf.endsWith(".txt"))) continue;
         require(!entry.redirected && !inputs.contains(leaf), "Redirected or duplicate profile input");
         const auto file = join(source, entry.name);
         const auto data = readFile(file);
@@ -127,7 +156,8 @@ void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObje
     for (const auto& leaf : donor.keys()) require(inputs.contains(leaf), "Missing order input");
     inputs["settings.ini"] = settings(inputs.value("settings.ini"), {{"LocalSaves","true"}, {"LocalSettings","true"}});
     const Overrides autoSaves{{"bSaveOnPause", "0"}, {"bSaveOnTravel", "0"}, {"bSaveOnWait", "0"}, {"bSaveOnRest", "0"}};
-    inputs["skyrimprefs.ini"] = settings(inputs.value("skyrimprefs.ini"), autoSaves);
+    inputs["skyrimprefs.ini"] = settings(inputs.value("skyrimprefs.ini"), autoSaves, "Main");
+    localSavePath = join(path, "saves") + "\\";
     for (const auto& leaf : {QString("skyrim.ini"), QString("skyrimcustom.ini"), QString("skyrimvr.ini")}) {
         if (leaf == "skyrimvr.ini" && !inputs.contains(leaf)) continue;
         if (lease.vr() && leaf == "skyrimcustom.ini" && !inputs.contains(leaf)) continue;
@@ -135,8 +165,8 @@ void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObje
         Overrides values;
         if (!lease.vr()) values.insert("bAlwaysActive", "1");
         if (raw.toLower().contains("slocalsavepath")) {
-            localSavePath = join(path, "saves") + "\\";
-            values.insert("sLocalSavePath", localSavePath);
+            values.insert("sLocalSavePath", MoSaveAlias);
+            values.insert("bUseMyGamesDirectory", "1");
         }
         inputs[leaf] = values.isEmpty() ? raw : settings(raw, values);
     }
@@ -166,6 +196,7 @@ void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun)
     verifyId(path, identity);
     verifyId(join(path, "saves"), saves);
     if (beforeRun) require(research::children(join(path, "saves")).isEmpty(), "Unexpected saves in new profile");
+    checkSaveBackup(path, localSavePath);
     const auto flags = disk::profileFlags(host.profiles, name);
     require(flags.value("localSaves") == true && flags.value("localSettings") == true, "Profile is not isolated");
     require(originalMods == active(host, name), "Enabled profile mods changed");
@@ -197,7 +228,7 @@ void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun)
                 ini.status() == QSettings::NoError, "Profile setting changed: " + option);
     };
     for (const auto* key : {"bSaveOnPause","bSaveOnTravel","bSaveOnWait","bSaveOnRest"})
-        setting("skyrimprefs.ini", key, false);
+        setting("skyrimprefs.ini", QString("Main/") + key, false);
     if (!lease.vr())
         for (const auto* file : {"skyrim.ini","skyrimcustom.ini"}) setting(file, "bAlwaysActive", true);
     for (const auto* file : {"skyrim.ini","skyrimcustom.ini","skyrimvr.ini"}) {
@@ -206,7 +237,7 @@ void TestProfile::verify(const Layout& host, const Lease& lease, bool beforeRun)
         for (const auto& row : data->split('\n')) {
             const auto pair = row.split('=');
             if (pair.first().trimmed().toLower() == "slocalsavepath")
-                require(pair.size() == 2 && !localSavePath.isEmpty() && pair[1].trimmed() == localSavePath.toUtf8(),
+                require(pair.size() == 2 && (pair[1].trimmed() == MoSaveAlias || pair[1].trimmed() == localSavePath.toUtf8()),
                         "Unexpected save path in test profile");
         }
     }
@@ -226,12 +257,13 @@ void TestProfile::discard(const Layout& host) {
             verifyId(join(path, "saves"), saves);
             require(directory.child("saves").entries().isEmpty(), "Unclaimed saves require review");
         }
+        checkSaveBackup(path, localSavePath);
         QStringList remove;
         for (const auto& entry : directory.entries()) {
             if (saves && !entry.redirected && entry.directory && entry.name == "saves") continue;
             const auto leaf = entry.name.toLower();
             require(!entry.directory && !entry.redirected &&
-                    (files.contains(leaf) || leaf == "lockedorder.txt" || leaf == "archives.txt" ||
+                    (files.contains(leaf) || leaf == "savepath.ini" || leaf == "lockedorder.txt" || leaf == "archives.txt" ||
                      leaf == "skyrimcustom.ini") && linkCount(join(path, entry.name)) == 1,
                     "Unknown test profile entry retained: " + entry.name);
             remove.append(entry.name);

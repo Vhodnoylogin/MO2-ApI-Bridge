@@ -1,0 +1,196 @@
+#include "environment_host.h"
+#include "host_signals.h"
+#include "host_files.h"
+#include "organizer_read.h"
+#include "text.h"
+#include <QApplication>
+#include <QMainWindow>
+#include <QDir>
+#include <QRegularExpression>
+#include <imoinfo.h>
+#include <imodlist.h>
+#include <iplugingame.h>
+
+namespace bridge::environment {
+namespace {
+QJsonObject managers(MOBase::IOrganizer& host) {
+    QJsonObject result;
+    for (const auto* name : {Builder, Dna, Watchdog})
+        result.insert(name, host.isPluginEnabled(QString::fromLatin1(name)));
+    if (result.value(Builder).toBool()) {
+        QJsonObject settings;
+        for (const auto* name : {"autobuild","redirect","backup","cache","hash","migrated"})
+            settings.insert(name, disk::settingBool(host.pluginSetting(Builder, name)));
+        for (const auto* name : {"copyfiles","linkfiles","usvfsfiles","exclusions"}) {
+            const auto value = host.pluginSetting(Builder, name);
+            require(value.isValid() && value.typeId() == QMetaType::QString, "Unknown Root Builder string setting");
+            settings.insert(name, value.toString());
+        }
+        result.insert("settings", settings);
+    }
+    return result;
+}
+bool validSha(const QJsonValue& value) {
+    static const QRegularExpression sha(R"(\A[0-9a-fA-F]{64}\z)");
+    return sha.match(value.toString()).hasMatch();
+}
+QJsonArray normalize(const QJsonValue& input, const Lease& lease, int limit) {
+    require((input.isUndefined() || input.isArray()) && input.toArray().size() <= limit,
+            "Invalid VFS pin array or path limit exceeded");
+    QStringList forbidden;
+    if (lease.virtualVr()) forbidden = {"SKSE/Plugins/OpenCompositeInput.dll", "Root/openvr_api.dll"};
+    QSet<QString> seen;
+    QJsonArray result;
+    for (const auto& value : input.toArray()) {
+        auto item = value.toObject();
+        const auto path = item.value("path").toString().replace('\\','/');
+        const auto name = research::folded(path);
+        require(research::validMember(path) && path.toUtf8().size() <= 1024 && !seen.contains(name),
+                "Invalid or duplicate Data-relative VFS path");
+        if (item.value("absent") == true) require(item.size() == 2, "Extra fields on absence requirement");
+        else {
+            require(item.size() == 3 && validSha(item.value("sha256")) &&
+                    !forbidden.contains(path, Qt::CaseInsensitive), "Expected an exact VFS provider and SHA-256");
+            // The supplied path is an expectation. It is never used to open a file.
+            item.insert("real", key(item.value("real").toString()));
+            item.insert("sha256", item.value("sha256").toString().toLower());
+        }
+        item.insert("path", path);
+        seen.insert(name);
+        result.append(item);
+    }
+    for (const auto& path : forbidden)
+        if (!seen.contains(research::folded(path))) result.append(QJsonObject{{"path", path}, {"absent", true}});
+    require(result.size() <= limit, "Virtual VR protections exceed VFS path limit");
+    return result;
+}
+}
+
+Layout capture(MOBase::IOrganizer& host, QMainWindow* window, const QString& instance, const QString& boot) {
+    Layout layout;
+    const auto roots = hostRoots(host, {});
+    auto* game = host.managedGame();
+    require(game && host.modList() && host.pluginList(), "Game, mod list or plugin list unavailable");
+    layout.instance = instance;
+    layout.boot = boot;
+    layout.profile = host.profileName();
+    layout.gameId = game->gameShortName();
+    layout.version = game->gameVersion();
+    layout.profiles = roots.value("profiles").toString();
+    layout.mods = roots.value("mods").toString();
+    layout.overwrite = roots.value("overwrite").toString();
+    layout.game = roots.value("game").toString();
+    layout.hostExe = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
+    layout.plugins = join(QDir::toNativeSeparators(QCoreApplication::applicationDirPath()), "plugins");
+    layout.managers = managers(host);
+    layout.menu = programs::capture(host, window);
+    auto& mods = *host.modList();
+    for (const auto& name : mods.allModsByProfilePriority())
+        if (mods.state(name).testFlag(MOBase::IModList::STATE_ACTIVE)) layout.enabled.append(name);
+    return layout;
+}
+bool available(MOBase::IOrganizer& host, QMainWindow* window, HostSignals& hooks) {
+    if (!window || !window->isEnabled() || QApplication::activeModalWidget() ||
+        QApplication::activePopupWidget() || !RefreshClock::idle(host)) return false;
+    const auto ping = pingHost(host, window, hooks);
+    return ping.value("ok") == true && ping.value("busyKnown") == true && ping.value("busy").isNull();
+}
+
+void PassiveSettings::suspend(MOBase::IOrganizer& host, const Layout& layout) {
+    if (layout.gameId != "SkyrimSE" || !layout.managers.value(Builder).toBool()) return;
+    const auto settings = layout.managers.value("settings").toObject();
+    for (const auto* key : {"autobuild", "redirect"}) {
+        const auto prior = host.pluginSetting(Builder, key);
+        const auto enabled = disk::settingBool(prior);
+        require(enabled.isBool() && enabled == settings.value(key), "Root Builder settings changed");
+        if (enabled == false) continue;
+        changed.insert(key, prior);
+        host.setPluginSetting(Builder, key, false);
+        require(disk::settingBool(host.pluginSetting(Builder, key)) == false, "Root Builder is not passive");
+    }
+}
+void PassiveSettings::restore(MOBase::IOrganizer& host) {
+    if (changed.isEmpty()) return;
+    require(host.isPluginEnabled(Builder), "Root Builder unloaded during preparation");
+    for (const auto& key : changed.keys()) {
+        const auto current = host.pluginSetting(Builder, key);
+        const auto previous = changed.value(key);
+        if (current != previous) {
+            require(disk::settingBool(current) == false, "Root Builder setting ownership lost");
+            host.setPluginSetting(Builder, key, previous);
+        }
+        require(host.pluginSetting(Builder, key) == previous, "Root Builder restoration failed");
+        changed.remove(key);
+    }
+}
+
+Options parse(const Change& change, int capacity) {
+    const auto& body = change.args;
+    const bool prepare = change.route == "/environment/prepare";
+    QSet<QString> keys{"expectedInstance","expectedServerBootId","expectedProfile","operationId",RiskKey,"leaseId"};
+    if (prepare) keys.unite({"sourceProfile","runtime","testProfile","vfsPins","orderSha256"});
+    for (const auto& name : body.keys()) require(keys.contains(name), "Unsupported environment option: " + name);
+    static const QRegularExpression leaseId(R"(\A[0-9a-f]{32}\z)");
+    Options options;
+    auto& lease = options.lease;
+    lease.id = body.value("leaseId").toString();
+    require(leaseId.match(lease.id).hasMatch() && body.value("expectedInstance") == change.instance &&
+            body.value("expectedServerBootId") == change.boot && body.value("expectedProfile") == change.profile &&
+            !body.value("operationId").toString().trimmed().isEmpty(), "Expected leaseId and bound operation");
+    if (!prepare) return options;
+    lease.source = body.value("sourceProfile").toString();
+    lease.runtime = body.value("runtime").toString();
+    options.target = body.value("testProfile").toString();
+    static const QRegularExpression owned(R"(\AAutotest-\d{8}-\d{6}-[0-9a-f]{6}\z)");
+    require(owned.match(options.target).hasMatch() && research::validPart(lease.source),
+            "Expected an existing source and a new Autotest-YYYYMMDD-HHMMSS-xxxxxx profile");
+    require(lease.runtime == "se" || lease.runtime == "vr-virtual" || lease.runtime == "vr-hardware",
+            "Invalid runtime");
+    if (body.contains("orderSha256")) {
+        options.order = body.value("orderSha256").toObject();
+        require(options.order.size() == 3, "Expected three order hashes");
+        for (const auto* file : {"modlist.txt","plugins.txt","loadorder.txt"}) {
+            const auto value = options.order.value(file);
+            require(validSha(value), "Invalid profile order hash");
+            options.order.insert(file, value.toString().toLower());
+        }
+    }
+    options.pins = normalize(body.value("vfsPins"), lease, capacity);
+    return options;
+}
+QJsonObject observe(OrganizerRead& reader) {
+    auto observed = reader.order();
+    observed.remove("bridgeMutation");
+    return observed;
+}
+QFuture<QJsonObject> vfs(OrganizerRead& reader, const Layout& host, const QJsonArray& pins,
+                         qint64 budget, int timeout, const Change* writer) {
+    if (pins.isEmpty())
+        return QtFuture::makeReadyValueFuture(QJsonObject{{"checked", 0}, {"mismatches", 0}, {"items", QJsonArray{}}});
+    QJsonArray paths;
+    for (const auto& pin : pins) paths.append(pin.toObject().value("path"));
+    const QJsonObject request{{"paths", paths}, {"expectedInstance", host.instance},
+                              {"expectedServerBootId", host.boot}, {"expectedProfile", host.profile}};
+    return reader.verify(request, budget, timeout, false, writer).then([pins, host](const QJsonObject& result) {
+        const auto files = result.value("files").toArray();
+        require(files.size() == pins.size() && result.value("profile") == host.profile &&
+                result.value("complete") == true, "VFS mapping or hash observation incomplete");
+        int mismatches = 0;
+        QJsonArray items;
+        for (qsizetype i = 0; i < files.size(); ++i) {
+            const auto expected = pins.at(i).toObject();
+            auto row = files.at(i).toObject();
+            require(row.value("path") == expected.value("path"), "Unexpected VFS item");
+            const auto status = row.value("status");
+            const bool matches = expected.value("absent") == true ? status == "not-found" :
+                status == "verified" && key(row.value("real").toString()) == expected.value("real").toString() &&
+                row.value("sha256") == expected.value("sha256");
+            mismatches += !matches;
+            row.insert("matches", matches);
+            row.insert("expected", expected);
+            items.append(row);
+        }
+        return QJsonObject{{"checked", files.size()}, {"mismatches", mismatches}, {"items", items}};
+    });
+}
+}

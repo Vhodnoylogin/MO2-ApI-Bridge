@@ -182,7 +182,9 @@ QFuture<http::Reply> Operations::invoke(const http::Request& request, const Acti
     };
     // Keep only weak references in the wait timer. Completed reports (including
     // large results) must not be retained by the listener after a restart.
-    QTimer::singleShot(waitMs, [weak = std::weak_ptr(response), rec = std::weak_ptr(record)] {
+    // A cold deployment audit can take longer than a client's HTTP deadline.
+    const auto responseMs = request.path.startsWith("/environment/") ? qMin(waitMs, 500) : waitMs;
+    QTimer::singleShot(responseMs, [weak = std::weak_ptr(response), rec = std::weak_ptr(record)] {
         if (auto out = weak.lock(); out && !out->finished())
             if (auto value = rec.lock()) out->finish(value->reply());
     });

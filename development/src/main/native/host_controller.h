@@ -1,5 +1,6 @@
 #pragma once
 #include "host_config.h"
+#include "environment_service.h"
 #include "host_signals.h"
 #include "download_monitor.h"
 #include "organizer_read.h"
@@ -16,6 +17,7 @@ class HostController final : public QObject {
     OutcomeTable retired;
     std::unique_ptr<DownloadMonitor> downloads;
     std::unique_ptr<OrganizerRead> reader;
+    std::unique_ptr<environment::Service> environmentService;
     std::unique_ptr<Session> session;
     Credential full, research;
     int port = 0;

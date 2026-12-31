@@ -33,7 +33,8 @@ try {
                  'host_signals','host_controller','host_config','module_context','research_window','organizer_lists','plugin_graph','host_files',
                  'mod_observation','mod_analysis','provenance','image_info','programs','request_values','window_info',
                  'profile_actions','change','order_evidence','plugin_markers','native_refresh','mod_actions',
-                 'environment_input','environment_links','manager_bindings','environment_plan','managed_profile')
+                 'environment_input','environment_links','manager_bindings','environment_plan','managed_profile',
+                 'environment_host','environment_service')
     $main = $sources.ForEach({"$native\$_.cpp"})
     $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','program_probe','order_probe','environment_probe').ForEach({"$src\$_.cpp"})
     cl.exe @flags @includes /MP4 /c @main @fixtures
