@@ -1,7 +1,7 @@
 #include "download_monitor.h"
 #include <imoinfo.h>
 #include <idownloadmanager.h>
-#include <QAbstractProxyModel>
+#include "native_list.h"
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QTreeView>
@@ -70,19 +70,7 @@ QString pauseIdentity(MOBase::IOrganizer& host, const QAbstractItemModel& model,
 }
 
 QAbstractItemModel* downloadModel(QMainWindow* window, const QString& version) {
-    if (!window || (version != "2.5.2" && version != "2.5.2.0") ||
-        qstrcmp(window->metaObject()->className(), "MainWindow")) return nullptr;
-    auto views = window->findChildren<QTreeView*>("downloadView");
-    if (views.size() != 1 || qstrcmp(views[0]->metaObject()->className(), "DownloadListView"))
-        return nullptr;
-    auto model = views[0]->model();
-    for (int i = 0; i < 8; ++i) {
-        auto proxy = qobject_cast<QAbstractProxyModel*>(model);
-        if (!proxy) break;
-        model = proxy->sourceModel();
-    }
-    return model && !qstrcmp(model->metaObject()->className(), "DownloadList") &&
-        model->columnCount() == 8 ? model : nullptr;
+    return nativeList(window, version, "downloadView", "DownloadList", 8, 8);
 }
 
 DownloadCounts DownloadRows::scan(const QAbstractItemModel& model, const Identity& pauseKey) {

@@ -33,11 +33,11 @@ try {
                  'host_signals','host_controller','host_config','module_context','research_window','organizer_lists','plugin_graph','host_files',
                  'mod_observation','mod_analysis','provenance','image_info','programs','program_settings','program_editor','request_values','window_info',
                  'profile_actions','change','order_evidence','plugin_markers','plugin_transitions','order_documents','plugin_actions','order_writer',
-                 'native_refresh','mod_actions',
+                 'native_refresh','mod_actions','install_paths','mod_removal','remove_ui',
                  'environment_input','environment_links','manager_bindings','environment_plan','managed_profile',
                  'environment_host','environment_service','guarded_file','environment_return','process_tree','launch_registry')
     $main = $sources.ForEach({"$native\$_.cpp"})
-    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','program_probe','order_probe','environment_probe','file_probe','process_probe','benign_tool').ForEach({"$src\$_.cpp"})
+    $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','program_probe','order_probe','environment_probe','file_probe','process_probe','installer_probe','benign_tool').ForEach({"$src\$_.cpp"})
     cl.exe @flags @includes /MP4 /c @main @fixtures
     if ($LASTEXITCODE) { throw 'Native plugin compilation failed' }
     $hostObjects = $sources.ForEach({"$_.obj"}) + @('ws2_32.lib','user32.lib')
@@ -77,6 +77,8 @@ try {
     if ($LASTEXITCODE) { throw 'Environment fixture link failed' }
     cl.exe /nologo order_probe.obj @hostObjects @libs
     if ($LASTEXITCODE) { throw 'Order fixture link failed' }
+    cl.exe /nologo installer_probe.obj @hostObjects @libs
+    if ($LASTEXITCODE) { throw 'Installer fixture link failed' }
     cl.exe /nologo program_probe.obj @hostObjects @libs
     if ($LASTEXITCODE) { throw 'Program preview fixture link failed' }
     cl.exe /nologo metadata_probe.obj @hostObjects @libs
@@ -109,6 +111,8 @@ try {
     if ($LASTEXITCODE) { throw 'Python graph comparison failed' }
     & $Python -I -B -X utf8 "$src/compare_metadata.py" ./metadata_probe.exe
     if ($LASTEXITCODE) { throw 'Python metadata comparison failed' }
+    & $Python -I -B -X utf8 "$src/compare_installer.py" ./installer_probe.exe
+    if ($LASTEXITCODE) { throw 'Installer comparison failed' }
     & $Python -I -B -X utf8 "$src/compare_program.py" ./program_probe.exe "$qt/plugins/platforms"
     if ($LASTEXITCODE) { throw 'Program and dialog comparison failed' }
     .\monitor.exe

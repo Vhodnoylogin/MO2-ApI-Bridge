@@ -5,6 +5,7 @@
 #include "programs.h"
 #include "profile_actions.h"
 #include "mod_actions.h"
+#include "mod_removal.h"
 #include "plugin_actions.h"
 #include <QtConcurrent/QtConcurrentRun>
 #include <imoinfo.h>
@@ -91,7 +92,7 @@ Host HostController::bind(const HostConfig& config) {
     bindings.fresh = {{"/vfsexport", Full}, {"/snapshot/diff", Research}, {"/analyze/paths", Research}, {"/run/preview", Full}, {"/mods/preview", Full}};
     bindings.changes = {{"/run", "run"}, {"/programs/edit", "programs"}, {"/profiles/clone", "profileClone"}, {"/profiles/select", "profileSelect"},
                         {"/profiles/rename", "profileRename"}, {"/toggle", "toggle"}, {"/refresh", "refresh"},
-                        {"/mods/priority", "priority"}, {"/mods/rename", "rename"},
+                        {"/mods/priority", "priority"}, {"/mods/rename", "rename"}, {"/mods/remove", "remove"},
                         {"/plugins/state", "pluginState"}, {"/plugins/order", "pluginOrder"}};
     if (environmentService) {
         bindings.queries.insert("/environment", Full);
@@ -103,6 +104,8 @@ Host HostController::bind(const HostConfig& config) {
         if (change.route.startsWith("/environment/")) return environmentService->apply(change);
         if (environmentService && environmentService->owned())
             return QtFuture::makeReadyValueFuture(QJsonObject{{"applied", false}, {"reason", "environmentBusy"}});
+        if (change.route == "/mods/remove")
+            return mods::remove(host, window, hooks, change, values, this);
         if (change.route == "/programs/edit")
             return QtFuture::makeReadyValueFuture(programs::edit(host, window, change));
         if (change.route == "/plugins/state")
@@ -145,6 +148,8 @@ Host HostController::bind(const HostConfig& config) {
             return QtFuture::makeReadyValueFuture(preview);
         }
         if (path == "/profiles/capabilities") return QtFuture::makeReadyValueFuture(profiles::capabilities(messages));
+        if (path == "/mods/preview" && args.value("action") == "remove")
+            return mods::removalPreview(host, args, messages, values, pingHost(host, window, hooks).value("busy"));
         if (path == "/mods/preview") return QtFuture::makeReadyValueFuture(
             mods::preview(host, args, messages, pingHost(host, window, hooks).value("busy"),
                           values.value("listLimit").toInt(200)));

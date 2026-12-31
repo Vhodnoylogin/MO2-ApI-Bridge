@@ -408,3 +408,15 @@ a disabled forced-library flag when adding an entry with an empty library
 list. Reject that request before committing. The file lock used for
 a read-only observation must be released before asking Qt if the INI file
 is writable. Check both profiles again after the editor and MO2 close.
+
+### Removal and identity checks
+
+The private executable-editor fixture also seeds a generated inactive mod
+with a unique name and marker. It checks the read-only preview, denial for
+a reader credential, missing consent, unsafe names, exact native prompt
+and one execution despite delivery of a duplicate request. The test reads
+the resulting mod list and plugin files and checks all other mods. MO2's
+normal removal puts the generated folder in the Windows Recycle Bin.
+Restore only that exact marker folder into its original disposable instance
+after verifying the original path. Never empty the bin to clean a test.
+Archive recycling is off for this scenario.
