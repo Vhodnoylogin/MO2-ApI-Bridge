@@ -1,5 +1,5 @@
 // The isolated MO2 harness permits only this executable. It never starts a
-// child. Fresh Data files are opt-in, exclusively inside the private lab.
+// child. Fresh output is opt-in, exclusively inside the private lab.
 #include <windows.h>
 #include <cwchar>
 #include <string>
@@ -11,9 +11,14 @@ bool outputs(const std::wstring& image) {
     const auto lab = image.substr(0, pos);
     for (auto flag : {L"\\test-loader-only", L"\\test-fw-output"})
         if (GetFileAttributesW((lab + flag).c_str()) == INVALID_FILE_ATTRIBUTES) return true;
-    const auto data = lab + L"\\game-copy\\Data\\";
+    const bool mixed = GetFileAttributesW((lab + L"\\test-fw-both").c_str()) != INVALID_FILE_ATTRIBUTES;
+    const auto overwrite = lab + (image.ends_with(L"\\sksevr_loader.exe") ? L"\\native-test-vr" : L"\\native-test-se")
+                           + L"\\overwrite\\";
     for (auto folder : {L"SKSE\\Plugins\\CommunityShaders", L"ShaderCache", L"SKSE\\Plugins\\FasterFileCopy_cache",
                         L"CellOffsets", L"BridgeWatchdog"}) {
+        // Send four files through USVFS and one through the private physical
+        // Overwrite to exercise both of the manager's commands together.
+        const auto data = mixed && !std::wcscmp(folder, L"BridgeWatchdog") ? overwrite : lab + L"\\game-copy\\Data\\";
         const auto relative = std::wstring(folder) + L"\\тест-" + std::to_wstring(GetCurrentProcessId()) + L".bin";
         for (auto n = relative.find(L'\\'); n != relative.npos; n = relative.find(L'\\', n + 1))
             if (!CreateDirectoryW((data + relative.substr(0, n)).c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS)

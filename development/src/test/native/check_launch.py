@@ -159,6 +159,7 @@ def environment_tool(base, request, state, row, manager, verify):
                 archives.add(receipt['archiveDirectory'])
             else:
                 assert receipt['state'] == 'noOutput' and receipt['verified']
+                assert receipt['stagingFiles'] == receipt['overwriteFiles'] == 0
         else:
             assert 'fileWatchdog' not in retained and 'fileWatchdogSort' not in session['capabilities']
         if source != stand_in:

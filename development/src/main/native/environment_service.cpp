@@ -513,6 +513,8 @@ void Service::sorted(const std::shared_ptr<Sorting>& job, QJsonObject result, co
         result.insert("verified", false);
         result.insert("reason", error);
         result.insert("recoveryRequired", true);
+        if (!job->files->recoveryDirectory().isEmpty())
+            result.insert("recoveryDirectory", job->files->recoveryDirectory());
         if (job->ticket) {
             job->ticket->fault = error;
             job->ticket->deployment.reset();
@@ -555,7 +557,8 @@ void Service::watch(const std::shared_ptr<Sorting>& job) {
                         check();
                         require(ui.idle(), "Host became busy during File Watchdog scan");
                         if (!needed) {
-                            sorted(job, {{"state","noOutput"}, {"verified",true}});
+                            job->files->confirmDrained();
+                            sorted(job, {{"state","noOutput"}, {"verified",true}, {"stagingFiles",0}, {"overwriteFiles",0}});
                             return;
                         }
                         const auto receipt = watchdog::invoke(job->main, *job->files, check);
@@ -567,6 +570,7 @@ void Service::watch(const std::shared_ptr<Sorting>& job) {
                                 require(idle && job->unchanged() && ui.profile() == job->files->host.profile,
                                         "MO2 did not settle after File Watchdog refresh");
                                 if (job->ticket) check();
+                                job->files->confirmDrained();
                                 sorted(job, receipt);
                             } catch (...) { sorted(job, receipt, reason()); }
                         });

@@ -79,6 +79,8 @@ def standard(base, request, first, bound):
     job = base.parent
     assert base.name in ('native-test-se', 'native-test-vr') and job.parent.name == 'host-check'
     assert all((job/flag).is_file() for flag in ('test-loader-only', 'test-fw-ordinary', 'test-fw-output'))
+    mixed = (job/'test-fw-both').is_file()
+    assert not mixed or bound
     assert first['capabilities']['fileWatchdogSort'] == 'fw-sort/1' and first['ping']['profile'] == profile
     assert Path(first['profilesPath']) == base/'profiles' and base.resolve() == base
     image = job/'game-copy'/('sksevr_loader.exe' if base.name.endswith('-vr') else 'skse64_loader.exe')
@@ -120,7 +122,7 @@ def standard(base, request, first, bound):
         assert request('run', dict(body, operationId=uuid4().hex))['applied'] is False
         launch = receipt(result)
         sorted_input = verify(base, profile, launch)
-        assert bool(sorted_input['stagingFiles']) == bound, sorted_input
+        assert sorted_input['stagingFiles'] == (4 if mixed else 5 if bound else 0), sorted_input
         assert request('run', body) == result
         launches.append(launch)
         windows(base, len(launches))
@@ -150,6 +152,7 @@ def standard(base, request, first, bound):
     assert blocked['reason'] == reason and read(marker) == b'late writer' and read(journal) == previous, blocked
     inputs = (base/'mods'/f'FileWatchdog - Runtime Staging Output - {profile}') if bound else base/'overwrite'
     for name, _, contents in files(result['pid']):
-        assert read(inputs/name) == contents
+        source = base/'overwrite' if mixed and name.startswith('BridgeWatchdog/') else inputs
+        assert read(source/name) == contents
     windows(base, 2)
     print('Dirty input, unrelated tool, replay, repeat, hidden UI OK. Blocked', reason, flush=True)

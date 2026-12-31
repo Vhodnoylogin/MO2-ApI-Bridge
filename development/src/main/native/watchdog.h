@@ -8,7 +8,7 @@ inline constexpr auto Schema = "fw-sort/1";
 // The manager owns routing. Bridge only admits fresh inputs, proves the
 // manager's result, and keeps disposable-profile output out of live mods.
 class Files {
-    QString lease, metadata, modlist, staging;
+    QString lease, metadata, modlist, staging, archivePath;
     QStringList destinations;
     QByteArray order;
     std::optional<QByteArray> previous;
@@ -25,6 +25,8 @@ public:
     const Layout host;
     Files(const Layout& layout, const QString& leaseId);
     bool collect(qint64 started, qint64 exited);
+    void confirmDrained() const;
+    const QString& recoveryDirectory() const { return archivePath; }
     using Invoke = std::function<void(bool staging)>;
     QJsonObject sort(const Invoke& invoke);
 };

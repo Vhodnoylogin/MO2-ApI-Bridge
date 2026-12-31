@@ -188,6 +188,17 @@ void Files::verifyInputs() const {
     if (!staging.isEmpty()) verifyPayload(staging, staged, true);
 }
 
+void Files::confirmDrained() const {
+    for (const auto& directory : {host.overwrite, staging}) {
+        if (directory.isEmpty()) continue;
+        require(LocalFolder(directory).id() == roots.value(directory), "File Watchdog input directory replaced");
+    }
+    require(research::children(host.overwrite).isEmpty(), "Unclaimed output appeared in Overwrite");
+    if (!staging.isEmpty())
+        require(payload(staging, true).isEmpty() && optional(join(staging, "meta.ini")) == stagingMetadata,
+                "File Watchdog staging is no longer empty or its ownership changed");
+}
+
 QJsonObject Files::sort(const Invoke& invoke) {
     verifyInputs();
     if (!staged.isEmpty()) {
@@ -196,7 +207,7 @@ QJsonObject Files::sort(const Invoke& invoke) {
         verifyPayload(host.overwrite, inputs, false);
     }
     if (!inputs.isEmpty()) invoke(false);
-    require(research::children(host.overwrite).isEmpty(), "File Watchdog left files in Overwrite");
+    confirmDrained();
     const auto manifest = document(join(metadata, "managed_routes.json"));
     watchdogBindings(host, host.profile);
     auto actions = history(manifest);
@@ -257,6 +268,7 @@ QString Files::archive(const QMap<QString, Inventory>& moved, const Inventory& r
     const auto root = resultChild(resultChild(resultChild(LocalFolder(host.plugins), "data"),
                                   "MO2ApIBridge"), "watchdog-results");
     const auto to = resultChild(resultChild(root, lease), QUuid::createUuid().toString(QUuid::Id128), true);
+    archivePath = to.path();
     auto preserve = [&](const QString& from, const Inventory& expected) {
         const auto target = research::childPath(to.path(), leaf(from));
         const auto identity = LocalFolder(from).id();
