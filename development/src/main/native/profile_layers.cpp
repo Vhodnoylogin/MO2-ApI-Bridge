@@ -29,10 +29,13 @@ struct Frame {
 };
 }
 
+QString Layer::filePath(const PhysicalFile& file) const {
+    return extended(path + '\\' + QString(file.relative).replace('/', '\\'));
+}
+
 QJsonObject Layer::provider(const PhysicalFile& file, qsizetype priority) const {
-    auto physical = path + '\\' + QString(file.relative).replace('/', '\\');
     return {{"name", name}, {"kind", kind}, {"priority", qint64(priority)},
-            {"path", extended(physical)}, {"size", file.size}, {"modifiedNs", file.modified}};
+            {"path", filePath(file)}, {"size", file.size}, {"modifiedNs", file.modified}};
 }
 
 InstalledMods::InstalledMods(const LocalFolder& folder) : root(folder.id()) {

@@ -26,6 +26,7 @@ struct Layer {
     QString kind, name, path;
     DirectoryId directory;
     QList<PhysicalFile> files;
+    QString filePath(const PhysicalFile& file) const;
     QJsonObject provider(const PhysicalFile& file, qsizetype priority) const;
 };
 

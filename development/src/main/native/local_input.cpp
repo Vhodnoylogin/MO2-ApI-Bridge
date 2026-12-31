@@ -4,6 +4,8 @@
 #include <QCryptographicHash>
 #include <Windows.h>
 #include <memory>
+#include <future>
+#include <vector>
 #include <stdexcept>
 
 namespace research {
@@ -81,6 +83,23 @@ LocalFolder::LocalFolder(const LocalFolder& parent, const QString& name)
 }
 
 LocalFolder LocalFolder::child(const QString& name) const { return LocalFolder(*this, name); }
+
+LocalFolder LocalFolder::nearby(const QString& path) const {
+    // Only reuse the common prefix while its entire handle chain is open
+    // without FILE_SHARE_DELETE. Never cache a missing directory.
+    if (!exists() || directory.left(3) != path.left(3)) return LocalFolder(path);
+    LocalFolder next = *this;
+    while (next.directory.size() > 3 && next.directory != path &&
+           !path.startsWith(next.directory + '\\')) {
+        next.current = next.current->parent;
+        next.directory.truncate(qMax<qsizetype>(3, next.directory.lastIndexOf('\\')));
+    }
+    if (next.directory != path) {
+        const auto rest = path.mid(next.directory.size() == 3 ? 3 : next.directory.size() + 1);
+        for (const auto& part : rest.split('\\')) next = next.child(part);
+    }
+    return next;
+}
 
 void LocalFolder::descend(const QString& name) {
     if (!name.isEmpty()) {
@@ -180,14 +199,51 @@ FileStamp LocalFolder::stamp(const QString& name) const {
     return fileStamp(h, info);
 }
 
+struct LocalMapping::Impl {
+    struct Unmap { void operator()(const char* ptr) const { UnmapViewOfFile(ptr); } };
+    LocalFolder directory;
+    QString name;
+    Handle handle, section;
+    std::unique_ptr<const char, Unmap> view;
+    FileStamp stamp;
+    Impl(const QString& path, qint64 size, qint64 modifiedNs)
+        : directory(path.left(qMax<qsizetype>(3, path.lastIndexOf('\\')))), name(path.section('\\', -1)) {
+        if (!directory.exists() || childPath(directory.path(), name) != path) fail("Invalid mapped file", path);
+        auto h = CreateFileW(extended(path).c_str(), GENERIC_READ,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+            FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        if (h == INVALID_HANDLE_VALUE) fail("Could not open mapped file", path);
+        handle.reset(h);
+        stamp = fileStamp(h, metadata(h, path));
+        if (!size || stamp.size != size || modifiedNs % 100 ||
+            stamp.modified != 116444736000000000LL + modifiedNs / 100)
+            throw std::runtime_error("empty, unavailable or changed input");
+        section.reset(CreateFileMappingW(h, nullptr, PAGE_READONLY, 0, 0, nullptr));
+        if (!section) fail("Could not map input", path);
+        view.reset(static_cast<const char*>(MapViewOfFile(section.get(), FILE_MAP_READ, 0, 0, 0)));
+        if (!view) fail("Could not view input", path);
+    }
+};
+
+LocalMapping::LocalMapping(const QString& path, qint64 size, qint64 modifiedNs)
+    : file(std::make_unique<Impl>(path, size, modifiedNs)) {}
+LocalMapping::~LocalMapping() = default;
+QByteArrayView LocalMapping::bytes() const { return {file->view.get(), file->stamp.size}; }
+void LocalMapping::verify() const {
+    if (file->directory.stamp(file->name) != file->stamp)
+        throw std::runtime_error("input changed during analysis");
+}
+
 namespace {
 std::optional<QByteArray> readLocalFile(const QString& path, qint64 limit, QCryptographicHash* hash,
                                         const FileStamp* expected = nullptr, const QDeadlineTimer* deadline = nullptr,
-                                        quint32* crc = nullptr) {
+                                        quint32* crc = nullptr, std::optional<LocalFolder>* cursor = nullptr) {
     const auto split = path.lastIndexOf('\\');
     if (split < 2 || !simple(QStringView(path).mid(split + 1)) || limit < 0)
         fail("Invalid file input", path);
-    LocalFolder parent(path.left(qMax<qsizetype>(split, 3)));
+    const auto folder = path.left(qMax<qsizetype>(split, 3));
+    const auto parent = cursor && *cursor ? (*cursor)->nearby(folder) : LocalFolder(folder);
+    if (cursor) *cursor = parent;
     if (!parent.exists()) return std::nullopt;
     const auto h = CreateFileW(extended(path).c_str(), GENERIC_READ,
         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
@@ -219,10 +275,11 @@ std::optional<QByteArray> readLocalFile(const QString& path, qint64 limit, QCryp
     return hash ? QByteArray{} : std::move(raw);
 }
 
-QString fileDigest(const QString& path, qint64 limit, quint32* crc = nullptr) {
+QString fileDigest(const QString& path, qint64 limit, quint32* crc = nullptr,
+                   std::optional<LocalFolder>* cursor = nullptr) {
     QCryptographicHash hash(QCryptographicHash::Sha256);
     if (crc) *crc = 0;
-    if (!readLocalFile(path, limit, &hash, nullptr, nullptr, crc)) return {};
+    if (!readLocalFile(path, limit, &hash, nullptr, nullptr, crc, cursor)) return {};
     return QString::fromLatin1(hash.result().toHex());
 }
 }
@@ -251,19 +308,59 @@ void PinnedInputs::remember(const QString& path, const QString& digest, qint64 l
 }
 
 std::optional<QByteArray> PinnedInputs::read(const QString& path, int limit) {
-    auto data = readOptional(path, limit);
+    auto data = readLocalFile(path, limit, nullptr, nullptr, nullptr, nullptr, &parent);
     remember(path, data ? sha256(*data) : QString{}, limit);
     return data;
 }
 
 QString PinnedInputs::digest(const QString& path, qint64 limit, quint32* crc) {
-    const auto result = fileDigest(path, limit, crc);
+    const auto result = fileDigest(path, limit, crc, &parent);
     remember(path, result, limit);
     return result;
 }
 
-void PinnedInputs::recheck() const {
-    for (auto it = pins.cbegin(); it != pins.cend(); ++it)
-        if (it->digest != fileDigest(it.key(), it->limit)) fail("Evidence changed", it.key());
+namespace {
+// Contiguous ranges preserve locality. Each thread has a separate path
+// cursor, and all changes to the input ledger happen on the caller thread.
+template<class Fn> void batches(qsizetype count, Fn visit) {
+    auto range = [&](qsizetype begin, qsizetype end) {
+        std::optional<LocalFolder> cursor;
+        for (auto i = begin; i < end; ++i) visit(i, cursor);
+    };
+    if (count < 64) return range(0, count);
+    std::vector<std::future<void>> jobs;
+    for (int i = 0; i < 4; ++i)
+        jobs.emplace_back(std::async(std::launch::async, range, count * i / 4, count * (i + 1) / 4));
+    for (auto& job : jobs) job.get();
+}
+}
+
+QMap<QString, PinnedInputs::Fingerprint> PinnedInputs::fingerprints(const QStringList& paths, qint64 limit) {
+    releaseFolders();
+    QMap<QString, Fingerprint> result;
+    for (const auto& path : paths) result.insert(path, Fingerprint{});
+    const auto names = result.keys();
+    std::vector<Fingerprint> rows(names.size());
+    batches(names.size(), [&](qsizetype i, auto& cursor) {
+        auto& row = rows[i];
+        try { row.digest = fileDigest(names.at(i), limit, &row.crc, &cursor); }
+        catch (const std::runtime_error& e) { row.error = QString::fromUtf8(e.what()); }
+    });
+    for (qsizetype i = 0; i < names.size(); ++i) {
+        auto& row = rows[i];
+        if (row.error.isEmpty()) remember(names.at(i), row.digest, limit);
+        result[names.at(i)] = std::move(row);
+    }
+    return result;
+}
+
+void PinnedInputs::recheck() {
+    releaseFolders();
+    const auto names = pins.keys();
+    batches(names.size(), [&](qsizetype i, auto& cursor) {
+        const auto& path = names.at(i);
+        const auto& pin = pins.constFind(path).value();
+        if (pin.digest != fileDigest(path, pin.limit, nullptr, &cursor)) fail("Evidence changed", path);
+    });
 }
 }

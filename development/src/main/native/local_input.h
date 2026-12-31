@@ -26,6 +26,18 @@ struct FileStamp {
     bool operator==(const FileStamp&) const = default;
 };
 
+// Read-only mappings for indexed TES records and BSA tables. No bytes may
+// escape the view lifetime. Verify the source on completion of the read.
+class LocalMapping {
+    struct Impl;
+    std::unique_ptr<Impl> file;
+public:
+    LocalMapping(const QString& path, qint64 size, qint64 modifiedNs);
+    ~LocalMapping();
+    QByteArrayView bytes() const;
+    void verify() const;
+};
+
 // Each child holds its ancestors against replacement until the scan returns.
 // Do not reopen the entire path for every subdirectory of a large mod.
 class LocalFolder {
@@ -37,6 +49,7 @@ class LocalFolder {
 public:
     explicit LocalFolder(const QString& path);
     LocalFolder child(const QString& name) const;
+    LocalFolder nearby(const QString& path) const;
     const QString& path() const { return directory; }
     bool exists() const { return current != nullptr; }
     DirectoryId id() const;
@@ -59,10 +72,14 @@ QString verifiedDigest(const QString& path, const FileStamp& expected, const QDe
 class PinnedInputs {
     struct Pin { QString digest; qint64 limit; };
     QMap<QString, Pin> pins;
+    std::optional<LocalFolder> parent;
     void remember(const QString& path, const QString& digest, qint64 limit);
 public:
+    struct Fingerprint { QString digest; quint32 crc = 0; QString error; };
     std::optional<QByteArray> read(const QString& path, int limit);
     QString digest(const QString& path, qint64 limit, quint32* crc = nullptr);
-    void recheck() const;
+    QMap<QString, Fingerprint> fingerprints(const QStringList& paths, qint64 limit);
+    void releaseFolders() { parent.reset(); }
+    void recheck();
 };
 }

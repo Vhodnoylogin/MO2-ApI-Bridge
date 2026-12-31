@@ -13,7 +13,9 @@ int hex(char c) {
     return -1;
 }
 
-QString setting(QString value) {
+}
+
+QString decodeSetting(QString value) {
     if (value.startsWith('"') && value.endsWith('"')) value = value.sliced(1, qMax<qsizetype>(0, value.size()-2));
     if (value.startsWith("@ByteArray(") && value.endsWith(')')) {
         value = value.mid(11, value.size() - 12);
@@ -42,6 +44,7 @@ QString setting(QString value) {
     return value.replace("\\\\", "\\");
 }
 
+namespace {
 // Parse a byte snapshot, never open QSettings on the instance. Keep only
 // the fields used by the saved report, with no interpolation or side effects.
 class Settings {
@@ -86,7 +89,7 @@ public:
     }
 
     QString get(const QString& section, const QString& key) const {
-        return setting(data.value(section).value(key, data.value("DEFAULT").value(key)).trimmed());
+        return decodeSetting(data.value(section).value(key, data.value("DEFAULT").value(key)).trimmed());
     }
 };
 }
