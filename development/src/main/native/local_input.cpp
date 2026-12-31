@@ -1,4 +1,5 @@
 #include "local_input.h"
+#include "crc32.h"
 #include "text.h"
 #include <QCryptographicHash>
 #include <Windows.h>
@@ -181,7 +182,8 @@ FileStamp LocalFolder::stamp(const QString& name) const {
 
 namespace {
 std::optional<QByteArray> readLocalFile(const QString& path, qint64 limit, QCryptographicHash* hash,
-                                        const FileStamp* expected = nullptr, const QDeadlineTimer* deadline = nullptr) {
+                                        const FileStamp* expected = nullptr, const QDeadlineTimer* deadline = nullptr,
+                                        quint32* crc = nullptr) {
     const auto split = path.lastIndexOf('\\');
     if (split < 2 || !simple(QStringView(path).mid(split + 1)) || limit < 0)
         fail("Invalid file input", path);
@@ -208,6 +210,7 @@ std::optional<QByteArray> readLocalFile(const QString& path, qint64 limit, QCryp
         char* where = raw.data() + (hash ? 0 : offset);
         if (!ReadFile(h, where, take, &received, nullptr) || received != take) fail("Incomplete input", path);
         if (hash) hash->addData(QByteArrayView(where, received));
+        if (crc) *crc = bridge::crc32(QByteArrayView(where, received), *crc);
         offset += received;
     }
     const auto after = metadata(h, path);
@@ -216,9 +219,10 @@ std::optional<QByteArray> readLocalFile(const QString& path, qint64 limit, QCryp
     return hash ? QByteArray{} : std::move(raw);
 }
 
-QString fileDigest(const QString& path, qint64 limit) {
+QString fileDigest(const QString& path, qint64 limit, quint32* crc = nullptr) {
     QCryptographicHash hash(QCryptographicHash::Sha256);
-    if (!readLocalFile(path, limit, &hash)) return {};
+    if (crc) *crc = 0;
+    if (!readLocalFile(path, limit, &hash, nullptr, nullptr, crc)) return {};
     return QString::fromLatin1(hash.result().toHex());
 }
 }
@@ -252,8 +256,8 @@ std::optional<QByteArray> PinnedInputs::read(const QString& path, int limit) {
     return data;
 }
 
-QString PinnedInputs::digest(const QString& path, qint64 limit) {
-    const auto result = fileDigest(path, limit);
+QString PinnedInputs::digest(const QString& path, qint64 limit, quint32* crc) {
+    const auto result = fileDigest(path, limit, crc);
     remember(path, result, limit);
     return result;
 }

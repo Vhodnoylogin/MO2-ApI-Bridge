@@ -62,7 +62,7 @@ class PinnedInputs {
     void remember(const QString& path, const QString& digest, qint64 limit);
 public:
     std::optional<QByteArray> read(const QString& path, int limit);
-    QString digest(const QString& path, qint64 limit);
+    QString digest(const QString& path, qint64 limit, quint32* crc = nullptr);
     void recheck() const;
 };
 }

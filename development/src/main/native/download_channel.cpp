@@ -1,4 +1,5 @@
 #include "download_channel.h"
+#include "crc32.h"
 #include <QJsonDocument>
 #include <QRegularExpression>
 #include <Windows.h>
@@ -8,16 +9,6 @@ namespace bridge {
 namespace {
 constexpr size_t pageSize = 2048;
 constexpr size_t headerSize = sizeof(LONG64);
-
-quint32 crc32(QByteArrayView bytes) {
-    quint32 value = ~0u;
-    for (unsigned char byte : bytes) {
-        value ^= byte;
-        for (int i = 0; i < 8; ++i)
-            value = (value >> 1) ^ (0xedb88320u & (0u - (value & 1)));
-    }
-    return ~value;
-}
 
 void wake(HANDLE event) {
     if (event) {

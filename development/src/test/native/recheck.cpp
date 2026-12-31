@@ -2,6 +2,7 @@
 // only its private fixture before letting the second check continue.
 #include "saved_profiles.h"
 #include "profile_layers.h"
+#include "crc32.h"
 #include <iostream>
 #include <stdexcept>
 
@@ -14,7 +15,10 @@ int wmain(int argc, wchar_t** argv) {
     else if (argc == 3) {
         const auto path = research::childPath(report.value("paths").toObject().value("downloads").toString(),
                                               "archive.zip");
-        pins.digest(path, 1024 * 1024);
+        quint32 crc = 0;
+        const auto digest = pins.digest(path, 1024 * 1024, &crc);
+        if (digest.isEmpty() || crc != bridge::crc32(research::readRequired(path)) ||
+            bridge::crc32("123456789") != 0xcbf43926u) return 4;
         pins.read(path + ".meta", 1024);
     }
     std::cout << "ready" << std::endl;
