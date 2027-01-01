@@ -240,6 +240,13 @@ instead. The synthetic launcher cannot prove the lifetime of a real
 DevBench writer. Both passes check the original profile and its saves.
 The current API retains no second game-save archive in Bridge.
 
+The client probe writes an ESS while the test host reports a running
+process and adds its SKSE co-save on the next observation. A bound
+`incompleteSaveObservation` with `probeVerified=false` must reach
+`IncompleteSnapshot`. A generic rejection would stop the run. Only use a
+complete, verified pair on a subsequent read of the same launch. Never
+confirm an empty list on the basis of an incomplete observation.
+
 On 2026-12-31 the server at `e4da8c9` passed the registered resource,
 selection, actor-independent save and recovery tests with client
 `7104935`. The client checked the same lease through two simulated

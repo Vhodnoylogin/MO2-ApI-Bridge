@@ -18,6 +18,12 @@ def owned(row):
     return row['evidence']['profile']['ownedSaves']
 
 
+def incomplete(data, operation):
+    assert data['launchOperationId'] == operation
+    assert data['complete'] is False and data['probeVerified'] is False
+    assert data['reason'] == 'incompleteSaveObservation' and data['candidates'] == []
+
+
 def attempt(run):
     return 'Autotest_' + run.replace('-', '_') + '_checkpoint'
 
@@ -143,26 +149,25 @@ def exercise(api, first, profiles, runtime, count):
         ess = saves/(stem + '.ess')
         skse = saves/(stem + '.skse')
         ess.write_bytes(b'partial')
-        assert not snapshot(first_op)['complete']
+        incomplete(snapshot(first_op), first_op)
         skse.write_bytes(b'SKSE')
-        assert not snapshot(first_op)['complete']
+        incomplete(snapshot(first_op), first_op)
         pairs.append(pair(saves, stem))
         assert snapshot(first_op)['candidates'] == pairs
         foreign = saves/'Other.ess'
         foreign.write_bytes(b'foreign')
-        bad = snapshot(first_op)
-        assert not bad['complete'] and not bad['candidates']
+        incomplete(snapshot(first_op), first_op)
         foreign.unlink()
         displaced = probe.rename(saves.parent/'held.probe')
         probe.write_bytes(displaced.read_bytes())
-        assert not snapshot(first_op)['complete']
+        incomplete(snapshot(first_op), first_op)
         displaced.replace(probe)
         for index in range(1, count):
             pairs.append(pair(saves, stem + '_' + str(index)))
         if count == 8:
             extra = stem + '_8'
             pair(saves, extra)
-            assert not snapshot(first_op)['complete']
+            incomplete(snapshot(first_op), first_op)
             for ext in ('.ess', '.skse'):
                 (saves/(extra + ext)).unlink()
     busy.unlink()
@@ -332,17 +337,32 @@ def client(api, first, profiles, runtime, port, token, source=SOURCE, guards=Non
             check = checks.check_probe(state, lease['mapping']['marker'], token)
             assert check['physicalProbeAbsent'] and check['leaseId'] == lease['leaseId']
         if not index:
-            partial = saves/(attempt(run) + '.ess')
-            partial.write_bytes(b'incomplete')
+            # The game can finish the ESS before SKSE finishes the co-save.
+            # A generic refusal would abort an otherwise valid running test.
+            stem = attempt(run) + '_01'
+            busy = profiles.parent/'game/simulated-running'
+            busy.touch(exist_ok=False)
             try:
-                protocol.save_candidates(session, token, operation)
-            except Blocked:
-                pass
-            else:
-                raise AssertionError('client accepted incomplete snapshot')
-            pair(saves, attempt(run) + '_01')  # suffix supplied by the game
-            partial.unlink()
+                (saves/(stem + '.ess')).write_bytes(b'TESV_SAVEGAME' + stem.encode())
+                live = api(query(lease['leaseId'], operation))
+                assert live['state'] == 'running' and live['ready'] is False
+                incomplete(owned(live), operation)
+                try:
+                    protocol.save_candidates(session, token, operation)
+                except protocol.IncompleteSnapshot:
+                    pass
+                except Blocked as error:
+                    raise AssertionError('client treated a pending co-save as a final refusal') from error
+                else:
+                    raise AssertionError('client accepted incomplete snapshot')
+                (saves/(stem + '.skse')).write_bytes(b'SKSE' + stem.encode())
+                current = protocol.save_candidates(session, token, operation)
+                assert len(current) == 1 and current[0]['saveStem'] == stem
+            finally:
+                busy.unlink()
         candidates = protocol.save_candidates(session, token, operation)
+        if not index:
+            assert candidates == current
         assert len(candidates) == 1 and (not index or observed == candidates)
         observed = candidates
         state['ownedSaves'] = {item['saveStem']: dict(
