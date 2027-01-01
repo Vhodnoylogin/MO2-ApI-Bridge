@@ -334,6 +334,7 @@ void capabilities(SessionOptions& options, const QString& game) {
     }
     options.capabilities.insert("environmentResources", ResourceSchema);
     options.capabilities.insert("environmentStagedPlugins", StagingSchema);
+    options.capabilities.insert("environmentDevBenchConfig", "registered-json/1");
     options.capabilities.insert("environment", Schema);
     options.capabilities.insert("environmentScope", "profile-vfs-deployment/1");
     options.capabilities.insert("environmentSaveFixture", SaveFixtureSchema);

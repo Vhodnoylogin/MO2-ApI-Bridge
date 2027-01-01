@@ -16,6 +16,7 @@ installation. Other MO2 plugins can still require the Python proxy.
    `mo2aibridge-config.json` into that directory. If you registered test
    resources in a previous native build, review the paths and hashes before
    restoring your local [environment-resources.json](API.md#registered-resources).
+   If `devbench-config.original` exists, finish recovery before upgrading.
    An old `researchPython` value is ignored. Never transfer token files.
 3. For optional profile analysis, extract the matching Research archive
    into the same **plugins** directory. Start MO2 and open **MO2 ApI Bridge**

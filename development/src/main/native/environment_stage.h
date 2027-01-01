@@ -1,6 +1,6 @@
 #pragma once
 #include "environment_resources.h"
-#include <array>
+#include "guarded_file.h"
 #include <vector>
 
 namespace bridge::environment {
@@ -10,7 +10,9 @@ class StagedPlugins final {
     struct Item {
         Resource resource;
         QString destination, temporary;
-        research::FileStamp source{}, copy{};
+        research::FileStamp source{}, copy{}, original{};
+        std::unique_ptr<files::Guard> retained;
+        void verifyOriginal() const;
         bool removed = false;
     };
     struct Folder {
@@ -19,7 +21,8 @@ class StagedPlugins final {
     };
     QString root;
     research::DirectoryId id{};
-    std::array<Folder, 2> folders;
+    QString backup;
+    std::vector<Folder> folders;
     std::vector<Item> items;
     struct Transfer;
     std::shared_ptr<Transfer> transfer;

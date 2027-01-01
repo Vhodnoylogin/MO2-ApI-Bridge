@@ -363,6 +363,28 @@ require a registry.
 | `environmentVrCalibration="registered-preferences/1"` | `vrCalibration` with `resourceId` and `sourceSha256` | Only `vr-virtual`. Read a registered UTF-8 INI no larger than 1 MiB. Require `bOneTimeCalibrationCompleted=1` and a decimal `fCharacterHeightOffset` under `[VR]`. Existing calibration keys in the donor preferences block this request. |
 | `environmentStagedPlugins="registered-overwrite/1"` | Nonempty `stagedPlugins` array with `resourceId`, `sha256` and `destination` per item | Each registered DLL goes to one unoccupied `SKSE/Plugins/<name>.dll` under Overwrite. Each file must be nonempty and at most 256 MiB. The combined VFS limits still apply. |
 
+### DevBench settings
+
+With both `environmentDevBenchConfig="registered-json/1"` and
+`environmentStagedPlugins="registered-overwrite/1"`, register a
+`stagedPlugin` for exactly `SKSE/Plugins/devbench/config.json`. The source
+must be a UTF-8 JSON object up to 1 MiB with unique keys and `alwaysActive`
+set to true. Send the same three fields over HTTP as for a DLL.
+
+When the desired bytes already win, use a direct VFS pin. For an occupied
+Overwrite destination, add `beforeSha256` to the **local registry entry**
+with the original SHA-256. Preserve every setting except `alwaysActive`.
+Omit this field only for an empty destination. Swaps require one volume.
+
+Bridge retains the original by handle as `devbench-config.original` beside
+the registry. Check `beforeSha256` on both receipts. On return, `removed`
+refers to the staged copy. Require `vfsRestored` as well. If another process
+changes the copy, preserve both files for recovery. After a host crash,
+stop automated runs and check the retained digest against the registration
+before restoring the original with MO2 closed.
+
+### Resource receipts
+
 For calibration compare `evidence.profile.vrCalibration` with the request.
 `heightOffset` is a string retaining the source precision. The parser
 accepts an optional sign, one to three integral digits and an optional

@@ -323,6 +323,92 @@ def pin(entry):
     return {key: entry[key] for key in ('resourceId', 'destination', 'sha256')}
 
 
+def devbench(api, first, profiles, edition):
+    assert first['capabilities']['environmentDevBenchConfig'] == 'registered-json/1'
+    root = profiles.parent
+    registry = root/'data/environment-resources.json'
+    retained = registry.with_name('devbench-config.original')
+    destination = 'SKSE/Plugins/devbench/config.json'
+    overwrite = root/'overwrite'
+    output = overwrite/destination
+    original = b'{"port":8921, "alwaysActive":false, "extra":{"flag":true}}'
+    prepared = b'{"alwaysActive":true,"extra":{"flag":true},"port":8921}'
+    entry = resource(root/'settings.json', 'settings', prepared, 'stagedPlugin', destination=destination)
+    prior = dict(entry, beforeSha256=digest(original))
+    dll = plugin(root, 'Companion')
+    target = 'Autotest-20270101-200000-' + token_hex(3)
+    previous = contents(profiles)
+
+    def start(*entries):
+        register(registry, *entries)
+        request = dict(body(first), testProfile=target, sourceProfile=SOURCE,
+                       runtime='se' if edition == 'se' else 'vr-hardware',
+                       stagedPlugins=[pin(row) for row in entries])
+        return api('environment/prepare', request)
+
+    def refuse(item):
+        state = contents(overwrite)
+        result = start(item)
+        assert not result['ready'] and not result['recoveryRequired'] and not result['applied'], result
+        assert contents(overwrite) == state and contents(profiles) == previous
+
+    def prepare(config):
+        result = start(config, dll)
+        assert result['state'] == 'prepared' and result['ready'], result.get('error')
+        assert output.read_bytes() == prepared and (overwrite/dll['destination']).exists()
+        row = result['evidence']['stagedPlugins'][0]
+        assert row.get('beforeSha256') == config.get('beforeSha256') and row['vfsVerified']
+        assert api('test/authorize', body(first, target, result['leaseId']))['ready']
+        return result['leaseId']
+
+    def restore(lease, config, state):
+        result = api('environment/restore', body(first, target, lease))
+        assert result['state'] == 'restored' and result['ready'], result.get('error')
+        row = result['evidence']['stagedPlugins'][0]
+        assert row['removed'] and row['vfsRestored'] and row.get('beforeSha256') == config.get('beforeSha256')
+        assert not retained.exists() and contents(overwrite) == state and contents(profiles) == previous
+
+    for invalid in (dict(dll, beforeSha256=digest(original)), dict(prior, beforeSha256=None),
+                    dict(prior, beforeSha256='0'), dict(entry, destination=destination.upper()),
+                    dict(entry, destination='SKSE/Plugins/devbench/other.json'),
+                    dict(entry, destination='SKSE/Plugins/other/config.json')):
+        register(registry, invalid)
+        lookup(api, 'invalid')
+    for raw in (b'null', b'{}', b'{"alwaysActive":1}', b'{"alwaysActive":true,"alwaysActive":true}',
+                b'{"alwaysActive":true,"x":"\xff"}', b'{"alwaysActive":true}' + b' ' * (1 << 20)):
+        refuse(resource(root/'invalid.json', 'bad', raw, 'stagedPlugin', destination=destination))
+    retained.write_bytes(b'unresolved')
+    refuse(entry)
+    assert retained.read_bytes() == b'unresolved'
+    retained.unlink()
+    refuse(prior)
+    state = contents(overwrite)
+    restore(prepare(entry), entry, state)
+    assert not (overwrite/'SKSE').exists()
+
+    output.parent.mkdir(parents=True)
+    output.write_bytes(original)
+    state = contents(overwrite)
+    refuse(entry)
+    refuse(dict(prior, beforeSha256='0'*64))
+    refuse(resource(root/'modified.json', 'modified', b'{"alwaysActive":true,"port":1}',
+                    'stagedPlugin', destination=destination, beforeSha256=digest(original)))
+    register(registry, prior)
+    lookup(api, 'loaded', prior)
+    lease = prepare(prior)
+    assert retained.stat().st_ino == state[str(Path(destination))][0]
+    saved = output.rename(root/'staged.json')
+    output.write_bytes(prepared)  # different object, identical bytes
+    assert not api('test/authorize', body(first, target, lease))['ready']
+    blocked = api('environment/restore', body(first, target, lease), 500)
+    assert blocked['recoveryRequired'] and retained.exists() and output.read_bytes() == prepared
+    assert (overwrite/dll['destination']).exists()
+    output.unlink()
+    saved.rename(output)
+    restore(lease, prior, state)
+    print(edition, 'DevBench JSON registration, guarded exchange, refusals and exact recovery OK')
+
+
 def staging(api, first, profiles, edition, stock, port, token):
     assert first['capabilities']['environmentStagedPlugins'] == 'registered-overwrite/1'
     root = profiles.parent
@@ -496,6 +582,8 @@ if __name__ == '__main__':
             registry(api, first, profiles, edition)
             calibration(api, first, profiles, edition, stock, port, token)
             staging(api, first, profiles, edition, stock, port, token)
+        with running(executable, edition) as (api, _, _, first, profiles):
+            devbench(api, first, profiles, edition)
         with running(executable, edition) as (api, _, _, first, profiles):
             wands(api, first, profiles, edition, stock)
     if stock:

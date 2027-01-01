@@ -33,12 +33,13 @@ StagedPlugins::StagedPlugins(const Layout& host, const Registry& registry, const
     for (const auto& other : {host.game, host.profiles, host.mods, host.plugins})
         require(LocalFolder(other).id() != id, "Overwrite aliases a protected root");
     auto dir = base;
-    int index = 0;
-    for (const auto* leaf : {"SKSE", "Plugins"}) {
+    auto descend = [&](const QString& leaf) {
         dir = dir.child(leaf);
         const auto before = identify(dir);
-        folders[index++] = {dir.path(), before, before};
-    }
+        folders.push_back({dir.path(), before, before});
+    };
+    descend("SKSE");
+    descend("Plugins");
     QSet<QString> used;
     for (const auto& value : requested) {
         const auto row = value.toObject();
@@ -49,8 +50,29 @@ StagedPlugins::StagedPlugins(const Layout& host, const Registry& registry, const
                 "Plugin destination differs from its registration or is ambiguous");
         used.insert(folded(name));
         item.destination = join(root, name);
-        require(disk::ReadLock(item.destination).missing(), "Existing Overwrite plugin must not be replaced");
-        item.source = item.resource.verify();
+        const bool config = name == DevBenchConfig;
+        if (config) {
+            descend("devbench");
+            backup = registry.devBenchBackup();
+            require(disk::ReadLock(backup).missing(), "Previous DevBench configuration needs recovery");
+        }
+        QByteArray prepared;
+        item.source = item.resource.verify(config ? &prepared : nullptr);
+        const disk::ReadLock prior(item.destination);
+        if (item.resource.beforeSha256.isEmpty()) {
+            require(prior.missing(), "Existing Overwrite plugin must not be replaced");
+        } else {
+            require(config && !prior.missing(), "Expected the pinned DevBench configuration");
+            item.original = files::stamp(item.destination);
+            require(item.original.id != item.source.id && item.original.size <= MaxConfigBytes,
+                    "Expected an independent DevBench configuration");
+            const auto raw = readFile(item.destination, MaxConfigBytes);
+            require(raw.isValidUtf8() && sha256(raw) == item.resource.beforeSha256,
+                    "Original DevBench configuration differs from its registration");
+            auto original = parseObject(raw);
+            original.insert("alwaysActive", true);
+            require(original == parseObject(prepared), "Only DevBench alwaysActive may change");
+        }
         require(item.source.size <= budget, "Plugin set exceeds the VFS byte budget");
         budget -= item.source.size;
         items.push_back(std::move(item));
@@ -111,14 +133,24 @@ void StagedPlugins::prepare() {
         const auto& src = item.resource.source;
         auto& lock = transfer->inputs.emplace_back(std::make_unique<disk::ReadLock>(src));
         require(!lock->missing() && files::stamp(src) == item.source, "Staging source changed");
-        require(disk::ReadLock(item.destination).missing(), "Overwrite plugin appeared during staging");
-        item.temporary = childPath(parent.path(), ".bridge-transfer-" + QUuid::createUuid().toString(QUuid::Id128));
+        if (item.resource.beforeSha256.isEmpty())
+            require(disk::ReadLock(item.destination).missing(), "Overwrite plugin appeared during staging");
+        item.temporary = childPath(item.destination.section('\\', 0, -2),
+                                   ".bridge-transfer-" + QUuid::createUuid().toString(QUuid::Id128));
         auto& file = transfer->outputs.emplace_back(std::make_unique<files::PendingFile>());
         file->copy(src, item.temporary, item.source);
         item.copy = files::stamp(item.temporary);
         require(item.copy.id != item.source.id && item.copy.size == item.source.size &&
                 verifiedDigest(item.temporary, item.copy, QDeadlineTimer(30000)) == item.resource.sha256,
                 "New plugin copy does not match its registered digest");
+    }
+    // Only the exact registered DevBench JSON can be occupied. Keep its
+    // original NTFS object locked outside the VFS until rollback or restore.
+    for (auto& item : items) {
+        if (item.resource.beforeSha256.isEmpty()) continue;
+        auto guard = std::make_unique<files::Guard>(item.destination, item.original, item.resource.beforeSha256);
+        guard->moveTo(backup);
+        item.retained = std::move(guard);
     }
 }
 
@@ -160,6 +192,17 @@ void StagedPlugins::audit() const {
     }
 }
 
+void StagedPlugins::Item::verifyOriginal() const {
+    const disk::ReadLock held(destination);
+    if (resource.beforeSha256.isEmpty() || retained) {
+        require(held.missing(), "Replacement appeared during recovery");
+    } else {
+        require(!held.missing() && files::stamp(destination) == original &&
+                verifiedDigest(destination, original, QDeadlineTimer(30000)) == resource.beforeSha256,
+                "Original DevBench configuration was not restored");
+    }
+}
+
 // Worker. Acquire every remaining copy before removing any of them. A
 // retry may only finish this same set. Never adopt a late replacement.
 void StagedPlugins::discard() {
@@ -172,7 +215,7 @@ void StagedPlugins::discard() {
                 require(disk::ReadLock(item.temporary).missing(), "Temporary plugin file still present");
             if (!published) continue;
             if (item.removed) {
-                require(disk::ReadLock(item.destination).missing(), "Replacement appeared during recovery");
+                item.verifyOriginal();
             } else {
                 claims.emplace_back(&item, std::make_unique<files::Guard>(item.destination, item.copy, item.resource.sha256));
             }
@@ -180,6 +223,11 @@ void StagedPlugins::discard() {
         for (auto& [item, claim] : claims) {
             claim->discard();
             item->removed = true;
+        }
+        for (auto& item : items) {
+            if (!item.retained) continue;
+            item.retained->moveTo(item.destination);
+            item.retained.reset();
         }
     }
     for (auto it = folders.rbegin(); it != folders.rend(); ++it) {
@@ -196,8 +244,8 @@ void StagedPlugins::verifyReturn() const {
     for (const auto& folder : folders)
         require(folder.current == folder.prior, "An owned plugin directory is still present");
     for (const auto& item : items) {
-        if (published) require(item.removed && disk::ReadLock(item.destination).missing(),
-                               "Plugin removal or absence not established");
+        require(!item.retained && (!published || item.removed), "Plugin return not established");
+        if (published || !item.resource.beforeSha256.isEmpty()) item.verifyOriginal();
     }
 }
 

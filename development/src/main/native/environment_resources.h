@@ -4,10 +4,12 @@
 namespace bridge::environment {
 inline constexpr auto ResourceSchema = "mo2-environment-resources/1";
 inline constexpr auto StagingSchema = "registered-overwrite/1";
+inline constexpr auto DevBenchConfig = "SKSE/Plugins/devbench/config.json";
+inline constexpr auto MaxConfigBytes = 1 << 20;
 inline constexpr auto CalibrationSchema = "registered-preferences/1";
 
 struct Resource {
-    QString id, kind, source, sha256, destination;
+    QString id, kind, source, sha256, destination, beforeSha256;
     bool operator==(const Resource&) const = default;
     static bool pluginDestination(const QString& path);
     QJsonObject describe() const;
@@ -24,6 +26,7 @@ public:
     static Registry load(const QString& directory);
     static QJsonObject inventory(const QString& directory);
     Resource find(const QString& kind, const QString& id, const QString& hash) const;
+    QString devBenchBackup() const;
     void recheck() const;
 };
 

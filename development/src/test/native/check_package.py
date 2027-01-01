@@ -54,6 +54,7 @@ def check_manifest(host, addon):
                   "POST /environment/restore"):
         assert manual.count("| " + route + " |") == 1
     for key in ("environmentOwnedSaves", "environmentActivationHand", "environmentStagedPlugins",
+                "environmentDevBenchConfig", "devbench-config.original", "registered-json/1",
                 "environmentVrCalibration", "environmentScreenshots", "environmentResources", "fileWatchdogSort",
                 "fileWatchdogRefused", "launch.fileWatchdog", "evidence.fileWatchdogRun"):
         assert key in manual

@@ -57,10 +57,15 @@ Registry Registry::load(const QString& directory) {
         const auto row = item.toObject();
         Resource resource{row.value("resourceId").toString(), row.value("kind").toString(),
                           QDir::toNativeSeparators(row.value("source").toString()),
-                          row.value("sha256").toString(), {}};
+                          row.value("sha256").toString(), {}, {}};
         if (resource.kind == "stagedPlugin") {
             resource.destination = row.value("destination").toString();
-            require(row.size() == 5 && Resource::pluginDestination(resource.destination),
+            if (row.contains("beforeSha256")) {
+                resource.beforeSha256 = row.value("beforeSha256").toString();
+                require(resource.destination == DevBenchConfig && sha256.match(resource.beforeSha256).hasMatch(),
+                        "Only the DevBench configuration can register a prior file");
+            }
+            require(row.size() == (resource.beforeSha256.isEmpty() ? 5 : 6) && Resource::pluginDestination(resource.destination),
                     "Expected a registered SKSE plugin destination");
         } else require(row.size() == 4 && resource.kind == "vrCalibration", "Unexpected resource type or fields");
         const auto id = resource.id.toLower();
@@ -92,11 +97,15 @@ Resource Registry::find(const QString& kind, const QString& id, const QString& h
             "No matching registered resource");
     return *it;
 }
+QString Registry::devBenchBackup() const {
+    return join(path.section('\\', 0, -2), "devbench-config.original");
+}
 void Registry::recheck() const {
     const auto raw = registration(path);
     require(raw && !sha.isEmpty() && research::sha256(*raw) == sha, "Resource registry changed");
 }
 bool Resource::pluginDestination(const QString& path) {
+    if (path == DevBenchConfig) return true;
     const auto leaf = path.section('/', 2);
     return path.startsWith("SKSE/Plugins/") && research::validPart(leaf) && leaf.size() > 4 &&
            leaf.size() <= 255 && leaf.endsWith(".dll", Qt::CaseInsensitive);
@@ -104,16 +113,23 @@ bool Resource::pluginDestination(const QString& path) {
 QJsonObject Resource::describe() const {
     QJsonObject result{{"resourceId", id}, {"kind", kind}, {"sha256", sha256}};
     if (!destination.isEmpty()) result.insert("destination", destination);
+    if (!beforeSha256.isEmpty()) result.insert("beforeSha256", beforeSha256);
     return result;
 }
 research::FileStamp Resource::verify(QByteArray* bytes) const {
     const disk::ReadLock held(source);
     require(!held.missing(), "Missing registered resource");
     const auto stamp = files::stamp(source);
-    const auto limit = kind == "vrCalibration" ? MaxCalibration : (256 << 20);
+    const bool config = destination == DevBenchConfig;
+    const auto limit = config ? MaxConfigBytes : kind == "vrCalibration" ? MaxCalibration : (256 << 20);
+    QByteArray captured;
+    if (config && !bytes) bytes = &captured;
     require(stamp.regular && stamp.size > 0 && stamp.size <= limit &&
             research::verifiedDigest(source, stamp, QDeadlineTimer(30000), bytes) == sha256,
             "Invalid registered resource size or SHA-256");
+    if (config)
+        require(bytes->isValidUtf8() && parseObject(*bytes).value("alwaysActive") == true,
+                "Expected a UTF-8 DevBench configuration with alwaysActive enabled");
     return stamp;
 }
 

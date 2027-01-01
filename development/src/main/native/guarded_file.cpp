@@ -140,6 +140,16 @@ void PendingFile::publish(const QString& path) {
     move(handle, path);
 }
 
+void Guard::moveTo(const QString& destination) {
+    research::LocalFolder next(parent(destination));
+    auto leaf = destination.section('\\', -1);
+    ensure(handle && next.exists() && next.id().volume == directory.id().volume &&
+           research::childPath(next.path(), leaf) == destination, "Invalid guarded move");
+    move(handle.get(), destination); // Same object, no replacement, keep the claim.
+    directory = std::move(next);
+    name = std::move(leaf);
+}
+
 void Guard::replace(const QByteArray& replacement) {
     // No overwrites. In a name collision keep the old data under its
     // recovery name if even the conditional rollback becomes impossible.
