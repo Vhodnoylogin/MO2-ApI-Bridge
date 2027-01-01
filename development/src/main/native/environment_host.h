@@ -62,7 +62,8 @@ Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignal
                          OrganizerRead& reader, const HostConfig& config);
 void capabilities(SessionOptions& options, const QString& game);
 void routes(Host& bindings);
-QJsonObject sourceOrder(const Layout& host, const QString& source, const Catalog& messages);
+QJsonObject sourceOrder(const Layout& host, const QString& source, const Catalog& messages,
+                        QJsonObject* devbench = nullptr);
 QFuture<QJsonArray> mappings(const Verify& verify, const Layout& host, const QJsonArray& paths, const Change* writer);
 QFuture<QJsonObject> vfs(const Verify& verify, const Layout& host, const QJsonArray& pins, const Change* writer);
 }

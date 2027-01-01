@@ -270,12 +270,12 @@ def retry(api, first, profiles, runtime):
     print(runtime, 'withheld mismatched receipts and preserved replaced or locked saves until recovery')
 
 
-def client(api, first, profiles, runtime, port, token, source=SOURCE, **options):
+def client(api, first, profiles, runtime, port, token, source=SOURCE, guards=None, staging_only=False, **options):
     from unittest.mock import patch
     from skyrim_autotest import bridge_environment as protocol, native, transport
     from skyrim_autotest.session_guard import Blocked
     before = contents(profiles)
-    key = profiles.parent/'owned-test.key'
+    key = profiles.parent.parent/'owned-test.key'
     key.write_text(token, encoding='ascii')
     edition = 'se' if runtime == 'se' else 'vr'
     cfg = dict(bridge_port=port, bridge_token=str(key), game_edition=edition)
@@ -288,16 +288,49 @@ def client(api, first, profiles, runtime, port, token, source=SOURCE, **options)
     run_dir = profiles.parent.parent/'runs'/run
     run_dir.mkdir(parents=True)
     session = SimpleNamespace(state=state, dir=run_dir, save=lambda: None)
-    protocol.prepare(session, first, native.identity(first['mo2Pid']), token,
-                     original_profile='Original', owned_saves=CONFIG, **options)
+    manager = native.identity(first['mo2Pid'])
+    if guards:
+        from skyrim_autotest import bridge_readiness as checks
+        root = profiles.parent
+        state['scenario'] = dict(requireSaveCustody=True)
+        cfg['vfs_pins'] = [dict(path=name, real=str(root/'mods/Основа'/name),
+                                sha256=sha256((root/'mods/Основа'/name).read_bytes()).hexdigest())
+                           for name in guards['pluginOrder']['active']]
+        if not staging_only:
+            path = 'SKSE/Plugins/devbench/config.json'
+            real = root/'mods/Основа'/path
+            cfg['vfs_pins'].append(dict(path=path, real=str(real), sha256=sha256(real.read_bytes()).hexdigest()))
+        cfg.update(mods=str(root/'mods'), overwrite=str(root/'overwrite'), required_mods=guards['requiredMods'],
+                   bridge_environment=protocol.SCHEMA, allow_owned_save_load=True,
+                   plugin_order_pins=guards['pluginOrder'])
+        verified, lookup, pins = checks.source(state, first, manager, 'Original', token)
+        assert verified == guards and state['preflight']['sourceDevBench']['sha256'] == CONFIG['devbenchSha256']
+        assert lookup['sourceOrder']['orderSha256'] == options['order_sha256']
+        options.update(readiness=(verified, lookup), vfs_pins=pins)
+        if staging_only:
+            options['staged_plugins'] = [state['preflight']['registeredDevBenchConfig']]
+        else:
+            assert 'registeredDevBenchConfig' not in state['preflight']
+    protocol.prepare(session, first, manager, token, original_profile='Original', owned_saves=CONFIG, **options)
     protocol.verify(state, token, transport.request, 10)
     lease = state['environmentLease']
     saves = profiles/target/'saves'
+    if staging_only:
+        # An inert dispatch has no game lifetime. Do not invent provenance
+        # for a DevBench rewrite. Verify authorization and return without it.
+        call = changed(first, target, lease['leaseId'], callerRunId=run)
+        assert api('test/authorize', call)['ready']
+        protocol.restore(session)
+        assert lease['state'] == 'restored' and contents(profiles) == before
+        return
     observed = []
     for index in range(2):
         call = changed(first, target, lease['leaseId'], callerRunId=run)
         operation = call['operationId']
         assert api('test/dispatch', call)['ready']
+        if guards:
+            check = checks.check_probe(state, lease['mapping']['marker'], token)
+            assert check['physicalProbeAbsent'] and check['leaseId'] == lease['leaseId']
         if not index:
             partial = saves/(attempt(run) + '.ess')
             partial.write_bytes(b'incomplete')
@@ -334,7 +367,24 @@ def client(api, first, profiles, runtime, port, token, source=SOURCE, **options)
             protocol.checkpoint(session, token, operation, candidates)
         assert calls == ['environment/checkpoint'] and lease['checkpointLaunchOperationId'] == operation
         protocol.verify(state, token, transport.request, 10)
-    protocol.restore(session)
+    if guards:
+        restores = []
+        def lose_restore(port, route, *args, **kwargs):
+            response = send(port, route, *args, **kwargs)
+            if route == 'environment/restore':
+                restores.append(route)
+                assert response['operation']['state'] == 'succeeded'
+                raise OSError('simulated lost final restore response')
+            return response
+
+        with patch.object(transport, 'request', lose_restore):
+            try:
+                protocol.restore(session)
+            except (OSError, Blocked):
+                protocol.restore(session)
+        assert len(restores) == 1 and state['saveCustody']['status'] == 'unchanged'
+    else:
+        protocol.restore(session)
     result = session.dir/'saves'
     assert lease['clientReceiptAccepted'] and not list(profiles.parent.rglob('environment-results'))
     assert lease['state'] == 'restored' and owned(api('environment'))['pairs'] == observed

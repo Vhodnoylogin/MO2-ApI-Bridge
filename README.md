@@ -34,6 +34,8 @@ The original `Skyrim-Mods/mo2aibridge` history remains preserved.
 
 Close MO2 2.5.2 on Windows x64. When upgrading, back up settings and move the previous `mo2aibridge` directory outside `plugins`. Extract `mo2aibridge-3.0.0-windows-x64.7z` into `plugins`. For profile analysis, extract `mo2aibridge-research-3.0.0-windows-x64.7z` there too. Both components run without Python. Keep Python support for other plugins.
 
+Keep settings and connection files in `<MO2>/runtime/MO2ApIBridge/`. The client that requests a test owns the run directory and its save files.
+
 [Configuration and rollback](development/docs/native/README.md) · [2.7.0 instructions](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/blob/v2.7.0/README.md)
 
 ## Build and verify

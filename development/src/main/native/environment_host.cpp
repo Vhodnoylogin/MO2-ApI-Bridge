@@ -12,6 +12,7 @@
 #include <ipluginlist.h>
 #include "text.h"
 #include <QApplication>
+#include <QStandardPaths>
 #include <QMainWindow>
 #include <QDir>
 #include <QRegularExpression>
@@ -141,7 +142,7 @@ Options parse(const Change& change, int capacity) {
     if (change.route == "/environment/restore") keys.insert("saveReceipt");
     if (prepare) keys.unite({"sourceProfile","runtime","testProfile","vfsPins","orderSha256","saveFixture",
                              "copiedProfileMods","vrCalibration","stagedPlugins","ownedSaves","screenshots",
-                             "activationHandStartupFixture","requiredMods","pluginOrder"});
+                             "activationHandStartupFixture","requiredMods","pluginOrder","protectConfigs","originalSaves"});
     for (const auto& name : body.keys()) require(keys.contains(name), "Unsupported environment option: " + name);
     static const QRegularExpression leaseId(R"(\A[0-9a-f]{32}\z)");
     Options options;
@@ -158,6 +159,10 @@ Options parse(const Change& change, int capacity) {
     }
     if (!prepare) return options;
     options.requirements = Requirements::parse(body);
+    for (const auto* key : {"protectConfigs", "originalSaves"})
+        require(!body.contains(key) || body.value(key) == true, "Omit unrequested original-input protections");
+    options.protectConfigs = body.contains("protectConfigs");
+    options.originalSaves = body.contains("originalSaves");
     lease.source = body.value("sourceProfile").toString();
     lease.runtime = body.value("runtime").toString();
     options.target = body.value("testProfile").toString();
@@ -312,7 +317,12 @@ Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignal
             require(order::preservation(host).value("persisted") == true,
                     "Saved plugin order differs from the selected test profile");
         },
-        config.verifyBytes
+        config.verifyBytes,
+        [] {
+            const auto path = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+            require(!path.isEmpty(), "Windows Documents directory unavailable");
+            return research::localPath(path);
+        }
     };
 }
 
@@ -331,6 +341,10 @@ void capabilities(SessionOptions& options, const QString& game) {
     options.capabilities.insert("environmentOwnedSaves", OwnedSchema);
     options.capabilities.insert("environmentScreenshots", ScreenSchema);
     options.capabilities.insert("environmentSourceOrder", "profile-order/1");
+    options.capabilities.insert("environmentConfigProtection", "source-mod-configs/1");
+    options.capabilities.insert("environmentOriginalSaves", "original-saves/1");
+    options.capabilities.insert("environmentProbeCheck", "physical-alias/1");
+    options.capabilities.insert("environmentSourceDevBench", "source-devbench/1");
     options.capabilities.insert("environmentRequirements", "profile-requirements/1");
 }
 
@@ -341,7 +355,39 @@ void routes(Host& bindings) {
     bindings.changes.insert("/environment/checkpoint", "environmentCheckpoint");
 }
 
-QJsonObject sourceOrder(const Layout& host, const QString& source, const Catalog& messages) {
+namespace {
+// A donor profile may be inactive. Discover a unique loose provider using
+// its pinned mod list, then let /environment/prepare verify the live VFS.
+QJsonObject sourceDevBench(const Layout& host, const QString& selected) {
+    constexpr auto relative = "SKSE/Plugins/devbench.dll";
+    const auto mods = active(host, selected);
+    const auto find = [&]() {
+        require(disk::ReadLock(join(host.game, QString("Data/") + relative)).missing(),
+                "Unmanaged DevBench provider in game Data");
+        QJsonObject provider;
+        auto consider = [&](const QString& root, QJsonValue mod) {
+            const auto path = join(root, relative);
+            if (disk::ReadLock(path).missing()) return;
+            require(provider.isEmpty(), "Ambiguous source DevBench providers");
+            provider = {{"mod", mod}, {"real", path}};
+        };
+        for (const auto& name : mods) consider(join(host.mods, name), name);
+        consider(host.overwrite, QJsonValue::Null);
+        require(!provider.isEmpty(), "Missing source DevBench provider");
+        return provider;
+    };
+    auto provider = find();
+    const auto path = provider.value("real").toString();
+    const disk::ReadLock lock(path);
+    require(!lock.missing(), "DevBench provider disappeared");
+    const auto proof = pin(path);
+    require(proof.value("size").toInteger() > 0 && find() == provider, "Source DevBench provider changed");
+    provider.insert("sha256", proof.value("sha256"));
+    return provider;
+}
+}
+
+QJsonObject sourceOrder(const Layout& host, const QString& source, const Catalog& messages, QJsonObject* devbench) {
     const auto selected = disk::selectedProfile(host.profiles, source, messages);
     require(selected == source, "Use the exact source profile name");
     const auto root = profilePath(host, selected);
@@ -350,6 +396,7 @@ QJsonObject sourceOrder(const Layout& host, const QString& source, const Catalog
     const disk::ReadLock mods(join(root, "modlist.txt")), plugins(join(root, "plugins.txt")),
                          order(join(root, "loadorder.txt"));
     require(!mods.missing() && !plugins.missing() && !order.missing(), "Missing profile order document");
+    if (devbench) *devbench = sourceDevBench(host, selected);
     return orderFiles(host, selected);
 }
 

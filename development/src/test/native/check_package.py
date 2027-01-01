@@ -55,7 +55,11 @@ def check_manifest(host, addon):
     for route in ("GET /environment", "POST /environment/prepare", "POST /environment/checkpoint",
                   "POST /environment/restore"):
         assert manual.count("| " + route + " |") == 1
-    for key in ("environmentOwnedSaves", "environmentActivationHand", "environmentStagedPlugins",
+    assert "environment-results" not in manual and "lease-save-pairs/1" not in manual
+    for key in ("runtime-layout.json", "runtime/MO2ApIBridge", "environmentRequirements",
+                "environmentConfigProtection", "environmentOriginalSaves", "environmentProbeCheck",
+                "environmentSourceDevBench", "client-save-pairs/2", "saveReceipt", "clientReceiptAccepted",
+                "environmentOwnedSaves", "environmentActivationHand", "environmentStagedPlugins",
                 "environmentDevBenchConfig", "devbench-config.original", "registered-json/1",
                 "environmentVrCalibration", "environmentScreenshots", "environmentResources", "fileWatchdogSort",
                 "fileWatchdogRefused", "launch.fileWatchdog", "evidence.fileWatchdogRun"):
@@ -123,7 +127,7 @@ def check(directory, seven, previous=None):
         assert inventory(plugins) == {**pkg.inventory(host), **pkg.inventory(addon)}
         (plugins / pkg.RESEARCH).rename(root / "addon")
         (plugins / pkg.MENU).rename(root / "menu")
-        assert inventory(plugins) == {**pkg.inventory(host)}
+        assert inventory(plugins) == pkg.inventory(host)
         extract(seven, directory / optional, plugins, hashes[optional])
         assert inventory(plugins) == {**pkg.inventory(host), **pkg.inventory(addon)}
         # Model an edition switch with the main archive installed in a clean

@@ -4,6 +4,7 @@
 #include <QMainWindow>
 #include <QPointer>
 #include "environment_stage.h"
+#include "environment_guards.h"
 #include "environment_return.h"
 #include "session.h"
 #include <QDeadlineTimer>
@@ -57,6 +58,7 @@ struct Service::Assignment {
     TestProfile profile;
     std::optional<Registry> registry;
     std::shared_ptr<StagedPlugins> plugins;
+    std::shared_ptr<OriginalInputs> originals;
     QJsonArray originalMappings;
     PassiveSettings passive;
     Layout before, prepared;
@@ -102,6 +104,8 @@ QJsonObject Service::blocked(const Ticket& ticket, const QString& why, bool reco
         evidence.insert("vfsReady", false);
         evidence.remove("stagedPlugins");
         evidence.remove("requirements");
+        evidence.remove("configProtection");
+        evidence.remove("originalSaves");
     }
     if (ticket && (ticket->request.fixture || ticket->request.selection || !ticket->request.calibration.isEmpty() ||
                    ticket->profile.ownedSaves || ticket->profile.screenshots || ticket->request.activationHand)) {
@@ -165,13 +169,14 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
     }
     if (writer) writer->record->stage("checkEnvironment");
     return QtConcurrent::run([layout, profile = ticket->profile, lease = ticket->request.lease,
-                              registry = ticket->registry, plugins = ticket->plugins] {
+                              registry = ticket->registry, plugins = ticket->plugins, originals = ticket->originals] {
         if (registry) registry->recheck();
         if (profile.calibration) profile.calibration->checkSource();
         profile.verify(layout, lease, true);
         const auto proof = inspect(layout, lease);
         if (profile.fixture) profile.fixture->audit();
         if (profile.ownedSaves) profile.ownedSaves->audit();
+        if (originals) originals->verify(profile.ownedSaves.get());
         if (profile.screenshots) profile.screenshots->checkFiles(true);
         if (plugins) plugins->audit();
         return proof;
@@ -194,6 +199,8 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
                 evidence.insert("vfs", checks);
                 evidence.insert("observedOrder", order);
                 ticket->request.requirements.describe(evidence, order);
+                if (ticket->originals)
+                    ticket->originals->describe(evidence, false, bool(ticket->profile.ownedSaves));
                 if (ticket->plugins && checks.value("mismatches") == 0)
                     evidence.insert("stagedPlugins", ticket->plugins->receipt(false));
                 ticket->checks = evidence;
@@ -229,17 +236,23 @@ Future Service::prepare(const Ticket& ticket, const Change& change) {
     // before publishing even a temporary DLL or selecting a disposable profile.
     require(request.plugins.isEmpty() || layout.managers.value(Watchdog) != true,
             "File Watchdog owns Overwrite during a run. Use a dedicated test mod instead of stagedPlugins");
-    if (request.calibration.isEmpty() && request.plugins.isEmpty() && !request.screenshots)
+    if (request.calibration.isEmpty() && request.plugins.isEmpty() && !request.screenshots &&
+        !request.protectConfigs && !request.originalSaves)
         return createCopy(ticket, change);
     struct Resolved {
         std::optional<Registry> registry;
         std::shared_ptr<ScreenGuard> screenshots;
         std::optional<Calibration> calibration;
         std::shared_ptr<StagedPlugins> plugins;
+        std::shared_ptr<OriginalInputs> originals;
     };
     change.record->stage("checkRegisteredResources");
-    return QtConcurrent::run([dir = resourceDirectory, layout, request, budget = ui.verifyBytes] {
+    const auto documents = request.originalSaves ? ui.documents() : QString{};
+    require(!request.originalSaves || !documents.isEmpty(), "Documents location unavailable");
+    return QtConcurrent::run([dir = resourceDirectory, layout, request, documents, budget = ui.verifyBytes] {
         Resolved result;
+        if (request.protectConfigs || request.originalSaves)
+            result.originals = std::make_shared<OriginalInputs>(layout, request.lease, request.protectConfigs, documents);
         if (request.screenshots) result.screenshots = std::make_shared<ScreenGuard>(layout, request.target);
         if (!request.calibration.isEmpty() || !request.plugins.isEmpty()) result.registry = Registry::load(dir);
         if (!request.calibration.isEmpty()) result.calibration = Calibration::read(*result.registry, request.calibration);
@@ -251,6 +264,7 @@ Future Service::prepare(const Ticket& ticket, const Change& change) {
         ticket->profile.screenshots = inputs.screenshots;
         ticket->profile.calibration = inputs.calibration;
         ticket->plugins = inputs.plugins;
+        ticket->originals = inputs.originals;
         if (ticket->plugins) ticket->plugins->pin(ticket->request.pins, capacity);
         return createCopy(ticket, change);
     }).unwrap();
@@ -328,8 +342,10 @@ Future Service::restore(const Ticket& ticket, const Change& change) {
     if (!ticket->confirmed) return release(ticket, change, {});
     change.record->stage("checkDeploymentRestored");
     auto audit = QtConcurrent::run([layout = ticket->prepared, lease = ticket->request.lease, proof = ticket->proof,
-                                    calibration = ticket->profile.calibration, screenshots = ticket->profile.screenshots] {
+                                    calibration = ticket->profile.calibration, screenshots = ticket->profile.screenshots,
+                                    originals = ticket->originals] {
         checkReturned(layout, lease, proof);
+        if (originals) originals->verify(nullptr);
         // Selecting the donor while a temporary output mod still exists
         // lets MO2 append it to the donor's order. Refuse before switching.
         if (layout.managers.value(Watchdog) == true)
@@ -414,11 +430,12 @@ Future Service::release(const Ticket& ticket, const Change& change, const QStrin
                 ticket->plugins->verifyReturn();
             }
             auto& profile = ticket->profile;
-            if (!profile.fixture && !profile.ownedSaves) return QtFuture::makeReadyValueFuture(Claims{});
+            if (!profile.fixture && !profile.ownedSaves && !ticket->originals) return QtFuture::makeReadyValueFuture(Claims{});
             change.record->stage("verifySaveReturn");
             return QtConcurrent::run([pair = profile.fixture, saves = profile.ownedSaves,
-                                      receipt = change.args.value("saveReceipt")] {
+                                      originals = ticket->originals, receipt = change.args.value("saveReceipt")] {
                 Claims result;
+                if (originals) originals->verify(nullptr, true);
                 if (pair) result.fixture = pair->claim();
                 if (saves) result.saves = saves->claim(receipt);
                 return result;
@@ -452,6 +469,10 @@ Future Service::release(const Ticket& ticket, const Change& change, const QStrin
                                  {"settingsRestored", true}, {"deploymentRestored", true}};
             if (ticket->confirmed && ticket->plugins)
                 evidence.insert("stagedPlugins", ticket->plugins->receipt(true));
+            if (ticket->originals) {
+                ticket->originals->release();
+                ticket->originals->describe(evidence, true, bool(profile.ownedSaves));
+            }
             last = status(ticket, "restored", evidence);
             current.reset();
             return last;
@@ -703,8 +724,8 @@ Future Service::authorize(const Change& change, const QJsonObject& request) {
     catch (...) { return fail(reason()); }
 }
 
-// Save discovery is the one environment observation that is useful while
-// the game owns MO2. It never grants a launch or updates the accepted set.
+// Save discovery and the physical marker check are read-only, including
+// while the game owns MO2. Neither grants a launch nor confirms a save.
 QJsonObject Service::waiting(const Ticket& ticket, const QJsonObject& observation) const {
     if (!ticket->fault.isEmpty() || ui.profile() != ticket->profile.name)
         return blocked(ticket, "The save lease needs recovery", true);
@@ -770,6 +791,24 @@ Future Service::checkpoint(const Ticket& ticket, const Change& change, const Opt
 }
 
 Future Service::read(const QJsonObject& query) {
+    if (query.contains("checkProbe")) {
+        const auto ticket = current;
+        require(query.size() == 5 && query.value("checkProbe") == "1" &&
+                ticket && ticket->confirmed && !inspecting && ticket->fault.isEmpty() &&
+                ticket->request.originalSaves && ticket->originals && ticket->profile.ownedSaves &&
+                query.value("leaseId") == ticket->request.lease.id && query.value("expectedInstance") == instance &&
+                query.value("expectedServerBootId") == boot && query.value("expectedProfile") == ticket->profile.name &&
+                ui.profile() == ticket->profile.name && ui.mutations.readable().has_value(),
+                "Expected the bound save probe, instance, boot and selected profile");
+        const auto& owned = *ticket->profile.ownedSaves;
+        ticket->originals->checkProbe(owned);
+        return done({{"schema", Schema}, {"instanceId", instance}, {"serverBootId", boot},
+                     {"profile", ticket->profile.name}, {"leaseId", ticket->request.lease.id},
+                     {"marker", owned.probeMarker()}, {"physicalProbeAbsent", true}});
+    }
+    const bool provider = query.contains("devbench");
+    require(!provider || (query.value("devbench") == "1" && query.contains("sourceProfile") &&
+            !query.contains("saves") && !query.contains("launchOperationId")), "Expected a single source with devbench=1");
     if (query.contains("saves") || query.contains("launchOperationId")) return candidates(query);
     const bool resources = query.contains("resources");
     if (resources || query.contains("sourceProfile")) {
@@ -782,12 +821,15 @@ Future Service::read(const QJsonObject& query) {
         auto result = !last.isEmpty() && last.value("profile") == layout.profile
                     ? last : status({}, "idle");
         return QtConcurrent::run([layout, source, primary = ui.primary(), messages = messages, result,
-                                  resources, dir = resourceDirectory]() mutable {
+                                  resources, provider, dir = resourceDirectory]() mutable {
             if (resources) result.insert("resources", Registry::inventory(dir));
             if (source.isEmpty()) return result;
-            const auto hashes = sourceOrder(layout, source, messages);
-            result.insert("sourceOrder", QJsonObject{{"profile", source}, {"orderSha256", hashes},
-                                                    {"primaryPlugins", QJsonArray::fromStringList(primary)}});
+            QJsonObject devbench;
+            const auto hashes = sourceOrder(layout, source, messages, provider ? &devbench : nullptr);
+            QJsonObject details{{"profile", source}, {"orderSha256", hashes},
+                                {"primaryPlugins", QJsonArray::fromStringList(primary)}};
+            if (provider) details.insert("devbench", devbench);
+            result.insert("sourceOrder", details);
             return result;
         });
     }

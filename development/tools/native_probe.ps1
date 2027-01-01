@@ -39,7 +39,7 @@ try {
                  'install_context','install_payload','install_audit','install_apply','update_policy',
                  'update_inputs','update_response','update_service','nexus_transport',
                  'environment_input','environment_resources','environment_stage','environment_links','manager_bindings','environment_plan','profile_saves','owned_saves','profile_screenshots','profile_preferences','saved_document','profile_selection','managed_profile',
-                 'environment_host','environment_service','watchdog','watchdog_ui','guarded_file','environment_return','process_tree','launch_registry')
+                 'environment_host','environment_guards','environment_service','watchdog','watchdog_ui','guarded_file','environment_return','process_tree','launch_registry')
     $main = $sources.ForEach({"$native\$_.cpp"})
     $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','path_probe','model_probe','game_probe','program_probe','order_probe','environment_probe','environment_server','save_probe','file_probe','process_probe','installer_probe','update_probe','update_service_probe','benign_tool').ForEach({"$src\$_.cpp"})
     cl.exe @flags @includes /MP4 /c @main @fixtures
@@ -132,6 +132,8 @@ try {
     if ($LASTEXITCODE) { throw 'Registered resource HTTP checks failed' }
     & $Python -I -B -X utf8 "$src/compare_saves.py" ./environment_server.exe
     if ($LASTEXITCODE) { throw 'Owned save HTTP checks failed' }
+    & $Python -I -B -X utf8 "$src/compare_guards.py" ./environment_server.exe
+    if ($LASTEXITCODE) { throw 'Original files and source verification failed' }
     & $Python -I -B -X utf8 "$src/compare_screenshots.py" ./environment_server.exe
     if ($LASTEXITCODE) { throw 'Private screenshot protection failed' }
     & $Python -I -B -X utf8 "$src/compare_combined.py" ./environment_server.exe

@@ -25,10 +25,17 @@ observations cannot exclude changes between samples or other disk writers.
 
 | Method | Effect | Inputs | Result |
 |---|---|---|---|
-| GET /environment | R | sourceProfile?, resources? or saves and launchOperationId | live state and lease, optional source order and registry, or an owned save snapshot |
-| POST /environment/prepare | W! | bound request, sourceProfile, testProfile, runtime, vfsPins?, orderSha256?, copiedProfileMods?, saveFixture?, ownedSaves?, vrCalibration?, stagedPlugins?, screenshots?, activationHandStartupFixture? | create a disposable profile and verify the requested environment |
+| GET /environment | R | sourceProfile?, devbench?, resources? or saves with launchOperationId or leaseId with checkProbe | live state and lease, optional source order and registry, or an owned save snapshot |
+| POST /environment/prepare | W! | bound request, sourceProfile, testProfile, runtime, vfsPins?, orderSha256?, requiredMods?, pluginOrder?, protectConfigs?, originalSaves?, copiedProfileMods?, saveFixture?, ownedSaves?, vrCalibration?, stagedPlugins?, screenshots?, activationHandStartupFixture? | create a disposable profile and verify the requested environment |
 | POST /environment/checkpoint | W! | bound request, launchOperationId, pairs | confirm the complete save set after exit and recheck readiness |
-| POST /environment/restore | W! | bound request | return to the original profile and remove only the verified temporary copy |
+| POST /environment/restore | W! | bound request, saveReceipt? | return to the original profile and remove only the verified temporary copy |
+
+The client chooses the source, names the temporary copy, requests its
+creation and activation, controls restarts and explicitly requests the
+final return. Bridge uses MO2's configured profiles directory. It checks
+the lease before removing the temporary copy. An exit event never authorizes
+profile deletion. A failed prepare rolls back only its own verified changes.
+No environment request accepts a profile directory or an output path.
 
 These routes require the full token, the Skyrim SE or VR adapter and VFS
 verification. Check for `capabilities.environment="mo2-environment/1"` and
@@ -188,6 +195,14 @@ as `orderSha256` on prepare. A mismatch stops preparation. The game
 adapter supplies `sourceOrder.primaryPlugins`. This list describes the
 adapter's primary plugins, without asserting their live activation.
 
+With `environmentSourceDevBench="source-devbench/1"`, add `devbench=1`
+to the source query. The optional `sourceOrder.devbench` record contains
+`real`, `sha256` and `mod` (null for Overwrite). It requires one loose
+`SKSE/Plugins/devbench.dll` in the source's active mods or Overwrite.
+An unmanaged copy in game Data or multiple candidates prevent a unique
+answer. This is a saved-profile lookup. Pass the path and digest in a
+VFS pin to check the actual winner after activation.
+
 ### Selecting a subset for a disposable SE profile
 
 Use this only when `capabilities.environmentCopiedProfileMods` is
@@ -258,7 +273,7 @@ original outcome. After the conflict is resolved, recheck the instance,
 boot, current profile and lease before requesting restore with a new
 operation ID. Never remove a newly created save to clear a failed check.
 
-### New saves and restarts in the same lease
+### Active requirements and original files
 
 For a live activation check, require `environmentRequirements="profile-requirements/1"`.
 Send `requiredMods` (exact active managed mod names), `pluginOrder` or both
@@ -269,6 +284,37 @@ match the last requested active plugin and the last active plugin in MO2.
 Compare the supplied fields unchanged in `evidence.requirements`, require
 `verified=true` and match both SHA-256 values to `evidence.observedOrder`.
 These checks run again before dispatch and after every checkpoint.
+
+For `environmentConfigProtection="source-mod-configs/1"`, send
+`protectConfigs=true`. Bridge holds the source profile's active mod
+configuration files open for reading across launches, including files in
+mods omitted from a reduced copy. This covers INI, TOML and JSON except
+`meta.ini`. Check `evidence.configProtection` for `verified`, `files`,
+`bytes`, `sha256` and `protectionActive`. The last value changes from true
+to false on successful return. Keep writable test settings in registered
+staging when a plugin needs to rewrite them.
+
+With `environmentOriginalSaves="original-saves/1"`, request
+`originalSaves=true`. Compare `evidence.originalSaves` during preparation
+and restoration. Require `verified=true`, the same `sha256` and the same
+`roots`. Each entry reports `state` (`directory` or `absent`), `files`,
+`directories`, `bytes` and `sha256`. The entries cover `source-profile`,
+`original-profile` when distinct, `documents-saves` and
+`documents-mo2-alias`. These are the two profile save folders and the
+game's physical `Saves` and `__MO_Saves` folders in Windows Documents.
+An absent folder is never created to satisfy a check. New or changed
+files prevent a claim of restoration. Preserve them for review.
+
+When combining `ownedSaves` and `originalSaves=true`, require
+`environmentProbeCheck="physical-alias/1"` and
+`originalSaves.physicalProbeAbsent=true`. Use
+`GET /environment?leaseId=<lease>&checkProbe=1` with the same
+`expectedInstance`, `expectedServerBootId` and active `expectedProfile`.
+Match the lease, marker and `physicalProbeAbsent=true` for each launch.
+This checks the private mapping probe and rules out a physical shadow
+while the game is running. The client still checks what the game sees.
+
+### New saves and restarts in the same lease
 
 Require `environmentOwnedSaves="client-save-pairs/2"` for a new run that
 can produce saves. Request `ownedSaves` with `mode="devbench-files"` and

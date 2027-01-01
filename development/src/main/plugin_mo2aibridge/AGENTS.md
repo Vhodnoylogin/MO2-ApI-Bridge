@@ -86,6 +86,10 @@ check the lease in `GET /environment`. Follow the environment section of
 `API.md` for preparation and return. Use `saveFixture` only with
 `environmentSaveFixture="source-profile-pair/1"` and a verified source pair.
 Never substitute a different source or copy an entire saves directory.
+The test client owns the sequence. It requests a named private copy through
+`/environment/prepare` and explicitly requests `/environment/restore` after
+the last checkpoint and result collection. Keep the same lease on restart.
+Never pass filesystem destinations in place of MO2 profile names.
 
 - Request only capabilities the scenario requires. Keep registered plugin
   and calibration sources under operator control. Never invent a path,

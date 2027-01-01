@@ -28,9 +28,12 @@ int integer(const QJsonObject& object, const char* key, int fallback) {
 }
 
 ReadLock::ReadLock(const QString& file, Names names)
-    : parent(localPath(QFileInfo(file).absolutePath())), handle(INVALID_HANDLE_VALUE) {
+    : ReadLock(LocalFolder(localPath(QFileInfo(file).absolutePath())), QFileInfo(file).fileName(), names) {}
+
+ReadLock::ReadLock(const LocalFolder& directory, const QString& leaf, Names names)
+    : parent(directory), handle(INVALID_HANDLE_VALUE) {
     if (!parent.exists()) return;
-    const auto name = "\\\\?\\" + QDir::toNativeSeparators(file);
+    const auto name = "\\\\?\\" + childPath(parent.path(), leaf);
     handle = CreateFileW(reinterpret_cast<LPCWSTR>(name.utf16()), GENERIC_READ, FILE_SHARE_READ,
                          nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     if (handle == INVALID_HANDLE_VALUE) {

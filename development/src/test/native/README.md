@@ -216,7 +216,7 @@ must succeed again after restoring the verified input.
 ### Optional profile and resource requests
 
 The offline build also runs `compare_resources.py`, `compare_saves.py`,
-`compare_screenshots.py` and `compare_combined.py` on private roots.
+`compare_guards.py`, `compare_screenshots.py` and `compare_combined.py` on private roots.
 Each accepts the same
 environment server executable. To include public client checks and both
 virtual VR paths, supply the client source and a verified stock OpenVR
@@ -225,11 +225,20 @@ library as the last two arguments.
 ```powershell
 $client = '../skyrim-autotest/development/common/src/main'
 $stock = 'D:\path\to\backup\openvr_api.dll'
-foreach ($test in 'resources', 'saves', 'screenshots', 'combined') {
+foreach ($test in 'resources', 'saves', 'guards', 'screenshots', 'combined') {
     python -I -B -X utf8 "development/src/test/native/compare_$test.py" target/native/environment_server.exe $client $stock
     if ($LASTEXITCODE) { throw "Failed $test" }
 }
 ```
+
+The client for these tests must support `client-save-pairs/2`. Use the
+package folder containing `skyrim_autotest` or an equivalent source tree.
+The client writes results only under the disposable fixture's run directory.
+`compare_guards.py` exercises the registry through authorization and
+return. It tests repeated synthetic dispatch with a protected provider
+instead. The synthetic launcher cannot prove the lifetime of a real
+DevBench writer. Both passes check the original profile and its saves.
+The current API retains no second game-save archive in Bridge.
 
 On 2026-12-31 the server at `e4da8c9` passed the registered resource,
 selection, actor-independent save and recovery tests with client
