@@ -65,6 +65,8 @@ struct Service::Assignment {
     bool registered = false, confirmed = false;
     QJsonObject order, originalOrder, checks;
     Proof proof;
+    std::optional<LaunchedPluginList> pluginList;
+    QString gameListDigest;
     std::shared_ptr<process::Launch> launch;
     std::optional<Deployment> deployment;
     QJsonObject sortReceipt;
@@ -183,6 +185,8 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
     }).then(this, [this, ticket, writer, initial, layout, order](const Proof& proof) -> Future {
         check(ticket, writer);
         require(layout.sameHost(ui.sample()) && order == ui.order(), "Environment changed during root audit");
+        require(initial || ticket->proof.evidence.value("profileOrder") == proof.evidence.value("profileOrder"),
+                "The temporary profile order files changed");
         require(initial || ticket->proof == proof, "Deployment, inputs or manager settings changed");
         if (writer) writer->record->stage("checkVfs");
         return vfs(ui.verify, layout, ticket->request.pins, writer ? &*writer : nullptr)
@@ -193,7 +197,10 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
                 if (ticket->plugins) ticket->plugins->checkIdentities();
                 ticket->profile.verify(layout, ticket->request.lease, true);
                 auto evidence = proof.evidence;
-                evidence.insert("profile", ticket->profile.receipt());
+                auto receipt = ticket->profile.receipt();
+                if (!ticket->gameListDigest.isEmpty())
+                    receipt.insert("pluginsRewriteSha256", ticket->gameListDigest);
+                evidence.insert("profile", receipt);
                 evidence.insert("profileReady", true);
                 evidence.insert("vfsReady", checks.value("mismatches") == 0);
                 evidence.insert("vfs", checks);
@@ -343,8 +350,9 @@ Future Service::restore(const Ticket& ticket, const Change& change) {
     change.record->stage("checkDeploymentRestored");
     auto audit = QtConcurrent::run([layout = ticket->prepared, lease = ticket->request.lease, proof = ticket->proof,
                                     calibration = ticket->profile.calibration, screenshots = ticket->profile.screenshots,
-                                    originals = ticket->originals] {
+                                    originals = ticket->originals, list = ticket->registered ? ticket->pluginList : std::nullopt] {
         checkReturned(layout, lease, proof);
+        if (list) list->verify();
         if (originals) originals->verify(nullptr);
         // Selecting the donor while a temporary output mod still exists
         // lets MO2 append it to the donor's order. Refuse before switching.
@@ -623,7 +631,9 @@ void Service::noteDispatch(const Change& change, const std::shared_ptr<process::
     if (ticket->profile.ownedSaves)
         ticket->profile.ownedSaves->dispatched(change.args.value("operationId").toString());
     const bool deployed = !ticket->proof.winners.isEmpty();
-    if (!deployed && !(ticket->plugins && ticket->plugins->hasDevBench())) return;
+    // Also observe passive launches. Skyrim can rewrite the private list
+    // even when there are no root files or staged settings to return.
+    if (!launch && !deployed && !(ticket->plugins && ticket->plugins->hasDevBench())) return;
     try {
         require(launch && launch->root.identity.known() && key(launch->root.identity.path) == key(ticket->proof.loader),
                 "Cannot prove ownership of the environment launch");
@@ -672,23 +682,27 @@ void Service::finish(const Ticket& ticket, const MutationGate::Hold& hold) {
     const auto lease = ticket->request.lease;
     const auto proof = ticket->proof;
     const auto game = ticket->launch->exitedGame();
+    const auto list = ticket->pluginList;
     auto work = QtConcurrent::run([layout, lease, proof, receipt = ticket->deployment] {
         if (!receipt) return std::shared_ptr<ReturnPlan>{};
         checkProviders(layout, lease, proof);
         return std::make_shared<ReturnPlan>(layout, lease, proof, *receipt);
-    }).then(this, [ensure, layout, lease, proof, game, plugins = ticket->plugins,
+    }).then(this, [ensure, layout, lease, proof, game, list, plugins = ticket->plugins,
                    registry = ticket->registry](const std::shared_ptr<ReturnPlan>& plan) {
         ensure();
         if (plan) plan->commit();
-        return QtConcurrent::run([layout, lease, proof, game, plugins, registry] {
+        return QtConcurrent::run([layout, lease, proof, game, list, plugins, registry] {
             checkReturned(layout, lease, proof);
             if (plugins && plugins->hasDevBench()) {
                 registry->recheck();
                 plugins->returnDevBench(game.born, game.exited);
             }
+            require(list.has_value(), "Missing launch plugin list");
+            return list->returnAfterExit(game.born, game.exited);
         });
-    }).unwrap().then(this, [ensure] {
+    }).unwrap().then(this, [ensure, ticket](const QString& digest) {
         ensure();
+        ticket->gameListDigest = digest;
         return QJsonObject{};
     });
     auto cleanup = [ticket, hold](const QString& error) {
@@ -719,7 +733,13 @@ Future Service::authorize(const Change& change, const QJsonObject& request) {
     try {
         if (const auto& saves = ticket->profile.ownedSaves)
             saves->requireLaunch(change.args.value("operationId").toString(), change.args.value("callerRunId").toString());
-        return recover(inspectNow(ticket, change, false), this, fail);
+        auto ready = inspectNow(ticket, change, false).then(this, [this, ticket, change](QJsonObject row) {
+            check(ticket, change);
+            if (row.value("ready") == true)
+                ticket->pluginList = ticket->profile.pinPlugins(ticket->proof);
+            return row;
+        });
+        return recover(ready, this, fail);
     }
     catch (...) { return fail(reason()); }
 }

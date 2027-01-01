@@ -11,6 +11,17 @@ namespace MOBase { class IOrganizer; }
 namespace bridge::environment {
 using research::DirectoryId;
 
+// A single launch in the selected, temporary profile. Neither path nor
+// digest is accepted from the caller.
+struct LaunchedPluginList {
+    QString directory;
+    DirectoryId owner;
+    research::FileStamp before;
+    QString sha256;
+    QString returnAfterExit(qint64 born, qint64 exited) const;
+    void verify() const;
+};
+
 // Install the isolation policy before first activation. Only an explicitly
 // pinned pair can populate the initially empty local saves directory.
 class TestProfile {
@@ -47,6 +58,7 @@ public:
     void verify(const Layout& host, const Lease& lease, bool beforeRun) const;
     void checkActiveMods(const QStringList& highestFirst) const;
     void checkOriginal(const Layout& host) const;
+    LaunchedPluginList pinPlugins(const Proof& prepared) const;
     void noteDispatch() noexcept;
     void discard(const Layout& host, const SaveFixture::Claim& claim = {}, const OwnedSaves::Claim& generated = {});
     QJsonObject receipt() const;

@@ -241,6 +241,20 @@ selection arrays. Require the sibling
 last verified selection in the temporary profile. Review any master
 dependencies and VFS pins needed by the scenario separately.
 
+### Skyrim plugin list after exit
+
+Skyrim can rewrite the temporary `plugins.txt` with its own two comment
+lines and LF line endings. Bridge checks the pinned directory, file
+identity and timestamps against the lifetime of a single confirmed game
+process. It restores the MO2 header and CRLF line endings only if the
+result has the exact pre-launch SHA-256. The check covers every plugin
+name, active flag and position. It never updates the source profile.
+If the list differs in any other way, retain the files for review.
+
+After a recognized rewrite, the next successful check reports the hash
+of the game's file in `evidence.profile.pluginsRewriteSha256`.
+`evidence.profileOrder` retains the prepared hashes.
+
 ### Copying a verified save pair
 
 Check `capabilities.environmentSaveFixture` for `source-profile-pair/1` only
@@ -343,7 +357,12 @@ runtime before relying on it.
    Match the instance, boot, profile, lease and latest launch. Require both
    `complete=true` and `probeVerified=true` in the owned save record before
    using its `candidates`. A plain status read during this phase does not
-   verify the probe. Incomplete observations may have an empty list.
+   verify the probe. A bound record with `complete=false`,
+   `probeVerified=false`, `reason="incompleteSaveObservation"` and
+   `candidates=[]` can occur between the ESS and SKSE writes. Wait and
+   retry only the GET within the caller's deadline. Keep checking all
+   launch bindings. Never count this response as zero saves or confirm
+   it. A persistent failure needs review.
 4. Match each new candidate to a save event from this run. A name must
    start with `Autotest_<run>_`, with hyphens in the run ID converted to
    underscores. The rest of the name is required. The full stem allows
