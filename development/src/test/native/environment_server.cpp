@@ -3,6 +3,7 @@
 // roots are created by this executable and never supplied by an HTTP caller.
 #include "environment_service.h"
 #include "session.h"
+#include "host_config.h"
 #include "text.h"
 #include <QCoreApplication>
 #include <QDir>
@@ -184,7 +185,7 @@ int run(QCoreApplication& app) {
     require(work.isValid(), "Missing staging directory");
     Model model(research::localPath(work.path()), args.last() == "vr");
     SessionOptions options;
-    options.version = "0.0.0-native";
+    options.version = bridge::NativeVersion;
     require(work.isValid() && QDir().mkpath(work.filePath("data")), "Cannot create registry directory");
     options.docs = work.filePath("data/API.md");
     options.build = research::sha256("environment host fixture");

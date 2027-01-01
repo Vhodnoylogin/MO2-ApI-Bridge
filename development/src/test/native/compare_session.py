@@ -330,7 +330,10 @@ if __name__ == "__main__":
         plugin.mkdir()
         shutil.copyfile(exe, plugin / exe.name)
         manifest = plugin / "manifest.json"
-        manifest.write_bytes(encode(dict(extension="research", target="windows-x64", version="0.0.0-native",
+        header = (directory / "API.md").read_text(encoding="utf-8").splitlines()[0]
+        assert header.startswith("# MO2 API Bridge ")
+        version = header.removeprefix("# MO2 API Bridge ")
+        manifest.write_bytes(encode(dict(extension="research", target="windows-x64", version=version,
                                          protocolVersion=2, worker=exe.name, sha256={exe.name: sha256(exe.read_bytes()).hexdigest()})))
         if sys.argv[3:] == ["--fixtures"]:
             with fixture() as (root, a, b, _):

@@ -1,5 +1,6 @@
 // Supply read-only profile roots via stdin, never through the HTTP request.
 #include "session.h"
+#include "host_config.h"
 #include "text.h"
 #include <QCoreApplication>
 #include <QJsonDocument>
@@ -21,7 +22,7 @@ int main(int argc, char** argv) {
     options.profiles = paths.value("profiles").toString();
     options.instance = research::sha256(options.profiles.toLower().toUtf8());
     options.messages = Catalog(args.at(1));
-    options.version = "0.0.0-native";
+    options.version = bridge::NativeVersion;
     options.build = research::sha256("test session");
     options.directory = args.at(2) + "/research";
     options.docs = args.at(2) + "/API.md";
