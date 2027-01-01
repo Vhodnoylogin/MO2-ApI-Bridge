@@ -119,6 +119,19 @@ qint64 Launch::confirmedExit(bool seal) {
     return result;
 }
 
+Identity Launch::exitedGame() const {
+    QMutexLocker guard(&lock);
+    if (!sealed) return {};
+    Identity result;
+    for (const auto& child : children) {
+        if (child.role != "game") continue;
+        if (result.known()) return {}; // No unambiguous writer.
+        result = child.observe();
+        if (!result.same(child.identity) || result.exited <= result.born) return {};
+    }
+    return result;
+}
+
 void Launch::recordSort(const QJsonObject& receipt) {
     QMutexLocker guard(&lock);
     sortReceipt = receipt;

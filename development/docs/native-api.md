@@ -371,15 +371,24 @@ With both `environmentDevBenchConfig="registered-json/1"` and
 must be a UTF-8 JSON object up to 1 MiB with unique keys and `alwaysActive`
 set to true. Send the same three fields over HTTP as for a DLL.
 
-When the desired bytes already win, use a direct VFS pin. For an occupied
-Overwrite destination, add `beforeSha256` to the **local registry entry**
-with the original SHA-256. Preserve every setting except `alwaysActive`.
+Register a separate copy even if the desired file already wins. DevBench
+can rewrite its settings on startup. For an occupied Overwrite destination,
+add `beforeSha256` to the **local registry entry** with the original SHA-256.
+It may equal the source hash. Preserve every setting except `alwaysActive`.
 Omit this field only for an empty destination. Swaps require one volume.
 
 Bridge retains the original by handle as `devbench-config.original` beside
 the registry. Check `beforeSha256` on both receipts. On return, `removed`
-refers to the staged copy. Require `vfsRestored` as well. If another process
-changes the copy, preserve both files for recovery. After a host crash,
+refers to the staged copy. Require `vfsRestored` as well.
+
+After the tracked loader and game exit, Bridge rechecks the staged file.
+It accepts an in-place rewrite only within the observed lifetime of a
+single game child. The JSON must preserve every value. It may add missing
+defaults `disableVanityCamera=true`, `allowMemoryWrites=false`,
+`autoDismissMenus=[]` and `allowedOrigins=[]`. Bridge records the observed
+`devBenchRewriteSha256` in the item, reinstates the registered bytes and
+checks them before a checkpoint or another launch. On an unrecognized
+edit or replacement, preserve both files for recovery. After a host crash,
 stop automated runs and check the retained digest against the registration
 before restoring the original with MO2 closed.
 

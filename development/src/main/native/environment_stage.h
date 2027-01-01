@@ -10,6 +10,7 @@ class StagedPlugins final {
     struct Item {
         Resource resource;
         QString destination, temporary;
+        QString rewriteSha256;
         research::FileStamp source{}, copy{}, original{};
         std::unique_ptr<files::Guard> retained;
         void verifyOriginal() const;
@@ -37,6 +38,8 @@ public:
     void pin(QJsonArray& pins, int capacity) const;
     void prepare();
     void publish();
+    bool hasDevBench() const { return !backup.isEmpty(); }
+    void returnDevBench(qint64 gameStart, qint64 gameExit);
     void audit() const;
     void checkIdentities() const;
     void discard();

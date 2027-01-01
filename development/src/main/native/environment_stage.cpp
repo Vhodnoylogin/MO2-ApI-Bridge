@@ -12,6 +12,19 @@ std::optional<DirectoryId> identify(const LocalFolder& folder) {
     if (!folder.exists()) return {};
     return folder.id();
 }
+
+// DevBench writes its settings back on startup. Only keys absent in the
+// input may acquire these defaults. Never coerce types or drop other keys.
+bool devBenchWrite(const QByteArray& source, const QByteArray& observed) {
+    if (!observed.isValidUtf8()) return false;
+    auto expected = parseObject(source);
+    const auto actual = parseObject(observed);
+    const QJsonObject defaults{{"disableVanityCamera", true}, {"allowMemoryWrites", false},
+                               {"autoDismissMenus", QJsonArray{}}, {"allowedOrigins", QJsonArray{}}};
+    for (auto it = defaults.begin(); it != defaults.end(); ++it)
+        if (!expected.contains(it.key()) && actual.contains(it.key())) expected.insert(it.key(), it.value());
+    return actual == expected;
+}
 }
 
 struct StagedPlugins::Transfer {
@@ -169,6 +182,39 @@ void StagedPlugins::publish() {
     transfer.reset();
 }
 
+// Re-establish the registered byte pin before a checkpoint or relaunch.
+// The original Overwrite object stays locked throughout. A change outside
+// the lifetime of the observed game, or a replacement, requires recovery.
+void StagedPlugins::returnDevBench(qint64 gameStart, qint64 gameExit) {
+    if (!hasDevBench()) return;
+    const auto dir = directory();
+    for (auto& item : items) {
+        if (item.resource.destination != DevBenchConfig) continue;
+        QByteArray prepared, actual;
+        require(published && !item.removed && item.resource.verify(&prepared) == item.source,
+                "DevBench registration source changed");
+        const auto current = files::stamp(item.destination);
+        require(current.regular && current.id == item.copy.id && current.created == item.copy.created &&
+                current.size > 0 && current.size <= MaxConfigBytes, "DevBench settings were replaced");
+        const auto digest = verifiedDigest(item.destination, current, QDeadlineTimer(30000), &actual);
+        if (current == item.copy && digest == item.resource.sha256) return;
+        require(gameStart > 0 && current.modified >= gameStart && current.modified <= gameExit &&
+                devBenchWrite(prepared, actual), "Unrecognized change to staged DevBench settings");
+        auto id = current.id;
+        if (actual != prepared) {
+            files::Guard changed(item.destination, current, digest);
+            id = changed.replace(prepared);
+        }
+        const disk::ReadLock held(item.destination);
+        const auto next = files::stamp(item.destination);
+        require(!held.missing() && next.id == id && next.size == prepared.size() &&
+                verifiedDigest(item.destination, next, QDeadlineTimer(30000)) == item.resource.sha256,
+                "Cannot restore the registered DevBench bytes");
+        item.copy = next;
+        item.rewriteSha256 = digest;
+    }
+}
+
 void StagedPlugins::checkIdentities() const {
     const auto dir = directory();
     require(published, "No published plugins");
@@ -255,6 +301,7 @@ QJsonArray StagedPlugins::receipt(bool restored) const {
     for (const auto& item : items) {
         auto row = item.resource.describe();
         row.remove("kind");
+        if (!item.rewriteSha256.isEmpty()) row.insert("devBenchRewriteSha256", item.rewriteSha256);
         require(item.removed == restored, "Inconsistent plugin evidence");
         if (restored) {
             row.insert("removed", true);

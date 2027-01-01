@@ -91,10 +91,14 @@ int main(int argc, char** argv) {
     pair.refresh();
     const auto family = pair.snapshot();
     if (family.value("gameAlive") != true || pair.confirmedExit(true) != 0 || !pair.watching()) return 20;
+    if (pair.exitedGame().known() || sample.exitedGame().known()) return 22;
     QDeadlineTimer timeout(5000);
     while (!timeout.hasExpired() && pair.confirmedExit() == 0) Sleep(20);
     const auto end = pair.confirmedExit(true);
     const auto game = pair.snapshot().value("gameChildren").toArray().first().toObject();
+    const auto observed = pair.exitedGame();
+    if (!observed.known() || observed.born != game.value("creationTime").toInteger() || observed.exited != end)
+        return 23;
     if (end <= parent.observe().exited || game.value("exitTime").toInteger() != end ||
         game.value("evidence") != "parentChain" || game.value("exit") != 28 || pair.watching()) return 21;
     std::cout << "Process links, path, birth, retained child, loader-first exit and sort boundary OK\n";

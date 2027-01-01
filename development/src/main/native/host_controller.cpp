@@ -106,9 +106,9 @@ QFuture<QJsonObject> HostController::run(const Change& change, int timeout) {
         const auto epoch = hooks.runGeneration() + 1;
         auto handle = hooks.start(host, request.value("binary").toString(), args, request.value("cwd").toString());
         auto pin = process::Reference::accept(handle);
-        if (environmentService) environmentService->noteDispatch(change, pin);
         return launches->retain(change, request, std::move(target), std::move(pin),
-            [this, outputs, expected, epoch](const std::shared_ptr<process::Launch>& launch) {
+            [this, outputs, expected, epoch, change](const std::shared_ptr<process::Launch>& launch) {
+                if (environmentService) environmentService->noteDispatch(change, launch);
                 if (!outputs || !launch->root.handle) return;
                 const bool matches = launch->root.identity.known() &&
                     !launch->root.identity.path.compare(expected, Qt::CaseInsensitive);

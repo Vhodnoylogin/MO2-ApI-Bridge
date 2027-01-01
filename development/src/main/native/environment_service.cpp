@@ -63,7 +63,7 @@ struct Service::Assignment {
     bool registered = false, confirmed = false;
     QJsonObject order, originalOrder, checks;
     Proof proof;
-    process::Reference process;
+    std::shared_ptr<process::Launch> launch;
     std::optional<Deployment> deployment;
     QJsonObject sortReceipt;
     QString fault;
@@ -483,7 +483,7 @@ Future Service::apply(const Change& change) {
     } catch (...) { return done(blocked({}, reason(), false)); }
 }
 
-bool Service::returning() const { return sorting || (current && current->deployment.has_value()); }
+bool Service::returning() const { return sorting || (current && current->launch); }
 
 struct Service::Sorting {
     std::shared_ptr<watchdog::Files> files;
@@ -518,7 +518,7 @@ void Service::sorted(const std::shared_ptr<Sorting>& job, QJsonObject result, co
         if (job->ticket) {
             job->ticket->fault = error;
             job->ticket->deployment.reset();
-            job->ticket->process = {};
+            job->ticket->launch.reset();
         }
     }
     result.insert("schema", watchdog::Schema);
@@ -583,36 +583,36 @@ void Service::watch(const std::shared_ptr<Sorting>& job) {
     } catch (...) { sorted(job, {}, reason()); }
 }
 
-void Service::noteDispatch(const Change& change, const process::Reference& process) noexcept {
+void Service::noteDispatch(const Change& change, const std::shared_ptr<process::Launch>& launch) noexcept {
     auto ticket = current;
     if (!ticket || !ticket->confirmed || change.args.value("leaseId") != ticket->request.lease.id) return;
     ticket->profile.noteDispatch();
     if (ticket->profile.ownedSaves)
         ticket->profile.ownedSaves->dispatched(change.args.value("operationId").toString());
-    if (ticket->proof.winners.isEmpty()) return;
+    const bool deployed = !ticket->proof.winners.isEmpty();
+    if (!deployed && !(ticket->plugins && ticket->plugins->hasDevBench())) return;
     try {
-        require(process.identity.known() && key(process.identity.path) == key(ticket->proof.loader),
-                "Cannot prove ownership of the Root Builder process");
-        ticket->deployment = captureDeployment(ticket->prepared, ticket->proof);
-        ticket->process = process;
+        require(launch && launch->root.identity.known() && key(launch->root.identity.path) == key(ticket->proof.loader),
+                "Cannot prove ownership of the environment launch");
+        if (deployed) ticket->deployment = captureDeployment(ticket->prepared, ticket->proof);
+        ticket->launch = launch;
         QTimer::singleShot(250, this, [this, ticket] { follow(ticket, 0); });
     } catch (...) {
         ticket->fault = reason();
         ticket->deployment.reset();
+        ticket->launch.reset();
     }
 }
 
 void Service::follow(const Ticket& ticket, int stable) {
-    if (ticket != current || !ticket->deployment) return;
+    if (ticket != current || !ticket->launch) return;
     try {
-        const auto live = ticket->process.alive();
-        require(live.isBool(), "Process status lost before deployment return");
-        if (!sorting && live == false && ui.idle()) {
-            const auto process = ticket->process.observe();
-            require(process.same(ticket->process.identity) && process.exited > 0, "Loader exit not confirmed");
+        const auto end = ticket->launch->confirmedExit();
+        require(end >= 0, "Process status lost before deployment return");
+        if (!sorting && end && ui.idle()) {
             if (++stable >= 4) {
                 auto hold = ui.mutations.acquire("environmentFinish", boot);
-                if (hold) {
+                if (hold && ticket->launch->confirmedExit(true) == end) {
                     finish(ticket, hold);
                     return;
                 }
@@ -622,7 +622,7 @@ void Service::follow(const Ticket& ticket, int stable) {
     } catch (...) {
         ticket->fault = reason();
         ticket->deployment.reset();
-        ticket->process = {};
+        ticket->launch.reset();
     }
 }
 
@@ -638,13 +638,22 @@ void Service::finish(const Ticket& ticket, const MutationGate::Hold& hold) {
     const auto layout = ticket->prepared;
     const auto lease = ticket->request.lease;
     const auto proof = ticket->proof;
-    auto work = QtConcurrent::run([layout, lease, proof, receipt = *ticket->deployment] {
+    const auto game = ticket->launch->exitedGame();
+    auto work = QtConcurrent::run([layout, lease, proof, receipt = ticket->deployment] {
+        if (!receipt) return std::shared_ptr<ReturnPlan>{};
         checkProviders(layout, lease, proof);
-        return std::make_shared<ReturnPlan>(layout, lease, proof, receipt);
-    }).then(this, [ensure, layout, lease, proof](const std::shared_ptr<ReturnPlan>& plan) {
+        return std::make_shared<ReturnPlan>(layout, lease, proof, *receipt);
+    }).then(this, [ensure, layout, lease, proof, game, plugins = ticket->plugins,
+                   registry = ticket->registry](const std::shared_ptr<ReturnPlan>& plan) {
         ensure();
-        plan->commit();
-        return QtConcurrent::run([layout, lease, proof] { checkReturned(layout, lease, proof); });
+        if (plan) plan->commit();
+        return QtConcurrent::run([layout, lease, proof, game, plugins, registry] {
+            checkReturned(layout, lease, proof);
+            if (plugins && plugins->hasDevBench()) {
+                registry->recheck();
+                plugins->returnDevBench(game.born, game.exited);
+            }
+        });
     }).unwrap().then(this, [ensure] {
         ensure();
         return QJsonObject{};
@@ -652,7 +661,7 @@ void Service::finish(const Ticket& ticket, const MutationGate::Hold& hold) {
     auto cleanup = [ticket, hold](const QString& error) {
         ticket->fault = error;
         ticket->deployment.reset();
-        ticket->process = {};
+        ticket->launch.reset();
     };
     auto result = recover(work, this, [cleanup](const QString& error) {
         cleanup(error);

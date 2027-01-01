@@ -42,7 +42,7 @@ class Service final : public QObject {
     QFuture<QJsonObject> release(const Ticket& ticket, const Change& change, const QString& failure);
 public:
     Service(Adapter adapter, const SessionOptions& options, QObject* parent);
-    void noteDispatch(const Change& change, const process::Reference& process) noexcept;
+    void noteDispatch(const Change& change, const std::shared_ptr<process::Launch>& launch) noexcept;
     void sortAfterExit(std::shared_ptr<watchdog::Files> files, const std::shared_ptr<process::Launch>& launch,
                        QMainWindow* main, std::function<bool()> unchanged);
     bool returning() const;

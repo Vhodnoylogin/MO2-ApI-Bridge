@@ -150,7 +150,7 @@ void Guard::moveTo(const QString& destination) {
     name = std::move(leaf);
 }
 
-void Guard::replace(const QByteArray& replacement) {
+research::DirectoryId Guard::replace(const QByteArray& replacement) {
     // No overwrites. In a name collision keep the old data under its
     // recovery name if even the conditional rollback becomes impossible.
     const auto target = research::childPath(directory.path(), name);
@@ -160,6 +160,7 @@ void Guard::replace(const QByteArray& replacement) {
         ".bridge-write-" + QUuid::createUuid().toString(QUuid::Id128));
     PendingFile pending;
     pending.write(source, replacement);
+    const auto id = stamp(source).id; // still exclusively held by pending
     move(handle.get(), receipt);
     try {
         pending.publish(target);
@@ -169,5 +170,6 @@ void Guard::replace(const QByteArray& replacement) {
         throw;
     }
     discard();
+    return id;
 }
 }

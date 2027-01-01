@@ -33,6 +33,7 @@ public:
     void refresh();
     QJsonObject snapshot() const;
     qint64 confirmedExit(bool seal = false);
+    Identity exitedGame() const;
     void recordSort(const QJsonObject& receipt);
     QJsonObject reply(const QJsonObject& request, bool waited) const;
 };

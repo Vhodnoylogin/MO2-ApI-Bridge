@@ -1,5 +1,6 @@
 #include "guarded_file.h"
 #include "environment_return.h"
+#include "environment_stage.h"
 #include <QJsonDocument>
 #include <QCryptographicHash>
 #include "text.h"
@@ -20,6 +21,75 @@ template<class F> bool denied(F&& work) {
 void write(const QString& name, const QByteArray& payload) {
     QFile f(name);
     check(f.open(QIODevice::WriteOnly | QIODevice::NewOnly) && f.write(payload) == payload.size());
+}
+void devBenchTest(const QString& root) {
+    using namespace environment;
+    Layout host;
+    host.game = join(root, "game");
+    host.mods = join(root, "mods");
+    host.overwrite = join(root, "overwrite");
+    host.plugins = join(root, "plugins");
+    host.profiles = join(root, "profiles");
+    for (const auto& path : {host.game, host.mods, host.plugins, host.profiles,
+                             join(host.overwrite, "SKSE/Plugins/devbench")}) check(QDir().mkpath(path));
+    const auto source = join(root, "prepared.json");
+    const auto path = join(host.overwrite, DevBenchConfig);
+    const QByteArray input = R"({"port":1000,"alwaysActive":true,"extra":{"key":true}})";
+    write(source, input);
+    write(path, input);
+    const auto original = files::stamp(path);
+    const auto hash = research::sha256(input);
+    const QJsonObject entry{{"kind","stagedPlugin"}, {"resourceId","test"}, {"destination",DevBenchConfig},
+                            {"source",source}, {"sha256",hash}, {"beforeSha256",hash}};
+    const QJsonObject config{{"schema",ResourceSchema}, {"entries",QJsonArray{entry}}};
+    write(join(root, "environment-resources.json"), QJsonDocument(config).toJson());
+    StagedPlugins stage(host, Registry::load(root), QJsonArray{entry}, 1024);
+    stage.prepare();
+    stage.publish();
+    stage.audit();
+    stage.returnDevBench(0, 0); // no write requires no assumption of game activity
+    const auto rewrite = [&](const QByteArray& bytes) {
+        QFile file(path);
+        check(file.open(QIODevice::WriteOnly | QIODevice::ExistingOnly | QIODevice::Truncate));
+        check(file.write(bytes) == bytes.size());
+        file.close();
+        return files::stamp(path).modified;
+    };
+    const auto reject = [&](const QByteArray& bytes) {
+        const auto t = rewrite(bytes);
+        check(denied([&] { stage.returnDevBench(t - 1, t + 1); }));
+        check(readFile(path) == bytes && denied([&] { stage.audit(); }));
+    };
+    const auto output = QByteArray("{\r\n") + input.mid(1, input.size()-2) +
+        R"(,"disableVanityCamera":true,"allowMemoryWrites":false,"autoDismissMenus":[],"allowedOrigins":[]})";
+    reject(QByteArray(output).replace("1000", "1001"));
+    reject(QByteArray(output).replace("false", "true"));
+    reject(QByteArray(output).replace("[]", "null"));
+    reject(QByteArray(output).replace("\"key\":true", "\"key\":1"));
+    reject(QByteArray(output).replace("\"extra\"", "\"unknown\""));
+    reject(QByteArray(output).replace("\"extra\"", "\"port\":1000,\"extra\""));
+    reject(QByteArray(output).replace("\"port\":1000,", ""));
+    for (const auto& bytes : {output, input + "\r\n"}) {
+        const auto t = rewrite(bytes);
+        check(denied([&] { stage.returnDevBench(0, 0); }));
+        check(denied([&] { stage.returnDevBench(t - 3, t - 1); }));
+        check(denied([&] { stage.returnDevBench(t + 1, t + 3); }));
+        check(readFile(path) == bytes);
+        stage.returnDevBench(t - 1, t + 1);
+        check(readFile(path) == input);
+        check(stage.receipt(false).first().toObject().value("devBenchRewriteSha256") == research::sha256(bytes));
+        stage.audit();
+    }
+    const auto saved = join(root, "saved");
+    check(QFile::rename(path, saved));
+    write(path, output);
+    const auto t = files::stamp(path).modified;
+    check(denied([&] { stage.returnDevBench(t - 1, t + 1); }));
+    check(readFile(path) == output && denied([&] { stage.discard(); }));
+    check(QFile::remove(path) && QFile::rename(saved, path));
+    stage.discard();
+    check(files::stamp(path) == original && readFile(path) == input);
+    std::cout << "DevBench repeated write-back, strict defaults, provenance and recovery OK\n";
 }
 void returnTest(const QString& root) {
     using namespace environment;
@@ -158,6 +228,7 @@ int main(int argc, char** argv) {
         test(research::localPath(temp.path()));
         archiveTest(research::localPath(temp.path()));
         returnTest(research::localPath(temp.path()));
+        devBenchTest(environment::join(research::localPath(temp.path()), "devbench"));
         std::cout << "Conditional file replacement, busy, stale, digest and cleanup passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

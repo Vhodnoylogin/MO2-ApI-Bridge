@@ -41,7 +41,7 @@ class Guard final : public OwnedFile {
 public:
     Guard(const QString& path, const research::FileStamp& expected, const QString& sha256);
     void moveTo(const QString& destination);
-    void replace(const QByteArray& replacement);
+    research::DirectoryId replace(const QByteArray& replacement);
 };
 research::FileStamp stamp(const QString& path);
 void discardEmpty(const QString& path, research::DirectoryId expected);
