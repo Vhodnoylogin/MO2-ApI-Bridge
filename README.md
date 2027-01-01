@@ -1,8 +1,8 @@
 # MO2 ApI Bridge
 
-[Русский](README.ru.md) · [HTTP API reference](development/src/main/plugin_mo2aibridge/API.md) · [Testing](development/docs/testing/README.md) · [Dependencies](development/docs/dependencies.md)
+[Русский](README.ru.md) · [HTTP API](development/docs/native-api.md) · [Research](development/docs/native/RESEARCH.md) · [SDK](development/src/test/native/README.md)
 
-A Windows plugin that connects scripts and AI agents to Mod Organizer 2. [Download the latest published release](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest) · [2.7.0 changes](development/docs/releases/2.7.0.md)
+A Windows plugin that connects scripts and AI agents to Mod Organizer 2. [Download the latest published release](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest) · [3.0.0 changes](development/docs/releases/3.0.0.md)
 
 MO2 ApI Bridge is **free and open source** under the [MIT License](LICENSE). You can use, modify and redistribute it, including in modlists. Keep the copyright and license notices with copies.
 
@@ -12,8 +12,7 @@ MO2 ApI Bridge is **free and open source** under the [MIT License](LICENSE). You
 architecture/graph/                       graph, requirements, decisions and evidence
 architecture/verification/                models, proofs and route checks
 development/docs/                         engineering and test documentation
-development/src/main/plugin_mo2aibridge/  MO2 plugin, HTTP reference and translations
-development/src/main/mo2aibridge_research/ optional worker for the Bridge Research API
+development/src/main/native/               C++ plugins and Research worker
 development/tools/                         packagers for both archives
 development/src/test/                     offline/live test source and synthetic fixtures
 target/                                   ignored generated output
@@ -31,45 +30,15 @@ Release archives contain only the runtime package, required user instructions an
 licence. Build instructions, test fixtures and developer tools stay in this repository.
 The original `Skyrim-Mods/mo2aibridge` history remains preserved.
 
-[Compare the two components](development/src/main/README.md) or read the
-[Research guide](development/docs/research/README.md). The optional extension
-requires [CPython 3.11 or newer for Windows x64](https://www.python.org/downloads/windows/).
-Download the Windows installer (64-bit). Only Research needs a separate Python installation.
-Skyrim Autotest
-can request the same report through Bridge.
+## Install 3.0.0
 
-## Installation
+Close MO2 2.5.2 on Windows x64. When upgrading, back up settings and move the previous `mo2aibridge` directory outside `plugins`. Extract `mo2aibridge-3.0.0-windows-x64.7z` into `plugins`. For profile analysis, extract `mo2aibridge-research-3.0.0-windows-x64.7z` there too. Both components run without Python. Keep Python support for other plugins.
 
-Extract the release archive into `<MO2>/plugins/`, producing
-`<MO2>/plugins/mo2aibridge/__init__.py`. MO2 derives the Python package name from the
-installed directory, so it must be `mo2aibridge`. Copying the repository wholesale does
-not install the plugin. For development, copy `development/src/main/plugin_mo2aibridge/` or create a
-junction to it at that installed path. Restart MO2 to load changed code.
-
-To add Research, close MO2 and extract `mo2aibridge-research-2.7.0-windows-x64.7z`
-to the same `plugins` directory. Verify `mo2aibridge/research/manifest.json`.
-Use matching versions of both archives. For updates replace the `research` folder
-as a unit. The base plugin works on its own.
+[Configuration and rollback](development/docs/native/README.md) · [2.7.0 instructions](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/blob/v2.7.0/README.md)
 
 ## Build and verify
 
-Run these commands from the repository root.
-
-```text
-python development/src/test/run.py --offline
-python development/tools/pack.py
-```
-
-The main packer produces a ZIP in `target/release`. Pass an output directory as
-the first argument to change it. To build both installation archives in 7z format,
-use [the packaging instructions](development/docs/testing/README.md#package-check).
-The plugin guides come from `development/docs/plugin`. Both packages include the
-root MIT notice. No release includes local tokens, settings, logs or tests.
-
-Offline checks never probe the owner's manager. Optional Qt tests require PyQt6. Run
-`python development/src/test/run.py` only when the intended live test manager is available; live
-suites may change its disposable fixtures. A skipped suite is not runtime acceptance.
-`MO2AIBRIDGE_LANG=ru` selects Russian check output.
+[Prepare the SDK and run native_bundle.ps1](development/src/test/native/README.md). Build tools and comparisons with the previous implementation require Python. The script checks both archives and their installation. Run live MO2 tests separately.
 
 Repository: [Vhodnoylogin/MO2-ApI-Bridge](https://github.com/Vhodnoylogin/MO2-ApI-Bridge).
 Developed with assistance from [Codex (OpenAI)](https://github.com/codex).

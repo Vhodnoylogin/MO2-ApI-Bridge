@@ -24,8 +24,7 @@ The directory `target/native-packages` contains the main 7z (Bridge and its
 companion installer, shared catalogs and HTTP manual) and the optional 7z
 (Research menu, worker and manifest). The host owns the listener and starts
 the worker. [Installation](../../../docs/native/README.md) covers replacement,
-settings and rollback. The default version 0.0.0-native identifies development
-builds. Never copy the build directories into MO2 or ship the probes or
+settings and rollback. The package version comes from NativeVersion in host_config.h. Never copy the build directories into MO2 or ship the probes or
 the witness. Run the live checks separately using the **extracted archives**.
 
 ## ABI probes and developer prerequisites
