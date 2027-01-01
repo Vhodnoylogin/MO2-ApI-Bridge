@@ -1,5 +1,6 @@
 #include "profile_selection.h"
 #include "environment_input.h"
+#include "mod_observation.h"
 #include "saved_document.h"
 #include "text.h"
 #include <QJsonArray>
@@ -8,9 +9,9 @@ namespace bridge::environment {
 namespace {
 using namespace research;
 
-QSet<QString> names(const QJsonValue& input, bool plugins) {
+QSet<QString> names(const QJsonValue& input, bool plugins, int limit = 256) {
     const auto array = input.toArray();
-    require(!array.isEmpty() && array.size() <= 256, "Expected 1 to 256 names per selection");
+    require(!array.isEmpty() && array.size() <= limit, "Empty or oversized name list");
     QSet<QString> result, seen;
     for (const auto& item : array) {
         const auto value = item.toString();
@@ -21,6 +22,13 @@ QSet<QString> names(const QJsonValue& input, bool plugins) {
         result.insert(value);
     }
     return result;
+}
+
+bool pluginName(const QString& value) {
+    if (!validOrderName(value, true) || !validPart(value)) return false;
+    for (const auto c : value.toUcs4())
+        if (!QChar::isPrint(c) || (c != ' ' && QChar::isSpace(c))) return false;
+    return true;
 }
 
 template<class Visit>
@@ -41,6 +49,102 @@ Selection Selection::parse(const QJsonValue& policy) {
     require(object.size() == 3 && !reason.trimmed().isEmpty() && reason.toUcs4().size() <= 4096 &&
             !reason.contains(QChar::Null), "Expected an explicit copied-profile selection and reason");
     return {names(object.value("enabledMods"), false), names(object.value("enabledPlugins"), true)};
+}
+
+void Activation::readPlugins(const QJsonArray& rows) {
+    QMap<int, QString> ordered;
+    QSet<QString> identities;
+    for (const auto& item : rows) {
+        const auto row = item.toArray();
+        const auto name = row.at(0).toString();
+        const auto id = research::folded(name);
+        require(!name.isEmpty() && !identities.contains(id), "Ambiguous plugin identity");
+        identities.insert(id);
+        registeredPlugins.insert(name);
+        const auto index = row.at(3).toInt(-2);
+        require(row.size() == 4 && row.at(1).isBool() && row.at(2).toInt(-2) >= -1 && index >= -1,
+                "Invalid plugin roster row");
+        if (!row.at(1).toBool()) continue;
+        require(index >= 0 && !ordered.contains(index), "Ambiguous active plugin order");
+        ordered.insert(index, name);
+    }
+    plugins = ordered.values();
+    pluginOrderSha256 = inventory::orderDigest(rows);
+}
+
+Requirements Requirements::parse(const QJsonObject& body) {
+    Requirements result;
+    if (body.contains("requiredMods")) {
+        names(body.value("requiredMods"), false, 4096);
+        result.request.insert("requiredMods", body.value("requiredMods"));
+    }
+    if (!body.contains("pluginOrder")) return result;
+    const auto policy = body.value("pluginOrder").toObject();
+    for (const auto& field : policy.keys())
+        require(field == "active" || field == "inactive" || field == "lastActive", "Unknown plugin order requirement");
+    const auto active = policy.value("active").toArray();
+    const auto inactive = policy.value("inactive").toArray();
+    require(!active.isEmpty() && active.size() <= 256 && inactive.size() <= 256 &&
+            (!policy.contains("inactive") || policy.value("inactive").isArray()), "Invalid plugin order assertion");
+    QSet<QString> seen;
+    for (const auto& group : {active, inactive}) {
+        for (const auto& item : group) {
+            const auto name = item.toString();
+            const auto id = research::folded(name);
+            require(pluginName(name) && !seen.contains(id), "Invalid or repeated required plugin");
+            seen.insert(id);
+        }
+    }
+    if (policy.contains("lastActive")) {
+        const auto last = policy.value("lastActive").toString();
+        require(pluginName(last) && research::folded(last) == research::folded(active.last().toString()),
+                "lastActive must be the last requested active plugin");
+    }
+    result.request.insert("pluginOrder", policy);
+    return result;
+}
+
+void Requirements::check(const Activation& state, const QJsonObject& order) const {
+    if (request.isEmpty()) return;
+    require(order.value("modOrderSha256").toString().size() == 64 &&
+            order.value("pluginOrderSha256").toString().size() == 64, "Live order evidence unavailable");
+    if (request.contains("requiredMods")) {
+        const QSet<QString> mods(state.mods.begin(), state.mods.end());
+        for (const auto& name : request.value("requiredMods").toArray())
+            require(mods.contains(name.toString()), "Required mod is missing or disabled: " + name.toString());
+    }
+    if (!needsPlugins()) return;
+    require(state.registeredPlugins.size() <= 4096 && !state.registeredPlugins.isEmpty() &&
+            order.value("pluginOrderSha256") == state.pluginOrderSha256, "Plugin roster unavailable or changed");
+    QSet<QString> registered;
+    for (const auto& name : state.registeredPlugins) {
+        require(pluginName(name), "Invalid plugin name in live roster");
+        registered.insert(research::folded(name));
+    }
+    QHash<QString, qsizetype> positions;
+    for (const auto& name : state.plugins) positions.insert(research::folded(name), positions.size());
+    const auto policy = request.value("pluginOrder").toObject();
+    qsizetype previous = -1;
+    for (const auto& name : policy.value("active").toArray()) {
+        const auto index = positions.value(research::folded(name.toString()), -1);
+        require(index >= 0, "Required active plugin missing or disabled: " + name.toString());
+        require(index > previous, "Required plugins are out of load order: " + name.toString());
+        previous = index;
+    }
+    if (policy.contains("lastActive"))
+        require(previous == positions.size() - 1, "Last required plugin is not last in active load order");
+    for (const auto& name : policy.value("inactive").toArray()) {
+        const auto id = research::folded(name.toString());
+        require(registered.contains(id) && !positions.contains(id), "Expected registered inactive plugin: " + name.toString());
+    }
+}
+
+void Requirements::describe(QJsonObject& evidence, const QJsonObject& order) const {
+    if (request.isEmpty()) return;
+    auto receipt = request;
+    receipt.insert("verified", true);
+    for (const auto* key : {"modOrderSha256", "pluginOrderSha256"}) receipt.insert(key, order.value(key));
+    evidence.insert("requirements", receipt);
 }
 
 Reduction Reduction::apply(QMap<QString,QByteArray>& documents, const Selection& selection,

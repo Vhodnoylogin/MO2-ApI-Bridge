@@ -138,9 +138,10 @@ Options parse(const Change& change, int capacity) {
     QSet<QString> keys{"expectedInstance","expectedServerBootId","expectedProfile","operationId",RiskKey,"leaseId"};
     const bool checkpoint = change.route == "/environment/checkpoint";
     if (checkpoint) keys.unite({"launchOperationId", "pairs"});
+    if (change.route == "/environment/restore") keys.insert("saveReceipt");
     if (prepare) keys.unite({"sourceProfile","runtime","testProfile","vfsPins","orderSha256","saveFixture",
                              "copiedProfileMods","vrCalibration","stagedPlugins","ownedSaves","screenshots",
-                             "activationHandStartupFixture"});
+                             "activationHandStartupFixture","requiredMods","pluginOrder"});
     for (const auto& name : body.keys()) require(keys.contains(name), "Unsupported environment option: " + name);
     static const QRegularExpression leaseId(R"(\A[0-9a-f]{32}\z)");
     Options options;
@@ -156,6 +157,7 @@ Options parse(const Change& change, int capacity) {
                 "Expected launchOperationId and a complete list of up to eight save pairs");
     }
     if (!prepare) return options;
+    options.requirements = Requirements::parse(body);
     lease.source = body.value("sourceProfile").toString();
     lease.runtime = body.value("runtime").toString();
     options.target = body.value("testProfile").toString();
@@ -270,19 +272,7 @@ Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignal
             if (!includePlugins) return state;
             auto* plugins = host.pluginList();
             require(plugins, "Could not verify plugin activation");
-            QMap<int, QString> active;
-            QSet<QString> identities;
-            for (const auto& name : plugins->pluginNames()) {
-                const auto id = research::folded(name);
-                require(!identities.contains(id), "Ambiguous plugin identity");
-                identities.insert(id);
-                state.registeredPlugins.insert(name);
-                if (!inventory::active(*plugins, name)) continue;
-                const auto index = plugins->loadOrder(name);
-                require(index >= 0 && !active.contains(index), "Ambiguous active plugin order");
-                active.insert(index, name);
-            }
-            state.plugins = active.values();
+            state.readPlugins(inventory::pluginOrder(*plugins));
             return state;
         },
         [&host, window, &hooks] { return available(host, window, hooks); },
@@ -341,6 +331,7 @@ void capabilities(SessionOptions& options, const QString& game) {
     options.capabilities.insert("environmentOwnedSaves", OwnedSchema);
     options.capabilities.insert("environmentScreenshots", ScreenSchema);
     options.capabilities.insert("environmentSourceOrder", "profile-order/1");
+    options.capabilities.insert("environmentRequirements", "profile-requirements/1");
 }
 
 void routes(Host& bindings) {

@@ -300,6 +300,47 @@ def registration_order(api, first, profiles, edition):
     print(edition, 'pinned priority and late mod list changes OK')
 
 
+def requirements(api, first, profiles, edition):
+    before = contents(profiles)
+    target = 'Autotest-20270102-012133-c0ffee'
+    assert first['capabilities']['environmentRequirements'] == 'profile-requirements/1'
+    policy = dict(active=['Skyrim.esm', 'BASE.esm', 'Use.esp'], inactive=['inactive.esl'], lastActive='use.esp')
+
+    def request(**options):
+        return api('environment/prepare', dict(body(first), **options, sourceProfile='Priority',
+                                               testProfile=target, runtime='se' if edition == 'se' else 'vr-hardware'))
+
+    for names in ([], None, ['../Основа'], ['Основа', 'основа'], ['основа'], ['Лишний'], ['Absent']):
+        row = request(requiredMods=names)
+        assert not row['applied'] and not row['recoveryRequired'] and contents(profiles) == before
+    for order in ({}, None, dict(active=[]), dict(active=['Use.esp', 'Base.esm']),
+                  dict(active=['Base.esm'], lastActive='Base.esm'), dict(policy, extra=True),
+                  dict(policy, inactive=['Use.esp']), dict(policy, inactive=['Missing.esp']),
+                  dict(policy, inactive=None), dict(active=['Inactive.esl']), dict(active=['Base.esm', 'base.esm']),
+                  dict(policy, lastActive='Skyrim.esm'), dict(active=['../Use.esp'])):
+        row = request(pluginOrder=order)
+        assert not row['applied'] and not row['recoveryRequired'] and contents(profiles) == before, order
+    mods = ['Основа', 'Выбрано']
+    for options in (dict(requiredMods=mods), dict(pluginOrder=policy), dict(requiredMods=mods, pluginOrder=policy)):
+        row = request(**options)
+        assert row['ready'], row.get('error')
+        lease = row['leaseId']
+        proof = row['evidence']
+        assert proof['requirements'] == dict(**options, verified=True, **proof['observedOrder'])
+        assert api('test/authorize', body(first, target, lease))['ready']
+        observation = profiles.parent/'plugins/simulated-plugins.json'
+        observation.write_text(json.dumps([['Use.esp', True, 0, 0], ['Base.esm', True, 1, 1]]))
+        try:
+            failed = api('environment')
+            assert not failed['ready'] and 'requirements' not in failed['evidence']
+            assert not api('test/authorize', body(first, target, lease))['ready']
+        finally:
+            observation.unlink()
+        assert api('environment')['evidence']['requirements'] == proof['requirements']
+        assert api('environment/restore', body(first, target, lease))['ready'] and contents(profiles) == before
+    print(edition, 'required mods, active subsequence, inactive registration, last active and late drift OK')
+
+
 def reduction(api, first, profiles, edition):
     before = contents(profiles)
     target = 'Autotest-20261231-190104-01feaf'
@@ -323,6 +364,10 @@ def reduction(api, first, profiles, edition):
         assert not folder.exists() and before == contents(profiles)
 
     refused({k: v for k, v in fields.items() if k != 'orderSha256'})
+    # These are the mods actually reported by the manager independently of
+    # what the requested reduction would write into the copy.
+    observation = profiles.parent/'plugins/simulated-active-mods.txt'
+    observation.write_bytes('+Выбрано\n+Основа'.encode())
     for invalid in (None, {}, dict(SELECTION, reason=' '), dict(SELECTION, path='other'),
                     dict(SELECTION, enabledMods=['A', 'a']), dict(SELECTION, enabledMods=['../Основа']),
                     dict(SELECTION, enabledMods=['Неактивный']), dict(SELECTION, enabledMods=['основа']),
@@ -331,6 +376,7 @@ def reduction(api, first, profiles, edition):
                     # Both final cases pass the source check and fail the independent active-list check.
                     dict(SELECTION, enabledPlugins=['Use.esp']), dict(SELECTION, enabledMods=['Основа'])):
         refused(dict(fields, copiedProfileMods=invalid))
+    observation.unlink()
 
     request = dict(body(first), **fields, saveFixture=FIXTURE)
     result = api('environment/prepare', request)
@@ -438,6 +484,7 @@ if __name__ == '__main__':
             lifecycle(api, first, profiles, edition)
             preferences(api, first, profiles, edition)
             registration_order(api, first, profiles, edition)
+            requirements(api, first, profiles, edition)
             reduction(api, first, profiles, edition)
             if len(sys.argv) > 2:
                 client_check(api, port, token, first, profiles, edition)

@@ -101,6 +101,7 @@ QJsonObject Service::blocked(const Ticket& ticket, const QString& why, bool reco
         evidence.insert("profileReady", false);
         evidence.insert("vfsReady", false);
         evidence.remove("stagedPlugins");
+        evidence.remove("requirements");
     }
     if (ticket && (ticket->request.fixture || ticket->request.selection || !ticket->request.calibration.isEmpty() ||
                    ticket->profile.ownedSaves || ticket->profile.screenshots || ticket->request.activationHand)) {
@@ -130,10 +131,12 @@ QFuture<bool> Service::settled() {
     return result;
 }
 
-void Service::checkActivation(const Ticket& ticket) const {
+void Service::checkActivation(const Ticket& ticket, const QJsonObject& order) const {
     auto& profile = ticket->profile;
-    const auto activation = ui.activation(profile.reduction.has_value());
+    const auto& requirements = ticket->request.requirements;
+    const auto activation = ui.activation(profile.reduction.has_value() || requirements.needsPlugins());
     profile.checkActiveMods(activation.mods);
+    requirements.check(activation, order);
     if (profile.reduction) profile.reduction->confirm(activation, ui.primary());
 }
 
@@ -146,7 +149,7 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
     const auto order = ui.order();
     require(initial || (ticket->confirmed && layout.sameHost(ticket->prepared) && order == ticket->order),
             "Manager, profile or in-memory order changed");
-    checkActivation(ticket);
+    checkActivation(ticket, order);
     if (initial && ticket->profile.reduction) {
         // MO2 normally serializes the complete list (including forced masters
         // and inactive registrations) at first launch. Have its own writer do
@@ -158,7 +161,7 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
         ui.persistSelection(layout);
         check(ticket, writer);
         require(layout.sameHost(ui.sample()) && order == ui.order(), "MO2 changed while saving test profile order");
-        checkActivation(ticket);
+        checkActivation(ticket, order);
     }
     if (writer) writer->record->stage("checkEnvironment");
     return QtConcurrent::run([layout, profile = ticket->profile, lease = ticket->request.lease,
@@ -181,7 +184,7 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
             .then(this, [this, ticket, writer, initial, layout, order, proof](const QJsonObject& checks) {
                 check(ticket, writer);
                 require(layout.sameHost(ui.sample()) && order == ui.order(), "Environment changed during VFS audit");
-                checkActivation(ticket);
+                checkActivation(ticket, order);
                 if (ticket->plugins) ticket->plugins->checkIdentities();
                 ticket->profile.verify(layout, ticket->request.lease, true);
                 auto evidence = proof.evidence;
@@ -190,6 +193,7 @@ Future Service::inspectNow(const Ticket& ticket, const Writer& writer, bool init
                 evidence.insert("vfsReady", checks.value("mismatches") == 0);
                 evidence.insert("vfs", checks);
                 evidence.insert("observedOrder", order);
+                ticket->request.requirements.describe(evidence, order);
                 if (ticket->plugins && checks.value("mismatches") == 0)
                     evidence.insert("stagedPlugins", ticket->plugins->receipt(false));
                 ticket->checks = evidence;
@@ -266,7 +270,7 @@ Future Service::createCopy(const Ticket& ticket, const Change& change) {
     ticket->profile.activationHand = ticket->request.activationHand;
     ticket->profile.create(layout, lease, ticket->request.order, selected, selected ? ui.primary() : QStringList{});
     if (!ticket->request.devbench.isEmpty())
-        ticket->profile.prepareSaves(layout, lease, ticket->request.devbench);
+        ticket->profile.prepareSaves(layout, ticket->request.devbench);
     auto activate = [this, ticket, change]() -> Future {
         check(ticket, change);
         const auto& layout = ticket->before;
@@ -318,6 +322,9 @@ Future Service::restore(const Ticket& ticket, const Change& change) {
     // onFinishedRun callbacks. Always read the physical deployment again.
     if (ticket->profile.ownedSaves && ticket->profile.ownedSaves->pending())
         return done(blocked(ticket, "Checkpoint the last launch before restoring", false));
+    const auto& saves = ticket->profile.ownedSaves;
+    if (!OwnedSaves::matchesReceipt(saves ? saves->receipt() : QJsonObject{}, change.args.value("saveReceipt")))
+        return done(blocked(ticket, "Expected client receipt for exactly the nonempty final save checkpoint", false));
     if (!ticket->confirmed) return release(ticket, change, {});
     change.record->stage("checkDeploymentRestored");
     auto audit = QtConcurrent::run([layout = ticket->prepared, lease = ticket->request.lease, proof = ticket->proof,
@@ -409,10 +416,11 @@ Future Service::release(const Ticket& ticket, const Change& change, const QStrin
             auto& profile = ticket->profile;
             if (!profile.fixture && !profile.ownedSaves) return QtFuture::makeReadyValueFuture(Claims{});
             change.record->stage("verifySaveReturn");
-            return QtConcurrent::run([pair = profile.fixture, saves = profile.ownedSaves] {
+            return QtConcurrent::run([pair = profile.fixture, saves = profile.ownedSaves,
+                                      receipt = change.args.value("saveReceipt")] {
                 Claims result;
                 if (pair) result.fixture = pair->claim();
-                if (saves) result.saves = saves->claim();
+                if (saves) result.saves = saves->claim(receipt);
                 return result;
             });
         }).unwrap();
@@ -464,8 +472,12 @@ Future Service::apply(const Change& change) {
             return checkpoint(current, change, options);
         }
         if (!creating) {
-            if (!current && last.value("leaseId") == options.lease.id && last.value("profile") == change.profile)
+            if (!current && last.value("leaseId") == options.lease.id && last.value("profile") == change.profile) {
+                const auto profile = last.value("evidence").toObject().value("profile").toObject();
+                require(OwnedSaves::matchesReceipt(profile.value("ownedSaves").toObject(), change.args.value("saveReceipt")),
+                        "Client receipt differs from the restored lease");
                 return done(last);
+            }
             require(current && current->request.lease.id == options.lease.id, "Lease does not own this environment");
             return restore(current, change);
         }

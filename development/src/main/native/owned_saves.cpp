@@ -33,20 +33,14 @@ void header(const QString& path, bool ess) {
 }
 }
 
-std::shared_ptr<OwnedSaves> OwnedSaves::create(const Layout& layout, const Lease& lease, const QString& profile,
+std::shared_ptr<OwnedSaves> OwnedSaves::create(const Layout& layout, const QString& profile,
                                                const QString& local, DirectoryId saves, const QString& devbenchSha256) {
     auto result = std::shared_ptr<OwnedSaves>(new OwnedSaves);
     const LocalFolder target(local);
     require(profile.startsWith("Autotest-") && target.id() == saves && target.entries().isEmpty() &&
             join(profilePath(layout, profile), "saves") == local, "Expected private empty saves");
-    result->directory = layout.plugins;
-    for (const auto& root : {layout.game, layout.profiles, layout.mods, layout.overwrite})
-        require(key(layout.plugins) != key(root) && !below(layout.plugins, root) && !below(root, layout.plugins),
-                "Save results overlap the game or MO2 content");
-    result->plugins = LocalFolder(layout.plugins).id();
     result->local = local;
     result->owned = saves;
-    result->lease = lease.id;
     result->testRun = profile.mid(9);
     result->devbench = devbenchSha256;
     result->marker = QUuid::createUuid().toString(QUuid::Id128);
@@ -62,7 +56,7 @@ std::shared_ptr<OwnedSaves> OwnedSaves::create(const Layout& layout, const Lease
 }
 
 void OwnedSaves::requireLaunch(const QString& operation, const QString& run) const {
-    require(!pending() && run == testRun && !operation.isEmpty() && launch != operation && !results &&
+    require(!pending() && run == testRun && !operation.isEmpty() && launch != operation &&
             removed.isEmpty(), "A new owned launch needs a matching run, fresh operation and confirmed saves");
 }
 void OwnedSaves::dispatched(const QString& operation) noexcept { launch = operation; }
@@ -131,10 +125,9 @@ QJsonObject OwnedSaves::receipt(bool restored) const {
                     {"mapping", mapping}, {"probeVerified", true}, {"pairs", accepted.pairs},
                     {"launchOperationId", valueOrNull(launch)}, {"checkpointLaunchOperationId", valueOrNull(confirmed)}};
     if (restored) {
-        require(!pending() && removed.size() == accepted.files.size() && preserved.size() + 1 == removed.size(),
+        require(!pending() && removed.size() == accepted.files.size(),
                 "Save return not verified");
-        row.insert("archiveDirectory", valueOrNull(archive));
-        row.insert("archiveVerified", true);
+        row.insert("clientReceiptAccepted", !accepted.pairs.isEmpty());
     }
     return row;
 }
@@ -166,7 +159,7 @@ std::shared_ptr<OwnedSaves> OwnedSaves::checkpoint(const QString& operation, con
 }
 
 void OwnedSaves::check() const {
-    require(!pending() && !results && removed.isEmpty(), "Owned saves need confirmation or recovery");
+    require(!pending() && removed.isEmpty(), "Owned saves need confirmation or recovery");
     const LocalFolder folder(local);
     require(folder.id() == owned && list(folder) == accepted.files.keys(), "The set of private saves changed");
     for (auto it = accepted.files.cbegin(); it != accepted.files.cend(); ++it)
@@ -178,46 +171,30 @@ void OwnedSaves::audit() const {
     require(observe() == accepted, "Unexpected private save activity");
 }
 
-// Pin the private copies and the independent archive through profile teardown.
-// Only accepted pairs go to the result directory. The probe remains private.
+bool OwnedSaves::matchesReceipt(const QJsonObject& owned, const QJsonValue& receipt) {
+    const auto pairs = owned.value("pairs").toArray();
+    if (pairs.isEmpty()) return receipt.isUndefined();
+    const auto checkpoint = owned.value("checkpointLaunchOperationId").toString();
+    return !checkpoint.isEmpty() && checkpoint == owned.value("launchOperationId").toString() &&
+           receipt == QJsonValue(QJsonObject{{"checkpointLaunchOperationId", checkpoint}, {"pairs", pairs}});
+}
+
+void OwnedSaves::verifyProbe() const {
+    const LocalFolder folder(local);
+    const auto path = childPath(local, probe);
+    disk::ReadLock lock(path);
+    const auto original = accepted.files.value(probe);
+    require(folder.id() == owned && !lock.missing() && folder.stamp(probe) == original.stamp &&
+            verifiedDigest(path, original.stamp, QDeadlineTimer(5000)) == original.digest,
+            "Private mapping probe changed");
+}
+
+// Claim exactly the verified files by identity. A client receipt is never
+// permission to remove a later replacement, a new pair or an unknown file.
 struct OwnedSaves::Removal {
     const OwnedSaves* source;
-    std::vector<std::unique_ptr<disk::ReadLock>> archiveLocks;
     std::vector<std::pair<QString, std::unique_ptr<files::Guard>>> copies;
 };
-
-void OwnedSaves::preserve() {
-    if (accepted.pairs.isEmpty() || !preserved.isEmpty()) return;
-    const LocalFolder from(local), root(directory);
-    require(root.id() == plugins && from.id() == owned, "Save result root or source changed");
-    const auto parent = resultChild(resultChild(resultChild(root, "data"), "MO2ApIBridge"), "environment-results");
-    const auto to = results ? parent.child(lease) : resultChild(parent, lease, true);
-    if (!results) {
-        results = to.id();
-        archive = to.path();
-    }
-    require(to.id() == results && to.id() != owned && to.entries().isEmpty(), "Occupied or replaced save archive");
-    QMap<QString, File> staged;
-    std::vector<std::unique_ptr<disk::ReadLock>> sources;
-    std::vector<std::unique_ptr<files::PendingFile>> copies;
-    for (auto it = accepted.files.cbegin(); it != accepted.files.cend(); ++it) {
-        if (it.key() == probe) continue;
-        const auto path = childPath(local, it.key());
-        const auto target = childPath(archive, it.key());
-        auto& held = sources.emplace_back(std::make_unique<disk::ReadLock>(path));
-        require(!held->missing() && from.stamp(it.key()) == it->stamp, "Confirmed save no longer available");
-        auto& file = copies.emplace_back(std::make_unique<files::PendingFile>());
-        file->copy(path, target, it->stamp);
-        const auto copy = to.stamp(it.key());
-        require(copy.id != it->stamp.id && copy.size == it->stamp.size &&
-                verifiedDigest(target, copy, QDeadlineTimer(30000)) == it->digest,
-                "Independent saved-game archive verification failed");
-        staged.insert(it.key(), {copy, it->digest});
-    }
-    require(list(to) == staged.keys(), "Unknown file in new save archive");
-    preserved = std::move(staged);
-    for (const auto& file : copies) file->commit();
-}
 
 void OwnedSaves::remaining() const {
     const LocalFolder folder(local);
@@ -232,23 +209,12 @@ void OwnedSaves::remaining() const {
     require(list(folder) == names, "Unconfirmed entries in private save directory");
 }
 
-OwnedSaves::Claim OwnedSaves::claim() {
+OwnedSaves::Claim OwnedSaves::claim(const QJsonValue& client) {
     require(!pending(), "Save checkpoint required before restoration");
+    require(matchesReceipt(receipt(), client), "Save handoff does not match the latest checkpoint");
     remaining();
-    preserve();
     auto result = std::make_shared<Removal>();
     result->source = this;
-    if (!accepted.pairs.isEmpty()) {
-        const LocalFolder target(archive);
-        require(target.id() == results && list(target) == preserved.keys() &&
-                preserved.size() + 1 == accepted.files.size(), "Incomplete or replaced save archive");
-        for (auto it = preserved.cbegin(); it != preserved.cend(); ++it) {
-            const auto path = childPath(archive, it.key());
-            auto& held = result->archiveLocks.emplace_back(std::make_unique<disk::ReadLock>(path));
-            require(!held->missing() && verifiedDigest(path, it->stamp, QDeadlineTimer(30000)) == it->digest,
-                    "Save archive changed before profile removal");
-        }
-    }
     for (auto it = accepted.files.cbegin(); it != accepted.files.cend(); ++it) {
         if (!removed.contains(it.key()))
             result->copies.emplace_back(it.key(), std::make_unique<files::Guard>(
@@ -262,10 +228,6 @@ void OwnedSaves::discard(const Claim& claim) {
     require(claim && claim->source == this && claim->copies.size() + removed.size() == accepted.files.size(),
             "Missing or expired owned-save claim");
     remaining();
-    if (results) {
-        const LocalFolder target(archive);
-        require(target.id() == results && list(target) == preserved.keys(), "Save archive changed during return");
-    }
     for (auto& [name, file] : claim->copies) {
         file->discard();
         removed.insert(name);

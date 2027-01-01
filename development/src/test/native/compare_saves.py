@@ -74,8 +74,23 @@ def denied(api, first, profiles, edition):
     print(edition, 'owned save opt-in, VFS pins and exclusions OK')
 
 
+def handoff(directory, saves, operation, pairs):
+    """Stand in for a client copying only its confirmed, correlated files."""
+    if not pairs:
+        return {}
+    directory.mkdir(parents=True, exist_ok=False)
+    for pair in pairs:
+        for ext in ('ess', 'skse'):
+            name = pair['saveStem'] + '.' + ext
+            target = directory/name
+            target.write_bytes((saves/name).read_bytes())
+            assert target.stat().st_size == pair[ext + 'Bytes']
+            assert sha256(target.read_bytes()).hexdigest() == pair[ext + 'Sha256']
+    return dict(saveReceipt=dict(checkpointLaunchOperationId=operation, pairs=pairs))
+
+
 def exercise(api, first, profiles, runtime, count):
-    assert first['capabilities']['environmentOwnedSaves'] == 'lease-save-pairs/1'
+    assert first['capabilities']['environmentOwnedSaves'] == 'client-save-pairs/2'
     before = contents(profiles)
     request = prepare(first, runtime)
     lease, target = request['leaseId'], request['testProfile']
@@ -185,18 +200,31 @@ def exercise(api, first, profiles, runtime, count):
     refuse_restore()
     assert confirm(second_op, pairs)['ready']
     prior = {p.name: p.read_bytes() for p in saves.iterdir() if p != probe}
-    reply = api('environment/restore', body(first, target, lease))
+    if pairs:
+        refuse_restore()
+    for invalid in (None, {}, dict(checkpointLaunchOperationId=first_op, pairs=pairs),
+                    dict(checkpointLaunchOperationId=second_op, pairs=pairs, directory=str(saves)),
+                    dict(checkpointLaunchOperationId=second_op, pairs=[]),
+                    dict(checkpointLaunchOperationId=second_op, pairs=pairs[::-1] if len(pairs) > 1 else [None])):
+        denied = api('environment/restore', changed(first, target, lease, saveReceipt=invalid))
+        assert not denied['ready'] and denied['profile'] == target and saves.is_dir()
+    assert api('environment')['ready'] and owned(api('environment'))['pairs'] == pairs
+    client_dir = profiles.parent.parent/'runs'/lease/'saves'
+    fields = handoff(client_dir, saves, second_op, pairs)
+    reply = api('environment/restore', changed(first, target, lease, **fields))
     assert reply['state'] == 'restored' and reply['ready'], reply.get('error')
     state = owned(reply)
-    assert state['pairs'] == pairs and state['archiveVerified'] and state['mapping'] == mapping
+    assert state['pairs'] == pairs and state['mapping'] == mapping
+    assert state['clientReceiptAccepted'] is bool(pairs) and Path(state['localDirectory']) == saves
+    assert state['checkpointLaunchOperationId'] == second_op
+    assert not any(k.startswith('archive') for k in state) and not saves.exists()
     assert owned(api('environment')) == state and contents(profiles) == before
+    assert not list(profiles.parent.rglob('environment-results'))
     if pairs:
-        archive = Path(state['archiveDirectory'])
-        assert archive == profiles.parent/'plugins/data/MO2ApIBridge/environment-results'/lease
-        assert {p.name: p.read_bytes() for p in archive.iterdir()} == prior
-    else:
-        assert state['archiveDirectory'] is None
-    print(runtime, count, 'pairs, two dispatches, live observations, checkpoint and archive OK')
+        assert {p.name: p.read_bytes() for p in client_dir.iterdir()} == prior
+        assert not api('environment/restore', body(first, 'Original', lease))['ready']
+    assert owned(api('environment/restore', changed(first, 'Original', lease, **fields))) == state
+    print(runtime, count, 'pairs, two dispatches, live observations, checkpoint and client handoff OK')
 
 
 def retry(api, first, profiles, runtime):
@@ -212,34 +240,34 @@ def retry(api, first, profiles, runtime):
     confirm = changed(first, target, lease, launchOperationId=dispatch['operationId'], pairs=[verified])
     assert api('environment/checkpoint', confirm)['ready']
     expected = contents(saves)
-    archive = profiles.parent/'plugins/data/MO2ApIBridge/environment-results'/lease
-    archive.mkdir(parents=True)
-    peer = archive/'unrelated.ini'
-    peer.write_bytes(b'foreign')
-    denied = api('environment/restore', body(first, target, lease), 500)
-    assert denied['recoveryRequired'] and not denied['ready']
-    assert peer.read_bytes() == b'foreign' and contents(saves) == expected
-    peer.unlink()
-    archive.rmdir()
-    assert denied['profile'] == 'Original'
-    # Permit reads but block the delete claim. The verified archive
-    # survives, and only that precise archive may be used on retry.
+    client_dir = profiles.parent.parent/'runs'/lease/'saves'
+    fields = handoff(client_dir, saves, dispatch['operationId'], [verified])
+    for key in ('essSha256', 'skseSha256', 'saveStem', 'essBytes', 'skseBytes'):
+        invalid = {**fields['saveReceipt'], 'pairs': [{**verified, key: 1}]}
+        assert not api('environment/restore', changed(first, target, lease, saveReceipt=invalid))['ready']
+        assert contents(saves) == expected
     source = saves/(attempt(run) + '.skse')
+    # A receipt does not authorize deleting an identical replacement.
+    saved = source.rename(profiles.parent/'prior.bin')
+    source.write_bytes(saved.read_bytes())
+    replaced = contents(saves)
+    assert replaced != expected
+    denied = api('environment/restore', changed(first, target, lease, **fields), 500)
+    assert denied['recoveryRequired'] and not denied['ready'] and contents(saves) == replaced
+    saved.replace(source)
+    assert contents(saves) == expected
+    assert denied['profile'] == 'Original'
+    # Guard acquisition must be all-or-nothing, including on recovery.
     with source.open('rb'):
-        denied = api('environment/restore', body(first, 'Original', lease), 500)
+        denied = api('environment/restore', changed(first, 'Original', lease, **fields), 500)
         assert denied['recoveryRequired'] and not denied['ready']
         assert contents(saves) == expected
-    copy = archive/source.name
-    assert copy.read_bytes() == source.read_bytes()
-    original = copy.rename(profiles.parent/'prior.bin')
-    copy.write_bytes(original.read_bytes())
-    assert api('environment/restore', body(first, 'Original', lease), 500)['recoveryRequired']
-    assert contents(saves) == expected and copy.read_bytes() == original.read_bytes()
-    original.replace(copy)
-    result = api('environment/restore', body(first, 'Original', lease))
-    assert result['ready'] and owned(result)['archiveVerified']
-    assert contents(profiles) == before
-    print(runtime, 'preserved unknown result, locked source and replaced archive, then recovered')
+    assert not api('environment/restore', body(first, 'Original', lease))['ready']
+    assert contents(saves) == expected and (client_dir/source.name).read_bytes() == source.read_bytes()
+    result = api('environment/restore', changed(first, 'Original', lease, **fields))
+    assert result['ready'] and owned(result)['clientReceiptAccepted']
+    assert contents(profiles) == before and not list(profiles.parent.rglob('environment-results'))
+    print(runtime, 'withheld mismatched receipts and preserved replaced or locked saves until recovery')
 
 
 def client(api, first, profiles, runtime, port, token, source=SOURCE, **options):
@@ -256,7 +284,10 @@ def client(api, first, profiles, runtime, port, token, source=SOURCE, **options)
     run = '20261231-201102-' + token_hex(3)
     target = 'Autotest-' + run
     state = dict(configuration=cfg, owned=[], testProfileName=target, id=run, preflight=dict(profile=source))
-    session = SimpleNamespace(state=state, save=lambda: None)
+    cfg.update(profiles=str(profiles), mo2=str(profiles.parent))
+    run_dir = profiles.parent.parent/'runs'/run
+    run_dir.mkdir(parents=True)
+    session = SimpleNamespace(state=state, dir=run_dir, save=lambda: None)
     protocol.prepare(session, first, native.identity(first['mo2Pid']), token,
                      original_profile='Original', owned_saves=CONFIG, **options)
     protocol.verify(state, token, transport.request, 10)
@@ -281,6 +312,11 @@ def client(api, first, profiles, runtime, port, token, source=SOURCE, **options)
         candidates = protocol.save_candidates(session, token, operation)
         assert len(candidates) == 1 and (not index or observed == candidates)
         observed = candidates
+        state['ownedSaves'] = {item['saveStem']: dict(
+            stem=item['saveStem'], completed=True, ownedByAttempt=True,
+            files={ext: dict(bytes=item[ext + 'Bytes'], sha256=item[ext + 'Sha256']) for ext in ('ess', 'skse')})
+            for item in observed}
+        lease['launchOperationId'] = operation
         calls = []
         send = transport.request
 
@@ -299,7 +335,8 @@ def client(api, first, profiles, runtime, port, token, source=SOURCE, **options)
         assert calls == ['environment/checkpoint'] and lease['checkpointLaunchOperationId'] == operation
         protocol.verify(state, token, transport.request, 10)
     protocol.restore(session)
-    result = Path(lease['archiveDirectory'])
+    result = session.dir/'saves'
+    assert lease['clientReceiptAccepted'] and not list(profiles.parent.rglob('environment-results'))
     assert lease['state'] == 'restored' and owned(api('environment'))['pairs'] == observed
     for ext in ('ess', 'skse'):
         data = (result / (observed[0]['saveStem'] + '.' + ext)).read_bytes()

@@ -260,7 +260,17 @@ operation ID. Never remove a newly created save to clear a failed check.
 
 ### New saves and restarts in the same lease
 
-Require `environmentOwnedSaves="lease-save-pairs/1"` for a new run that
+For a live activation check, require `environmentRequirements="profile-requirements/1"`.
+Send `requiredMods` (exact active managed mod names), `pluginOrder` or both
+on prepare. `pluginOrder.active` lists the required subsequence in load
+order. An optional `inactive` list requires registered inactive plugins.
+A missing plugin cannot prove that assertion. Optional `lastActive` must
+match the last requested active plugin and the last active plugin in MO2.
+Compare the supplied fields unchanged in `evidence.requirements`, require
+`verified=true` and match both SHA-256 values to `evidence.observedOrder`.
+These checks run again before dispatch and after every checkpoint.
+
+Require `environmentOwnedSaves="client-save-pairs/2"` for a new run that
 can produce saves. Request `ownedSaves` with `mode="devbench-files"` and
 `devbenchSha256`. Omit `saveFixture`. The host adds a VFS check for
 `SKSE/Plugins/devbench.dll` and retains the verified provider path for the
@@ -308,12 +318,23 @@ runtime before relying on it.
    Require the same lease, `prepared`, the exact pairs and the matching
    `checkpointLaunchOperationId`. Do not blindly resubmit.
 6. Restart only after confirmation. A final restore also requires a
-   checkpoint for every dispatched owned-save launch. Bridge verifies
-   independent copies in
-   `plugins/data/MO2ApIBridge/environment-results/<leaseId>` before removing
-   the private files. Require `archiveVerified=true` and compare `pairs`.
-   `archiveDirectory` is absolute, or null if there are no pairs.
-   A conflicting file blocks cleanup and stays in place.
+   checkpoint for every dispatched owned-save launch. The client owns
+   the run results. Before restoring, copy only confirmed pairs from the
+   verified private profile to a dedicated run directory outside MO2,
+   the mod, the game and Overwrite. Verify the sizes and SHA-256 values
+   of both files at the destination. Persist the client receipt locally.
+7. For a nonempty checkpoint, send `saveReceipt` in `POST /environment/restore`
+   with exactly `checkpointLaunchOperationId` and the complete `pairs`
+   array in checkpoint order. Otherwise omit the field. Never supply a
+   destination path. A missing or incorrect receipt preserves the profile.
+   Bridge rechecks identities and bytes before removing the private copies.
+   It does not store a second archive. The receipt acknowledges the client's
+   statement, not an independent inspection of the client's directory.
+8. On a lost reply, read the operation and `GET /environment`. Require
+   `restored` on the same lease and original profile. Compare `localDirectory`,
+   `mapping`, `checkpointLaunchOperationId` and `pairs`. Expect
+   `clientReceiptAccepted=true` only for nonempty pairs. The private path is
+   historical evidence. Read the client's verified result for later checks.
 
 ### Registered resources
 

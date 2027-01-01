@@ -18,7 +18,20 @@ struct Selection {
 struct Activation {
     QStringList mods, plugins;
     QSet<QString> registeredPlugins;
+    QString pluginOrderSha256;
+    void readPlugins(const QJsonArray& rows);
     bool operator==(const Activation&) const = default;
+};
+
+// Scenario assertions on the selected profile. They never edit a mod or
+// plugin list. In contrast to a reduction, other active entries are allowed.
+class Requirements {
+    QJsonObject request;
+public:
+    static Requirements parse(const QJsonObject& body);
+    bool needsPlugins() const { return request.contains("pluginOrder"); }
+    void check(const Activation& active, const QJsonObject& order) const;
+    void describe(QJsonObject& evidence, const QJsonObject& order) const;
 };
 
 class Reduction {

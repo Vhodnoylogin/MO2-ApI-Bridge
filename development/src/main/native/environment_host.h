@@ -24,11 +24,14 @@ struct Options {
     QJsonArray pins;
     std::optional<SaveSpec> fixture;
     std::optional<Selection> selection;
+    Requirements requirements;
     QJsonObject calibration;
     QJsonArray plugins;
     QString devbench, launch;
     bool screenshots = false;
     bool activationHand = false;
+    bool protectConfigs = false;
+    bool originalSaves = false;
     QJsonArray pairs;
 };
 Options parse(const Change& change, int capacity);
@@ -41,7 +44,7 @@ struct Adapter {
     std::function<QString()> profile;
     std::function<QStringList()> primary;
     // Always return managed mods in saved (highest-first) priority order.
-    // Only a reduced SE profile also needs a separate plugin activation list.
+    // Reductions and explicit load order assertions also use the live plugin list.
     std::function<Activation(bool includePlugins)> activation;
     std::function<bool()> idle;
     std::function<Layout()> sample;
@@ -53,6 +56,7 @@ struct Adapter {
     std::function<void(const Change&, const QString&)> select;
     std::function<void(const Layout&)> persistSelection;
     qint64 verifyBytes;
+    std::function<QString()> documents;
 };
 Adapter organizerAdapter(MOBase::IOrganizer& host, QMainWindow* main, HostSignals& hooks,
                          OrganizerRead& reader, const HostConfig& config);

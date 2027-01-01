@@ -31,7 +31,7 @@ class Service final : public QObject {
     QJsonObject status(const Ticket& ticket, QString state, QJsonObject evidence = {}) const;
     QJsonObject blocked(const Ticket& ticket, const QString& why, bool recovery) const;
     QFuture<bool> settled();
-    void checkActivation(const Ticket& ticket) const;
+    void checkActivation(const Ticket& ticket, const QJsonObject& order) const;
     QFuture<QJsonObject> inspectNow(const Ticket& ticket, const Writer& writer, bool initial);
     QFuture<QJsonObject> prepare(const Ticket& ticket, const Change& change);
     QFuture<QJsonObject> createCopy(const Ticket& ticket, const Change& change);

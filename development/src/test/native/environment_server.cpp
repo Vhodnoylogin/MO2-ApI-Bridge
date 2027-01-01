@@ -4,6 +4,7 @@
 #include "environment_service.h"
 #include "session.h"
 #include "host_config.h"
+#include "mod_observation.h"
 #include "text.h"
 #include <QCoreApplication>
 #include <QDir>
@@ -92,6 +93,13 @@ struct Model {
         current.menu.settings = join(profilePath(current, current.profile), "settings.ini");
         return current;
     }
+    QJsonArray roster() const {
+        if (const auto rows = optional(join(layout.plugins, "simulated-plugins.json")))
+            return QJsonDocument::fromJson(*rows).array();
+        return {QJsonArray{"Base.esm", true, 2, 2}, QJsonArray{"Inactive.esl", false, 3, -1},
+                QJsonArray{"Skyrim.esm", true, 0, 0}, QJsonArray{"Update.esm", true, 1, 1},
+                QJsonArray{"Use.esp", true, 4, 3}};
+    }
     Adapter connect(MutationGate& mutations) {
         return {
             mutations,
@@ -99,20 +107,22 @@ struct Model {
             [this] { return layout.gameId == "SkyrimSE" ? QStringList{"skyrim.esm","update.esm"}
                                                        : QStringList{"Skyrim.esm","Update.esm","SkyrimVR.esm"}; },
             [this](bool includePlugins) {
-                if (!includePlugins) {
-                    const auto forced = optional(join(layout.plugins, "simulated-active-mods.txt"));
-                    const auto names = forced ? activeMods(*forced) : active(layout, layout.profile);
-                    return Activation{QStringList(names.crbegin(), names.crend()), {}, {}};
-                }
-                // Independent of the documents projected by the reduction request.
-                return Activation{{"Выбрано", "Основа"}, {"Skyrim.esm", "Update.esm", "Base.esm", "Use.esp"},
-                    {"Skyrim.esm", "Update.esm", "Base.esm", "Use.esp", "Inactive.esl"}};
+                const auto forced = optional(join(layout.plugins, "simulated-active-mods.txt"));
+                const auto names = forced ? activeMods(*forced) : active(layout, layout.profile);
+                Activation state;
+                state.mods = QStringList(names.crbegin(), names.crend());
+                if (includePlugins) state.readPlugins(roster());
+                return state;
             },
             [this] { return !QFile::exists(join(layout.game, "simulated-running")); },
             [this] { return capture(); },
             // Host order is read from the loaded lists. A writer normalizing
             // the on-disk representation must not mutate the in-memory order.
-            [this] { return layout.profile == temporary ? selectedOrder : orderFiles(layout, layout.profile); },
+            [this] {
+                const auto files = layout.profile == temporary ? selectedOrder : orderFiles(layout, layout.profile);
+                return QJsonObject{{"modOrderSha256", files.value("modlist.txt")},
+                                   {"pluginOrderSha256", inventory::orderDigest(roster())}};
+            },
             [this](const QJsonObject& body, const Change* writer) {
                 if (writer) writer->check();
                 require(body.value("expectedInstance") == layout.instance &&
@@ -172,7 +182,8 @@ struct Model {
                 write("loadorder.txt", "Skyrim.esm\r\nUpdate.esm\r\nBase.esm\r\nUse.esp\r\nInactive.esl\r\n");
                 write("plugins.txt", "*Base.esm\r\n*Use.esp\r\nInactive.esl\r\n");
             },
-            1024 // deliberately small aggregate VFS byte budget
+            1024, // deliberately small aggregate VFS byte budget
+            [this] { return join(layout.plugins.section('\\', 0, -2), "Documents"); }
         };
     }
 };

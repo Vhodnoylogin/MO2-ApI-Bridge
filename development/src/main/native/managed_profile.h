@@ -38,7 +38,7 @@ public:
     std::shared_ptr<ScreenGuard> screenshots;
     std::optional<Reduction> reduction;
     std::optional<Calibration> calibration;
-    void prepareSaves(const Layout& host, const Lease& lease, const QString& devbenchSha256);
+    void prepareSaves(const Layout& host, const QString& devbenchSha256);
     void stageFixture(const Layout& host, const SaveSpec& spec);
     QJsonObject donor, previous;
     bool exists() const { return identity.has_value(); }

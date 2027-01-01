@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compare_control import SELECTION, SUBSET, SOURCE, body, contents, running
 from compare_resources import PREFERENCES, STOCK, digest, pin, plugin, register, resource
-from compare_saves import DEV, attempt, changed, client, owned, pair, prepare, provider, query
+from compare_saves import DEV, attempt, changed, client, handoff, owned, pair, prepare, provider, query
 from compare_screenshots import locked, screen
 
 
@@ -81,13 +81,14 @@ def combined(exe, runtime, client_path=None, stock=None):
             assert confirmed['ready'] and owned(confirmed)['checkpointLaunchOperationId'] == operation
             assert screen(confirmed) == screen(result) and confirmed['evidence']['stagedPlugins'] == proof['stagedPlugins']
         locked(prior_image)
-        reply = api('environment/restore', body(first, target, lease))
+        fields = handoff(root.parent/'runs'/lease/'saves', saves, operation, pairs)
+        reply = api('environment/restore', changed(first, target, lease, **fields))
         assert reply['ready'] and reply['evidence']['profileRestored']
-        assert owned(reply)['archiveVerified'] and owned(reply)['pairs'] == pairs
+        assert owned(reply)['clientReceiptAccepted'] and owned(reply)['pairs'] == pairs
         assert screen(reply)['originalsVerified'] and not screen(reply)['protectionActive']
         assert all(row['removed'] and row['vfsRestored'] for row in reply['evidence']['stagedPlugins'])
         assert not (profiles/target).exists() and original == list(map(contents, protected))
-        print(runtime, 'combined lease at path limit, two checkpoints, archived save and exact return OK')
+        print(runtime, 'combined lease at path limit, two checkpoints, client save receipt and exact return OK')
         if client_path:
             client(api, first, profiles, runtime, port, token, source, **options)
             assert original == list(map(contents, protected))

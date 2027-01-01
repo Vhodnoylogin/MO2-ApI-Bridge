@@ -144,9 +144,9 @@ void TestProfile::create(const Layout& host, const Lease& lease, const QJsonObje
     checkOriginal(host);
 }
 
-void TestProfile::prepareSaves(const Layout& host, const Lease& lease, const QString& devbenchSha256) {
+void TestProfile::prepareSaves(const Layout& host, const QString& devbenchSha256) {
     require(saves && !fixture && !ownedSaves, "New saves require an isolated profile without a fixture");
-    ownedSaves = OwnedSaves::create(host, lease, name, join(path, "saves"), *saves, devbenchSha256);
+    ownedSaves = OwnedSaves::create(host, name, join(path, "saves"), *saves, devbenchSha256);
 }
 
 void TestProfile::stageFixture(const Layout& host, const SaveSpec& spec) {
