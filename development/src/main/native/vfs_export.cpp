@@ -1,3 +1,5 @@
+#include "runtime_paths.h"
+#include "host_signals.h"
 #include "organizer_read.h"
 #include "host_files.h"
 #include "guarded_file.h"
@@ -159,8 +161,11 @@ QFuture<QJsonObject> OrganizerRead::exportFiles(const QJsonObject& args, const C
     const auto folder = args.value("path").toString();
     if (folder != "." && !folder.isEmpty()) job->folder = QDir::toNativeSeparators(disk::member(folder, messages));
     auto out = args.value("outDir").toString();
-    if (out.isEmpty()) out = QDir(host.basePath()).filePath("vfs-export");
+    const auto plugins = runtime::pluginRoot();
+    const auto roots = hostRoots(host, "downloads");
+    if (out.isEmpty()) out = runtime::storage(plugins, false, roots).child("vfs-export").path();
     job->out = research::localPath(out);
+    runtime::checkDestination(job->out, plugins, roots);
     const auto before = mutation();
     job->current = [this, before, profile = job->profile] {
         return !before.value("active").toBool() && mutation() == before && host.profileName() == profile;

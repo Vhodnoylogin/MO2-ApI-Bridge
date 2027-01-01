@@ -41,7 +41,7 @@ def combined(exe, runtime, client_path=None, stock=None):
             spec = dict(resourceId=calibration['resourceId'], sourceSha256=calibration['sha256'])
             request.update(activationHandStartupFixture=True, vrCalibration=spec)
             options.update(vr_calibration=spec)
-        register(root/'data/environment-resources.json', *regs)
+        register(root/'runtime/MO2ApIBridge/environment-resources.json', *regs)
         target, lease = request['testProfile'], request['leaseId']
         run = target[9:]
         saves = profiles/target/'saves'

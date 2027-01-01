@@ -167,7 +167,7 @@ out of the two input directories during a run.
 In a normal profile the output stays in the profile's File Watchdog mods.
 For a disposable lease, `evidence.fileWatchdogRun` reports the latest
 outcome and `archiveDirectory` on a sorted receipt points to the preserved
-output and journal under `plugins/data/MO2ApIBridge/watchdog-results`.
+output and journal under `runtime/MO2ApIBridge/watchdog-results`.
 Wait through `restoring` with `reason="deploymentReturnPending"` before
 continuing to `prepared` or `awaitingCheckpoint`. Check the final
 environment separately before releasing a lease or closing MO2.
@@ -339,7 +339,7 @@ runtime before relying on it.
 ### Registered resources
 
 With `environmentResources="mo2-environment-resources/1"`, the operator can
-create `plugins/mo2aibridge/environment-resources.json` next to this manual.
+create `<MO2>/runtime/MO2ApIBridge/environment-resources.json` outside the installation.
 Only register trusted local files. The server accepts an ID and expected
 digest over HTTP. It takes the absolute source path from the local registry.
 The following example uses placeholder paths and digests.

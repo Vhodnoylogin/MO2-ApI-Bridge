@@ -259,7 +259,8 @@ void HostController::start() {
     if (!hooks.mutations.readable()) throw std::runtime_error("Earlier Bridge session still draining");
     for (const auto& old : std::as_const(retired))
         if (!old->terminal()) throw std::runtime_error("Operation still draining");
-    HostConfig config(messages);
+    const auto roots = hostRoots(host, "downloads");
+    HostConfig config(messages, roots);
     if (retired.size() >= config.options.maxOperations) throw std::runtime_error("Operation capacity exhausted");
     auto& options = config.options;
     auto modFields = inventory::modFields.values();
@@ -271,7 +272,7 @@ void HostController::start() {
                             {"profiles", profiles::capabilities(messages)}, {"launchOperationEvidence", true},
                             {"qtModalInspection", true}, {"vfsOriginsOnly", options.pathLimit > 0}, {"modPathAnalysis", options.pathLimit > 0},
                             {"vfsArchiveOriginCoverage", true}, {"retiredOperationReadback", true}, {"drainingRestart", true}};
-    options.profiles = hostRoots(host, {}).value("profiles").toString();
+    options.profiles = roots.value("profiles").toString();
     options.instance = profilesIdentity(options.profiles);
     auto wanted = host.pluginSetting(PluginName, "port").toInt();
     if (!wanted) wanted = config.port;
@@ -280,7 +281,7 @@ void HostController::start() {
     settings.limits = config.limits;
     settings.token = Credential::generate();
     if (config.researchAccess) settings.researchToken = "research-" + Credential::generate();
-    const auto directory = dataDirectory();
+    const auto directory = options.runtime;
     try {
         downloads = std::make_unique<DownloadMonitor>(host, window, options.instance, options.boot, this,
             [this](const QJsonObject& state) {

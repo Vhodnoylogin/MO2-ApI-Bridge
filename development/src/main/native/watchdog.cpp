@@ -1,3 +1,4 @@
+#include "runtime_paths.h"
 #include "watchdog.h"
 #include "guarded_file.h"
 #include "text.h"
@@ -265,8 +266,9 @@ QString Files::archive(const QMap<QString, Inventory>& moved, const Inventory& r
         else keep.append(row);
     }
     require(required == inserted && keep == rows(order), "Unrelated profile change during File Watchdog sorting");
-    const auto root = resultChild(resultChild(resultChild(LocalFolder(host.plugins), "data"),
-                                  "MO2ApIBridge"), "watchdog-results");
+    const auto home = runtime::storage(host.plugins, true,
+        {{"game", host.game}, {"profiles", host.profiles}, {"mods", host.mods}, {"overwrite", host.overwrite}});
+    const auto root = resultChild(home, "watchdog-results");
     const auto to = resultChild(resultChild(root, lease), QUuid::createUuid().toString(QUuid::Id128), true);
     archivePath = to.path();
     auto preserve = [&](const QString& from, const Inventory& expected) {

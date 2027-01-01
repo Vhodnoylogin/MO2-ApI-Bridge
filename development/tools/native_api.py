@@ -44,6 +44,23 @@ def manual():
         "plugin. A missing or incompatible add-on leaves the base API available.\n"
         "`version` and `manifestSha256` identify the installed\n"
     ) + doc[end:]
+    old = next(line for line in doc.splitlines() if line.startswith("The profile file and its backup"))
+    doc = doc.replace(old, "The native writer keeps one verified copy in "
+                      "`runtime/MO2ApIBridge/order-recovery`. `file.backup` points to that copy. "
+                      "Keep it until you have checked the resulting profile. "
+                      "Bridge does not replace MO2's own .bak file.")
+    location = """The immutable `plugins/mo2aibridge/runtime-layout.json` describes this layout.
+For `mo2-bridge/runtime/1`, use `<MO2>/runtime/MO2ApIBridge/` beside `plugins`.
+This directory contains `mo2aibridge-config.json`, private connection files
+and the optional resource registry. The token suffix is `-<port>` only
+when the bound port differs from the requested one. Use the MO2 setting
+if it is nonzero, otherwise the JSON port. Never copy or log tokens.
+Scratch extraction uses `scratch`. The default export destination is
+`vfs-export`. Keep explicit exports outside game and manager content.
+Game-test results belong to the requesting client in its own run directory.
+
+"""
+    doc = doc.replace("Connect to `127.0.0.1`", location + "Connect to `127.0.0.1`", 1)
     previous = "live mobase interface members, not HTTP commands"
     if doc.count(previous) != 1:
         raise ValueError("Check the interface discovery route")

@@ -48,7 +48,7 @@ def exercise(api, first, profiles, runtime):
     old = [root/'ScreenShot1.bmp', pictures/'Game.DDS', root/'world.JPEG', pictures/'image.png', root/'view.jpg']
     for i, path in enumerate(old):
         path.write_bytes(b'test image ' + bytes([i]))
-    config = profiles.parent/'data/environment-resources.json'
+    config = profiles.parent/'runtime/MO2ApIBridge/environment-resources.json'
     config.write_bytes(b'invalid and unrelated')
     donor = profiles/SOURCE/'skyrimprefs.ini'
     donor.write_bytes(b'\xef\xbb\xbf[Display]\r\niScreenShotIndex=17\r\nsScreenShotBaseName=ScreenShot\r\n')

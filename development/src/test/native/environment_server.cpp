@@ -197,8 +197,9 @@ int run(QCoreApplication& app) {
     Model model(research::localPath(work.path()), args.last() == "vr");
     SessionOptions options;
     options.version = bridge::NativeVersion;
-    require(work.isValid() && QDir().mkpath(work.filePath("data")), "Cannot create registry directory");
-    options.docs = work.filePath("data/API.md");
+    options.runtime = join(research::localPath(work.path()), "runtime/MO2ApIBridge");
+    require(QDir().mkpath(options.runtime), "Cannot create registry directory");
+    options.docs = work.filePath("plugins/mo2aibridge/API.md");
     options.build = research::sha256("environment host fixture");
     options.messages = Catalog(args.at(1));
     options.profiles = model.layout.profiles;

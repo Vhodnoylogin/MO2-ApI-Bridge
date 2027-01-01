@@ -1,7 +1,7 @@
+#include "runtime_paths.h"
 #include "order_documents.h"
 #include "text.h"
 #include <QFile>
-#include <QFileInfo>
 #include <QUuid>
 #include <stdexcept>
 
@@ -29,7 +29,7 @@ bool Document::current() const {
 void Document::replaceable() const { files::Guard locked(path, identity, sha); }
 
 QJsonObject Document::recovery(bool markersOnly) const {
-    const research::LocalFolder root(path.section('\\', 0, -2));
+    const auto root = runtime::area("order-recovery");
     const auto unique = QUuid::createUuid().toString(QUuid::Id128);
     const auto base = markersOnly ? "plugins.txt.mo2aibridge-" + unique :
         ".mo2aibridge-order-" + unique + '-' + path.section('\\', -1);
@@ -39,7 +39,6 @@ QJsonObject Document::recovery(bool markersOnly) const {
 
 QJsonObject Document::publish(const QByteArray& next, const QStringList& changes, const QJsonObject& saved) const {
     QJsonObject out{{"path", path}, {"written", false}, {"sha256Before", sha}, {"notInFile", QJsonArray{}}};
-    const auto backup = path + ".bak";
     try {
         const research::LocalFolder directory(path.section('\\', 0, -2));
         if (!current()) {
@@ -48,27 +47,17 @@ QJsonObject Document::publish(const QByteArray& next, const QStringList& changes
         }
         if (next == raw) {
             out.insert("unchanged", true);
-            out.insert("backup", QFileInfo::exists(backup) ? backup : QString{});
+            out.insert("backup", QString{});
         } else {
             if (next.size() > (4 << 20) || !saved.contains("path") ||
                 research::readRequired(saved.value("path").toString()) != raw)
                 throw std::runtime_error("Missing plugin recovery data");
             files::Guard(path, identity, sha).replace(next);
             out.insert("recovery", saved);
-            // A backup alias is convenient, but the unique verified recovery
-            // copy remains the authority even if the alias cannot be written.
-            try {
-                if (research::readOptional(backup)) {
-                    const Document previous(backup);
-                    files::Guard(previous.path, previous.identity, previous.sha).replace(raw);
-                } else persistNew(backup, raw);
-                out.insert("backup", backup);
-                out.insert("backupPublished", true);
-            } catch (const std::exception& e) {
-                out.insert("backup", saved.value("path"));
-                out.insert("backupPublished", false);
-                out.insert("backupError", QString::fromUtf8(e.what()));
-            }
+            // One durable copy serves both API fields. Do not create or
+            // replace a .bak owned by MO2 or the user in the profile.
+            out.insert("backup", saved.value("path"));
+            out.insert("backupPublished", true);
         }
         out.insert("sha256After", research::sha256(next));
         out.insert("changed", QJsonArray::fromStringList(changes));

@@ -18,7 +18,7 @@ struct HostConfig {
     qint64 verifyBytes;
     bool researchAccess;
     QJsonObject values;
-    explicit HostConfig(Catalog messages);
+    explicit HostConfig(Catalog messages, const QJsonObject& roots = {});
 };
 
 // A published file is revoked only while it still contains this boot's key.

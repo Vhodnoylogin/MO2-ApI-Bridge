@@ -50,6 +50,10 @@ does not grant permission.
 
 ## Connect and inspect
 
+- If the native `runtime-layout.json` declares `mo2-bridge/runtime/1`,
+  use `<MO2>/runtime/MO2ApIBridge/` beside `plugins` for settings and
+  connection files. Keep archives, logs and run results out of the
+  installed files, mod directories and Overwrite.
 - Use the local address and port reported by this instance. Send `X-Token`
   in the request header. Never put it in a URL, report or log. The optional
   Research token permits only the routes listed by this session.
@@ -90,6 +94,10 @@ Never substitute a different source or copy an entire saves directory.
   have checkpoints. Match stable candidates with the client's save events.
   An incomplete observation cannot confirm an empty set. After a lost
   response, reconcile the operation and lease before doing anything else.
+  With `client-save-pairs/2`, copy the final confirmed pairs to the client's
+  private run directory. Verify every size and SHA-256 before acknowledging
+  the complete nonempty checkpoint in `saveReceipt`. Do not acknowledge an
+  unverified copy or delete a private profile yourself.
 - Capture to a private output directory with cleanup enabled. Leave unknown
   images in place. The two-controller startup fixture and registered height
   settings apply only to virtual VR.

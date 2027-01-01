@@ -19,7 +19,7 @@ public:
 };
 
 struct SessionOptions {
-    QString boot, instance, profiles, version, build, directory, docs;
+    QString boot, instance, profiles, version, build, directory, docs, runtime;
     Catalog messages;
     int pathLimit = 256, pingMs = 15000, uiMs = 120000;
     int maxJobs = 4096, maxOperations = 4096, waitMs = 120000, maxStages = 16;

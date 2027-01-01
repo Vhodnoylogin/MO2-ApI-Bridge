@@ -71,7 +71,7 @@ struct Service::Assignment {
 
 Service::Service(Adapter adapter, const SessionOptions& options, QObject* parent)
     : QObject(parent), ui(std::move(adapter)), instance(options.instance), boot(options.boot),
-      resourceDirectory(options.docs.isEmpty() ? QString{} : QFileInfo(options.docs).absolutePath()),
+      resourceDirectory(options.runtime),
       capacity(options.pathLimit), messages(options.messages) {}
 
 void Service::check(const Ticket& ticket, const Writer& writer) const {

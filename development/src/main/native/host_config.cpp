@@ -1,4 +1,5 @@
 #include "host_config.h"
+#include "runtime_paths.h"
 #include "local_input.h"
 #include "text.h"
 #include <QDir>
@@ -57,15 +58,21 @@ void publishFile(const QString& directory, const QString& name, const QByteArray
     cleanup.dismiss();
 }
 
-QJsonObject load(bool create) {
-    const auto dir = dataDirectory();
+QJsonObject load(bool create, const QJsonObject& roots = {}) {
+    const auto dir = runtime::storage(runtime::pluginRoot(), create, roots);
     auto result = defaults();
-    const auto contents = research::readOptional(research::childPath(research::localPath(dir), ConfigName));
+    const auto current = research::readOptional(research::childPath(dir.path(), ConfigName));
+    // The old file is an upgrade input only. Never write back to the
+    // installation or reimport an obsolete copy over runtime settings.
+    const auto contents = current ? current :
+        research::readOptional(research::childPath(research::localPath(dataDirectory()), ConfigName));
     if (contents) {
         const auto supplied = QJsonDocument::fromJson(*contents);
         if (!supplied.isObject()) throw std::runtime_error("Invalid Bridge configuration");
         merge(result, supplied.object());
-    } else if (create) publishFile(dir, ConfigName, QJsonDocument(result).toJson(), false);
+    }
+    if (!current && create)
+        publishFile(dir.path(), ConfigName, contents.value_or(QJsonDocument(result).toJson()), false);
     return result;
 }
 
@@ -95,7 +102,8 @@ int configuredPort() {
     catch (...) { return defaults().value("port").toInt(); }
 }
 
-HostConfig::HostConfig(Catalog messages) : values(load(true)) {
+HostConfig::HostConfig(Catalog messages, const QJsonObject& roots) : values(load(true, roots)) {
+    options.runtime = runtime::storage(runtime::pluginRoot(), false, roots).path();
     port = positive(values, "port", 65535);
     attempts = positive(values, "portTries", 65535);
     researchAccess = values.value("researchAccess").toBool();

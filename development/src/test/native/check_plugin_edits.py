@@ -92,7 +92,9 @@ def check(base, request, first):
     first_change = request(state, body)
     assert first_change['applied'] and first_change['persisted'] and request(state, body) == first_change, first_change
     assert [step['plugin'] for step in first_change['changes']] == [A, B]
-    assert Path(first_change['recovery']['path']).parent == folder and Path(first_change['recovery']['path']).read_bytes() == original
+    recovery = base/'runtime/MO2ApIBridge/order-recovery'
+    assert not list(folder.glob('*.recovery'))
+    assert Path(first_change['recovery']['path']).parent == recovery and Path(first_change['recovery']['path']).read_bytes() == original
     assert first_change['file']['backupPublished'] and Path(first_change['file']['backup']).read_bytes() == original
     check_states([A, B])
     assert request(state, dict(set={A:False}, apply=True))['reason'] == 'pluginDependencyConflict'
@@ -126,7 +128,7 @@ def check(base, request, first):
         assert write['statesAfter'] == write['statesBefore'] and write['filesAfter']['verified']
         for item in write['filesBefore'].values():
             recovered = Path(item['recovery'])
-            assert recovered.parent == folder and sha256(recovered.read_bytes()).hexdigest() == item['sha256']
+            assert recovered.parent == recovery and sha256(recovered.read_bytes()).hexdigest() == item['sha256']
         check_states(NAMES)
         assert [r['plugin'] for r in rows()] == target
     assert request(state, dict(expected, apply=True, set=dict.fromkeys(NAMES,False)))['applied']

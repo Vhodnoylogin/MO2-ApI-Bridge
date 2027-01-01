@@ -1,4 +1,5 @@
 #include "native_module.h"
+#include "runtime_paths.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -51,11 +52,34 @@ int main(int argc, char** argv) {
             const bool accepted = bridge::nativeLayout(home);
             if (!marker.remove() || accepted) return 15;
         }
+        const auto plugins = bridge::runtime::pluginRoot();
+        const auto runtime = bridge::runtime::storage(plugins, false).path();
+        const auto settings = QDir(runtime).filePath("mo2aibridge-config.json");
+        const auto old = QDir(home).filePath("mo2aibridge-config.json");
+        const auto runtimeBase = QFileInfo(runtime).absolutePath();
+        if (!QDir::fromNativeSeparators(runtime).endsWith("/runtime/MO2ApIBridge") ||
+            QFileInfo::exists(settings) || QFileInfo::exists(old)) return 16;
+        bool rejected = false;
+        try { bridge::HostConfig bad({}, {{"overwrite", runtimeBase}}); }
+        catch (const std::exception&) { rejected = true; }
+        if (!rejected || QFileInfo::exists(settings)) return 17;
         bridge::HostConfig config({});
-        const auto settings = QDir(home).filePath("mo2aibridge-config.json");
         if (config.port != 8930 || config.options.pathLimit != 256 || config.researchAccess ||
-            config.options.build.size() != 64 || !QJsonDocument::fromJson(read(settings)).isObject()) return 10;
-        if (!QFile::remove(settings) || !QDir().rmdir(home)) return 11;
+            config.options.runtime != runtime || config.options.build.size() != 64 ||
+            !QJsonDocument::fromJson(read(settings)).isObject() || QFileInfo::exists(old)) return 10;
+        if (!QFile::remove(settings)) return 11;
+        const QByteArray prior("{\"port\":9321}\r\n");
+        QFile legacy(old);
+        if (!legacy.open(QIODevice::NewOnly | QIODevice::WriteOnly) || legacy.write(prior) != prior.size()) return 18;
+        legacy.close();
+        if (bridge::configuredPort() != 9321 || QFileInfo::exists(settings)) return 19;
+        if (bridge::HostConfig({}).port != 9321 || read(settings) != prior || read(old) != prior) return 20;
+        if (!legacy.open(QIODevice::WriteOnly | QIODevice::Truncate) || !legacy.write("{}")) return 21;
+        legacy.close();
+        if (bridge::HostConfig({}).port != 9321 || read(settings) != prior || read(old) != "{}") return 22;
+        if (!QFile::remove(settings) || !legacy.remove() || !QDir().rmdir(home)) return 23;
+        QDir().rmdir(runtime);
+        QDir().rmdir(runtimeBase);
         std::cout << "Native config, module hash, token fallback, ownership and hard-link isolation OK\n";
         return 0;
     } catch (const std::exception& e) {

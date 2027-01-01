@@ -48,6 +48,8 @@ def check_manifest(host, addon):
     assert all(k.endswith((".json", ".dll", ".exe", ".md", "/LICENSE")) for k in all_paths)
     assert not any("token" in k.lower() or "config" in k.lower() or "python" in k.lower() for k in all_paths)
     assert REGISTRY not in all_paths
+    assert json.loads(host[pkg.DATA + "runtime-layout.json"]) == dict(
+        schema="mo2-bridge/runtime/1", directory="runtime/MO2ApIBridge")
     manual = host[pkg.DATA + "API.md"].decode("utf-8")
     assert len(manual.encode()) <= 1 << 20
     for route in ("GET /environment", "POST /environment/prepare", "POST /environment/checkpoint",
@@ -102,6 +104,8 @@ def check(directory, seven, previous=None):
             original = inventory(plugins)
             (plugins / pkg.DATA).rename(root / "previous")
             assert inventory(plugins) == {}
+        runtime = root / "runtime/MO2ApIBridge"
+        runtime.mkdir(parents=True)
         hashes = {}
         for name, files in packages.items():
             rebuilt = pkg.pack.write_7z(root, name, "", files, str(seven))
@@ -109,28 +113,27 @@ def check(directory, seven, previous=None):
             extract(seven, directory / name, plugins, hashes[name])
             if name == primary:
                 assert inventory(plugins) == pkg.inventory(host)
-                (plugins / CONFIG).write_bytes((root / "previous" / Path(CONFIG).name).read_bytes()
+                (runtime / Path(CONFIG).name).write_bytes((root / "previous" / Path(CONFIG).name).read_bytes()
                                                if previous else TEST_CONFIG)
             print(name, hashes[name], "reproducible", len(files))
         config = b'{"schema":"mo2-environment-resources/1","entries":[]}\r\n'
-        (plugins / REGISTRY).write_bytes(config)
-        settings = {CONFIG: pkg.sha(TEST_CONFIG), REGISTRY: pkg.sha(config)}
-        assert inventory(plugins) == {**pkg.inventory(host), **pkg.inventory(addon), **settings}
+        (runtime / Path(REGISTRY).name).write_bytes(config)
+        settings = {Path(CONFIG).name: pkg.sha(TEST_CONFIG), Path(REGISTRY).name: pkg.sha(config)}
+        assert inventory(runtime) == settings
+        assert inventory(plugins) == {**pkg.inventory(host), **pkg.inventory(addon)}
         (plugins / pkg.RESEARCH).rename(root / "addon")
         (plugins / pkg.MENU).rename(root / "menu")
-        assert inventory(plugins) == {**pkg.inventory(host), **settings}
+        assert inventory(plugins) == {**pkg.inventory(host)}
         extract(seven, directory / optional, plugins, hashes[optional])
-        assert inventory(plugins) == {**pkg.inventory(host), **pkg.inventory(addon), **settings}
+        assert inventory(plugins) == {**pkg.inventory(host), **pkg.inventory(addon)}
         # Model an edition switch with the main archive installed in a clean
-        # plugin directory. Only the two operator-managed files are carried over.
+        # plugin directory. Mutable files survive outside the replaced tree.
         plugins.rename(root / "prior-native")
         plugins.mkdir()
         extract(seven, directory / primary, plugins, hashes[primary])
         extract(seven, directory / optional, plugins, hashes[optional])
-        for item in settings:
-            with (plugins / item).open("xb") as target:
-                target.write((root / "prior-native" / item).read_bytes())
-        assert inventory(plugins) == {**pkg.inventory(host), **pkg.inventory(addon), **settings}
+        assert inventory(runtime) == settings
+        assert inventory(plugins) == {**pkg.inventory(host), **pkg.inventory(addon)}
         if original:
             plugins.rename(root / "native")
             plugins.mkdir()

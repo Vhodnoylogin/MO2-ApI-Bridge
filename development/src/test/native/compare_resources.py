@@ -67,7 +67,7 @@ def client(api, first, profiles, token, port, edition, **options):
 def registry(api, first, profiles, edition):
     assert first['capabilities']['environmentResources'] == SCHEMA
     root = profiles.parent
-    config = root/'data/environment-resources.json'
+    config = root/'runtime/MO2ApIBridge/environment-resources.json'
     assert not config.exists()
     lookup(api, 'absent')
     api('environment?resources=0', expected=400)
@@ -171,7 +171,7 @@ def wands(api, first, profiles, edition, stock):
     raw = stock.read_bytes()
     assert digest(raw) == STOCK
     game.write_bytes(raw)
-    config = profiles.parent/'data/environment-resources.json'
+    config = profiles.parent/'runtime/MO2ApIBridge/environment-resources.json'
     calibration = resource(profiles.parent/'height.ini', 'fixture', PREFERENCES)
     register(config, calibration)
     source = donor/'skyrimprefs.ini'
@@ -225,7 +225,7 @@ def wands(api, first, profiles, edition, stock):
 def calibration(api, first, profiles, edition, stock, port, token):
     enabled = first['capabilities'].get('environmentVrCalibration')
     assert enabled == ('registered-preferences/1' if edition == 'vr' else None)
-    config = profiles.parent/'data/environment-resources.json'
+    config = profiles.parent/'runtime/MO2ApIBridge/environment-resources.json'
     source = profiles.parent/'Настройки.ini'
     entry = resource(source, 'VR-1', PREFERENCES)
     spec = dict(resourceId='VR-1', sourceSha256=entry['sha256'])
@@ -326,7 +326,7 @@ def pin(entry):
 def devbench(api, first, profiles, edition):
     assert first['capabilities']['environmentDevBenchConfig'] == 'registered-json/1'
     root = profiles.parent
-    registry = root/'data/environment-resources.json'
+    registry = root/'runtime/MO2ApIBridge/environment-resources.json'
     retained = registry.with_name('devbench-config.original')
     destination = 'SKSE/Plugins/devbench/config.json'
     overwrite = root/'overwrite'
@@ -418,7 +418,7 @@ def staging(api, first, profiles, edition, stock, port, token):
     lower.mkdir(parents=True)
     prior = lower/'First.dll'
     prior.write_bytes(b'original')
-    config = root/'data/environment-resources.json'
+    config = root/'runtime/MO2ApIBridge/environment-resources.json'
     one, two = plugin(root, 'First'), plugin(root, 'Second')
     rows = [pin(one), pin(two)]
     low, high = overwrite/one['destination'], overwrite/two['destination']

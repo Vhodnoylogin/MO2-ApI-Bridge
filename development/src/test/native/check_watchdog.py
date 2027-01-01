@@ -47,7 +47,7 @@ def verify(base, profile, launch, lease=None):
     assert receipt['schema'] == 'fw-sort/1' and receipt['overwriteFiles'] + receipt['stagingFiles'] == 5
     if lease:
         root = Path(receipt['archiveDirectory'])
-        assert root.resolve() == root and root.parent == base/'plugins/data/MO2ApIBridge/watchdog-results'/lease
+        assert root.resolve() == root and root.parent == base/'runtime/MO2ApIBridge/watchdog-results'/lease
         manifest = root/profile/'managed_routes.json'
         assert not (base/'plugins/data/file_watchdog/profiles'/profile).exists()
         assert not list((base/'mods').glob('FileWatchdog - * - ' + profile))

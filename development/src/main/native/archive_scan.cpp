@@ -1,4 +1,5 @@
 #include "archive_scan.h"
+#include "runtime_paths.h"
 #include "guarded_file.h"
 #include "install_paths.h"
 #include "quiet_process.h"
@@ -101,7 +102,7 @@ struct Extraction {
     QMap<QString,Payload> read(const Index& index, const QStringList& paths) const {
         const auto prefix = settings.value("unpackDirName").toString("mo2aibridge-unpack");
         if (!research::validPart(prefix)) invalid("Invalid extraction directory name");
-        const research::LocalFolder root(localPath(QDir::tempPath()));
+        const auto root = runtime::area("scratch");
         QTemporaryDir scratch(QDir(root.path()).filePath(prefix + "-XXXXXX"));
         if (!scratch.isValid() || !QDir(scratch.path()).mkdir("files")) failure("Cannot create archive scratch directory");
         const auto dest = localPath(scratch.filePath("files"));

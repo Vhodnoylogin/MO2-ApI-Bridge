@@ -32,7 +32,7 @@ try {
     $sources = @('download_state','download_channel','download_monitor','research_job','local_input','organizer_read','vfs_export',
                  'catalog','http_input','http_server','operations','json_wire','main_jobs',
                  'research_api','research_selection','session','guarded_close','text',
-                 'host_signals','host_controller','host_config','module_context','research_window','research_details','organizer_lists','plugin_graph','host_files',
+                 'host_signals','host_controller','host_config','runtime_paths','module_context','research_window','research_details','organizer_lists','plugin_graph','host_files',
                  'mod_observation','mod_analysis','path_analysis','provenance','image_info','programs','program_settings','program_editor','request_values','window_info',
                  'profile_actions','change','order_evidence','plugin_markers','plugin_transitions','order_documents','plugin_actions','order_writer',
                  'native_refresh','mod_actions','install_paths','mod_removal','remove_ui','fomod','fomod_files','fomod_xml','archive_listing','archive_scan','fomod_live',
