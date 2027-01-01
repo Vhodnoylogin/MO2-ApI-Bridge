@@ -1,0 +1,35 @@
+# MO2 API Bridge for Windows x64
+
+This development build targets Mod Organizer 2.5.2 with Qt 6.7.1. It uses the
+manager's own Qt and UIBase libraries. Bridge and Research need no Python
+installation. Other MO2 plugins can still require the Python proxy.
+
+## Install or switch editions
+
+1. Exit this instance of MO2. Save a private backup of its existing Bridge
+   files outside the plugins directory. Remove the previous edition from
+   the plugin search path. In particular, do not leave the old
+   `mo2aibridge/__init__.py` or its Research directory in place.
+2. Extract the main archive into the MO2 **plugins** directory. You should
+   see `mo2aibridge-native.dll`, `mo2aibridge-installer.dll` and the
+   `mo2aibridge` data directory alongside them. Restore your own
+   `mo2aibridge-config.json` into that directory. If you registered test
+   resources in a previous native build, review the paths and hashes before
+   restoring your local [environment-resources.json](API.md#registered-resources).
+   An old `researchPython` value is ignored. Never transfer token files.
+3. For optional profile analysis, extract the matching Research archive
+   into the same **plugins** directory. Start MO2 and open **MO2 ApI Bridge**
+   in the tools menu. Check the instance and the selected profile. Only
+   give a local client the access it needs. Keep tokens private.
+4. To roll back, exit MO2, move these DLLs and the data directory outside
+   the plugin search path, and restore your prior edition and its settings
+   without old tokens. Leave other MO2 plugins and the Python proxy alone.
+
+The [AI agent guide](AGENTS.md) explains how to handle an idle MO2 blocking
+a launch and when the owner's standing permission applies.
+See the [local HTTP manual](API.md) for permissions, operation receipts and
+features. The optional worker runs in a separate process. For file selection
+and archive inspection install [7-Zip x64](https://www.7-zip.org/download.html)
+or point `sevenZip` at a trusted installation of its console tool.
+Interactive prompts, other plugins and programs launched from MO2 may still
+require attention. See [notices](NOTICE.md) and [license](LICENSE).

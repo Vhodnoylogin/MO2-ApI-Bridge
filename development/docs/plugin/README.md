@@ -1,6 +1,6 @@
 # MO2 ApI Bridge
 
-[Русский](README.ru.md) · [HTTP API reference](../../src/main/plugin_mo2aibridge/API.md)
+[Русский](README.ru.md) · [HTTP API reference](../../src/main/plugin_mo2aibridge/API.md) · [AI agent guide](../../src/main/plugin_mo2aibridge/AGENTS.md)
 
 A Windows plugin that connects local scripts and AI agents to Mod Organizer 2. Enable Python plugin support in MO2. The target manager version is 2.5.2.
 

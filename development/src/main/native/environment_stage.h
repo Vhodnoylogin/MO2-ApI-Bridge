@@ -1,0 +1,43 @@
+#pragma once
+#include "environment_resources.h"
+#include <array>
+#include <vector>
+
+namespace bridge::environment {
+// The registry owns both ends. No caller-supplied source or output path is
+// used for I/O. The lease outlives a failed cleanup and owns the retry state.
+class StagedPlugins final {
+    struct Item {
+        Resource resource;
+        QString destination, temporary;
+        research::FileStamp source{}, copy{};
+        bool removed = false;
+    };
+    struct Folder {
+        QString path;
+        std::optional<research::DirectoryId> prior, current;
+    };
+    QString root;
+    research::DirectoryId id{};
+    std::array<Folder, 2> folders;
+    std::vector<Item> items;
+    struct Transfer;
+    std::shared_ptr<Transfer> transfer;
+    bool published = false;
+    research::LocalFolder directory() const;
+
+public:
+    StagedPlugins(const Layout& host, const Registry& registry, const QJsonArray& requested, qint64 budget);
+    StagedPlugins(const StagedPlugins&) = delete;
+    StagedPlugins& operator=(const StagedPlugins&) = delete;
+    QJsonArray paths() const;
+    void pin(QJsonArray& pins, int capacity) const;
+    void prepare();
+    void publish();
+    void audit() const;
+    void checkIdentities() const;
+    void discard();
+    void verifyReturn() const;
+    QJsonArray receipt(bool restored) const;
+};
+}

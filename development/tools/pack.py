@@ -20,7 +20,7 @@ SOURCE_ROOT = os.path.join(ROOT, 'development', 'src', 'main')
 
 # What ships. Everything else does not, however useful it may look.
 SHIP_SUFFIX = ('.py',)
-SHIP_EXACT = ('API.md',)
+SHIP_EXACT = ('API.md', 'AGENTS.md')
 LOCALE_DIR = 'locale'
 BUILD_MODULE = '_build.py'
 
@@ -61,6 +61,7 @@ def documents(component='plugin'):
     for name in ('README.md', 'README.ru.md'):
         guide = text(Path(ROOT, 'development', 'docs', component, name))
         result[name] = (guide.replace(b'](../../src/main/plugin_mo2aibridge/API.md', api)
+                        .replace(b'](../../src/main/plugin_mo2aibridge/AGENTS.md', b'](AGENTS.md')
                         .replace(b'](../../../LICENSE)', b'](LICENSE)'))
     return result
 
@@ -131,14 +132,24 @@ def collect(pkg, plugin_id=None):
 
 def write_7z(output, name, folder, files, seven):
     """Write only the supplied files. Never scan the destination or a live installation."""
+    if not files:
+        raise ValueError('Empty archive')
+    roots = set()
+    for key in files:
+        entry = Path(folder, key)
+        if (entry.anchor or '..' in entry.parts or not entry.parts
+                or any(not part or part[0] in '@-' or any(c in part for c in ':?*') for part in entry.parts)):
+            raise ValueError(f'Invalid package path {entry}')
+        roots.add(entry.parts[0])
+    silent = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}
     with tempfile.TemporaryDirectory(dir=output, prefix='.bridge-pack-') as tmp:
         for key, data in files.items():
             dest = Path(tmp, folder, key)
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(data)
         subprocess.run([seven, 'a', '-t7z', '-mx=7', '-mmt=1', '-mtc=off', '-mta=off',
-                        '-mtm=off', '-bso0', name, folder.split('/')[0]], cwd=tmp, check=True)
-        subprocess.run([seven, 't', '-bso0', name], cwd=tmp, check=True)
+                        '-mtm=off', '-bso0', name, *sorted(roots)], cwd=tmp, check=True, **silent)
+        subprocess.run([seven, 't', '-bso0', name], cwd=tmp, check=True, **silent)
         Path(tmp, name).replace(output / name)
     return output / name
 

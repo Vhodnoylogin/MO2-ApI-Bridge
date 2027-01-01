@@ -60,7 +60,15 @@ class PackagedBuildTests(unittest.TestCase):
         get, _, _ = svc.routes()
         self.assertEqual(get['/help']({})['markdown'],
                          (Path(common.PKG) / 'API.md').read_text(encoding='utf-8'))
-        return get['/session']()
+        self.assertEqual(get['/help']({'topic': ['api']}), get['/help']({}))
+        self.assertEqual(get['/help']({'topic': ['agents']})['markdown'],
+                         (Path(common.PKG) / 'AGENTS.md').read_text(encoding='utf-8'))
+        for invalid in ({'topic': ['other']}, {'topic': ['agents', 'api']}, {'path': ['../LICENSE']}):
+            with self.assertRaises(ValueError):
+                get['/help'](invalid)
+        session = get['/session']()
+        self.assertEqual(session['capabilities']['agentHelp'], '/help?topic=agents')
+        return session
 
     def copy_source(self):
         source = self.root / 'source'
@@ -109,6 +117,7 @@ class PackagedBuildTests(unittest.TestCase):
         for name in ('README.md', 'README.ru.md'):
             text = (package / name).read_text(encoding='utf-8')
             self.assertIn('](API.md)', text)
+            self.assertIn('](AGENTS.md)', text)
             self.assertIn('](LICENSE)', text)
             self.assertNotIn('../', text)
         self.assertFalse((package / 'mo2aibridge_research').exists())
