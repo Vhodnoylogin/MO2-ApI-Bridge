@@ -168,6 +168,7 @@ def exercise(exe, edition):
                 wrong = dict(args, **{name:'other'})
                 observe('launch/status?' + urlencode(wrong), 400 if name in base else 404)
                 observe(url + '&' + urlencode({name: args[name]}), 400)
+                observe(url + '&' + name + '=', 400)
             observe(url + '&route=%2Frun', 400)
             if not iteration:
                 pairs.append(pair(saves, attempt(run)))
@@ -194,6 +195,32 @@ def exercise(exe, edition):
         observe(previous, 404)
         assert len(seen) == 6 and len(keys) == 2
         print(edition, 'direct model HTTP: six lost replies, two retained children, observer scope, checkpoints and restore OK')
+
+        # Independent agent session with no save protocol. A prior receipt
+        # still exists for its owner, but can never authorize this lease.
+        next_profile = 'Autotest-20270102-100000-' + token_hex(3)
+        next_lease = token_hex(16)
+        agent = dict(body(first, lease=next_lease), sourceProfile='Original', testProfile=next_profile,
+                     runtime=request['runtime'], protectConfigs=True, originalSaves=True)
+        assert lost('environment/prepare', agent)['result']['state'] == 'prepared'
+        observe(previous, 404)
+        check(True, False)
+        action = dict(body(first, next_profile, next_lease), binary='SKSE',
+                      callerRunId=next_profile[9:], wait=False)
+        wrong = dict(action, leaseId=lease, operationId=token_hex(16))
+        assert api('run', wrong)['applied'] is False
+        assert len(api('procs')['procs']) == 2
+        record = lost('run', action)
+        assert record['launch']['leaseId'] == next_lease
+        assert wait(lambda: api('environment')['state'] == 'running')
+        assert wait(lambda: api('environment')['state'] == 'prepared')
+        final = api('environment')
+        assert final['ready'] and final['launchOperationId'] == action['operationId']
+        assert final['leaseId'] == next_lease and final['profile'] == next_profile
+        assert lost('environment/restore', body(first, next_profile, next_lease))['result']['ready']
+        check(False, False)
+        assert contents(profiles) == before and len(seen) == 9 and len(api('procs')['procs']) == 3
+        print(edition, 'agent: three lost replies, foreign lease refused, no save checkpoint, restore OK')
 
 
 if __name__ == '__main__':

@@ -246,7 +246,8 @@ QFuture<Reply> Session::launchStatus(const QJsonObject& args) {
         const auto row = operations.lookup("/run", key).payload.toObject();
         const auto source = row.value("launch").toObject();
         const auto record = row.value("id").toString();
-        if (stopping || record.isEmpty() || source.value("operationRecordId") != record ||
+        if (stopping || record.isEmpty() || row.value("state") != "succeeded" ||
+            row.value("terminal") != true || source.value("operationRecordId") != record ||
             source.value("leaseId") != lease || source.value("profile") != profile ||
             source.value("instanceId") != options.instance || source.value("serverBootId") != options.boot ||
             !host.activeLaunch(lease, profile, record))

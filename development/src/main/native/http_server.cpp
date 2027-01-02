@@ -43,6 +43,7 @@ class Listener final : public QObject {
 public:
     const Settings config;
     QSet<Client*> clients;
+    QList<Client*> draining;
     int handlers = 0;
     explicit Listener(Settings settings) : config(std::move(settings)) {}
     ~Listener() override;
@@ -61,6 +62,7 @@ class Client final : public QObject {
 
     void close() {
         if (phase == Closed) return;
+        if (phase == Draining) owner.draining.removeOne(this);
         phase = Closed;
         timer.stop();
         socket.reset();
@@ -78,9 +80,13 @@ class Client final : public QObject {
         }
         output.clear();
         shutdown(socket.fd, SD_SEND);
-        // Preserve the refusal when a peer is still writing, without allowing
-        // unbounded extra connections to displace admitted handlers.
-        if (eof || owner.clients.size() - owner.handlers >= owner.config.limits.maxHandlers) return close();
+        if (eof) return close();
+        // A client can still be sending its first bytes when the 503 goes out.
+        // Closing that socket here can reset it before the peer sees the reply.
+        // Keep a bounded FIFO of half-closed sockets, retiring the oldest first.
+        if (owner.draining.size() >= owner.config.limits.maxHandlers)
+            owner.draining.first()->close();
+        owner.draining.append(this);
         if (admitted) {
             --owner.handlers;
             admitted = false;

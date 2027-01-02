@@ -152,6 +152,7 @@ def guarded_close(port, full_token, process, session, read):
         full(locate(**fields), status=400)
     for field in lookup:
         full(locate() + "&" + urlencode({field: lookup[field]}), status=400)
+        full(locate() + "&" + field + "=", status=400)
     full("/profiles/select", change, status=400)  # same ID, different body
     change["operationId"] = token_hex(16)
     read("/window", body(), 403)
