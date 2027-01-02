@@ -2,7 +2,7 @@
 
 [Русский](README.ru.md) · [HTTP API](development/src/main/plugin_mo2aibridge/API.md) · [AI agent guide](development/src/main/plugin_mo2aibridge/AGENTS.md) · [Research](development/docs/native/RESEARCH.md) · [SDK](development/src/test/native/README.md)
 
-A Windows plugin that connects scripts and AI agents to Mod Organizer 2. [Download the latest published release](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest) · [3.0.0 changes](development/docs/releases/3.0.0.md)
+A Windows plugin that connects scripts and AI agents to Mod Organizer 2. [Download the latest published release](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest) · [3.0.1 changes](development/docs/releases/3.0.1.md)
 
 MO2 ApI Bridge is **free and open source** under the [MIT License](LICENSE). You can use, modify and redistribute it, including in modlists. Keep the copyright and license notices with copies.
 
@@ -30,9 +30,9 @@ Release archives contain only the runtime package, required user instructions an
 licence. Build instructions, test fixtures and developer tools stay in this repository.
 The original `Skyrim-Mods/mo2aibridge` history remains preserved.
 
-## Install 3.0.0
+## Install 3.0.1
 
-Close MO2 2.5.2 on Windows x64. When upgrading, back up settings and move the previous `mo2aibridge` directory outside `plugins`. Extract `mo2aibridge-3.0.0-windows-x64.7z` into `plugins`. For profile analysis, extract `mo2aibridge-research-3.0.0-windows-x64.7z` there too. Both components run without Python. Keep Python support for other plugins.
+Close MO2 2.5.2 on Windows x64. When upgrading, back up settings and move the previous `mo2aibridge` directory outside `plugins`. Extract `mo2aibridge-3.0.1-windows-x64.7z` into `plugins`. For profile analysis, extract `mo2aibridge-research-3.0.1-windows-x64.7z` there too. Both components run without Python. Keep Python support for other plugins.
 
 Keep settings and connection files in `<MO2>/runtime/MO2ApIBridge/`. The client that requests a test owns the run directory and its save files.
 

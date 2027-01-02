@@ -53,6 +53,11 @@ does not grant permission.
 
 ## Connect and inspect
 
+Use the instructions that shipped with the running instance. Compare the
+version in the API.md heading with the version returned by GET /help.
+If they differ, check the instance and installed files before changing state.
+Do not mix a cached guide with another instance or release.
+
 - If the native `runtime-layout.json` declares `mo2-bridge/runtime/1`,
   use `<MO2>/runtime/MO2ApIBridge/` beside `plugins` for settings and
   connection files. Keep archives, logs and run results out of the
@@ -97,6 +102,19 @@ and creation time, profile names, lease, run, route and a new operation ID
   again. A deliberate restart requires a new launch operation and new
   process binding. Request restore explicitly and verify the original
   profile before a handoff.
+
+## Check deployment before a managed test
+
+- Read the environment evidence for this profile. Do not switch root
+  managers, clear a deployment or install an output sorter to fix a refusal.
+  A profile that already works with Root Builder needs no migration.
+- Check RootDNA link targets and backups before relying on a deployment.
+  A hard link shares file contents with its source. If config protection
+  refuses a multiply linked file, preserve the original and report the
+  conflict. Do not disable protection or break the link to force a launch.
+- With File Watchdog active, require isolated empty Overwrite, no outstanding
+  sort and verified profile routes. Do not request stagedPlugins. Use a
+  prepared test mod and verify the intended provider through the VFS.
 
 ## File Watchdog after a launch
 
