@@ -13,26 +13,6 @@ inline constexpr auto previousOutput = "pandora_engine/previousoutput.txt";
 
 bool generatorModule(const QString& key);
 bool generatorInput(const QString& key);
-bool pluginFile(const QString& key);
-QString booleanText(bool value);
-QString listText(const QStringList& list);
-QString physicalPath(const QString& indexedPath);
-void increment(QJsonObject& counts, const QString& name, qint64 amount = 1);
-
-struct Provider {
-    qsizetype layer;
-    const PhysicalFile* file;
-};
-
-// JSON objects are unordered in Qt. Preserve the reference's first-encounter
-// order separately wherever it determines array positions or fingerprints.
-struct ProviderMap {
-    QStringList keys;
-    QHash<QString, QList<Provider>> chains;
-    void add(const QString& key, Provider ref);
-    const Provider* first(const QString& key) const;
-};
-
 struct ArchiveInput {
     quint32 crc;
     QString archive;

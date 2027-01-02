@@ -8,9 +8,6 @@ namespace research {
 bool generatorModule(const QString& key) {
     return key.startsWith("nemesis_engine/mod/") || key.startsWith("pandora_engine/mod/");
 }
-bool pluginFile(const QString& key) {
-    return key.endsWith(".esm") || key.endsWith(".esp") || key.endsWith(".esl");
-}
 bool generatorInput(const QString& key) {
     if (key.endsWith(".osp") || pluginFile(key)) return true;
     if (generatorModule(key)) return key.endsWith("/info.ini") || key.endsWith("/0_master/#0106.txt");
@@ -23,33 +20,6 @@ bool generatorInput(const QString& key) {
     }
     return key == pgManifest || key == activeModules || key == previousOutput ||
            (key.startsWith(ostimRoot) && key.endsWith(".json"));
-}
-QString booleanText(bool value) { return value ? "True" : "False"; }
-QString listText(const QStringList& list) {
-    QStringList items;
-    for (const auto& value : list) {
-        const QChar quote = value.contains('\'') && !value.contains('"') ? '"' : '\'';
-        items << quote + QString(value).replace("\\", "\\\\").replace(quote, QString('\\') + quote)
-                    .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + quote;
-    }
-    return '[' + items.join(", ") + ']';
-}
-QString physicalPath(const QString& indexedPath) {
-    // Only unwrap prefixes added by Layer::filePath. LocalFolder still
-    // validates the drive, components and each ancestor on every read.
-    return indexedPath.startsWith("\\\\?\\") ? indexedPath.mid(4) : indexedPath;
-}
-void increment(QJsonObject& counts, const QString& name, qint64 amount) {
-    counts.insert(name, counts.value(name).toInteger() + amount);
-}
-void ProviderMap::add(const QString& key, Provider ref) {
-    auto& list = chains[key];
-    if (list.isEmpty()) keys.append(key);
-    list.append(ref);
-}
-const Provider* ProviderMap::first(const QString& key) const {
-    auto it = chains.constFind(key);
-    return it == chains.cend() ? nullptr : &it->first();
 }
 QString GeneratorEvidence::path(Provider p) const { return source(p).filePath(*p.file); }
 void GeneratorEvidence::finding(const QString& rule, const QString& subject, const QString& detail, QJsonObject extra) {

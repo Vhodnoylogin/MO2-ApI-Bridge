@@ -12,7 +12,7 @@ MO2 ApI Bridge — **бесплатный плагин с открытым ис�
 architecture/graph/                       граф, требования, решения и результаты проверок
 architecture/verification/                модели, доказательства и проверка маршрутов
 development/docs/                         документация разработки и проверок
-development/src/main/native/               плагины C++ и процесс Research
+development/src/main/mo2/               плагины C++ и процесс Research
 development/tools/                         сборка обоих архивов
 development/src/test/                     исходники проверок и синтетические примеры
 target/                                   игнорируемые результаты сборки

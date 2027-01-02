@@ -3,7 +3,7 @@
 
 namespace bridge {
 inline constexpr auto PluginName = "MO2 ApI Bridge";
-inline constexpr auto NativeVersion = "3.0.1";
+inline constexpr auto NativeVersion = "3.1.0";
 inline constexpr auto AnalysisAction = "mo2aibridge-research";
 
 QString modulePath();

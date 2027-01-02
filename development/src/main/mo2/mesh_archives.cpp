@@ -1,4 +1,4 @@
-#include "assets.h"
+#include "inspection.h"
 #include "crc32.h"
 
 namespace research::compat {
@@ -46,7 +46,7 @@ void matchArchive(Provider source, const QString& archive, const QString& relati
 }
 }
 
-std::optional<ArchiveInput> Assets::lookup(const QString& path) {
+std::optional<ArchiveInput> MoAssets::lookup(const QString& path) {
     const auto name = normalized(path);
     const auto found = locations.constFind(name);
     if (found == locations.cend()) {
@@ -74,7 +74,7 @@ std::optional<ArchiveInput> Assets::lookup(const QString& path) {
     return ArchiveInput{*crc, archive};
 }
 
-void Assets::mountedMatches(QJsonObject& row, qint64 priority, GeneratorEvidence& evidence) {
+void MoAssets::mountedMatches(QJsonObject& row, qint64 priority, GeneratorEvidence& evidence) {
     const auto name = row.value("path").toString();
     const auto found = locations.constFind(name);
     if (found == locations.cend()) return;
@@ -102,7 +102,7 @@ void Assets::mountedMatches(QJsonObject& row, qint64 priority, GeneratorEvidence
     row.insert("originalMatches", matches);
 }
 
-void Assets::enrich(QJsonObject& pg, GeneratorEvidence& evidence) {
+void MoAssets::enrich(QJsonObject& pg, GeneratorEvidence& evidence) {
     QList<Difference> rows;
     QMap<QString, QList<qsizetype>> wanted;
     auto manifests = pg.take("manifests").toArray();
@@ -178,7 +178,7 @@ void Assets::enrich(QJsonObject& pg, GeneratorEvidence& evidence) {
     pg.insert("multipleArchives", ambiguous);
 }
 
-MeshArchives Assets::archiveReader() {
+MeshArchives MoAssets::archiveReader() {
     return {[this](const QString& path) { return lookup(path); },
             [this](QJsonObject& pg, GeneratorEvidence& ev) { enrich(pg, ev); }};
 }

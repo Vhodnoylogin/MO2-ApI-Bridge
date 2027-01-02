@@ -34,8 +34,9 @@ try {
     $includes = @("-I$ui","-I$ui/game_features","-I$qt\include","-I.") + @('QtCore','QtGui','QtWidgets','QtConcurrent').ForEach({"-I$qt\include\$_"})
     $flags = @('/nologo','/MD','/O2','/std:c++20','/EHsc','/utf-8','/Zc:__cplusplus','/permissive-','/DNOMINMAX','/DQT_NO_DEBUG')
     $libs = @('/link',"/LIBPATH:$qt\lib",'Qt6Widgets.lib','Qt6Gui.lib','Qt6Core.lib','Qt6Concurrent.lib','uibase.lib')
-    $native = "$src/../../main/native"
-    $includes += "-I$native"
+    $native = "$src/../../main/mo2"
+    $common = "$src/../../main/common"
+    $includes += @("-I$native","-I$common")
     $sources = @('download_state','download_channel','download_monitor','research_job','local_input','organizer_read','vfs_export',
                  'catalog','http_input','http_server','operations','json_wire','main_jobs',
                  'research_api','research_selection','session','guarded_close','text',
@@ -47,7 +48,10 @@ try {
                  'update_inputs','update_response','update_service','nexus_transport',
                  'environment_input','environment_resources','environment_stage','environment_links','manager_bindings','environment_plan','profile_saves','owned_saves','profile_screenshots','profile_preferences','saved_document','profile_selection','managed_profile',
                  'environment_host','environment_guards','environment_service','watchdog','watchdog_ui','guarded_file','environment_return','process_tree','launch_registry')
-    $main = $sources.ForEach({"$native\$_.cpp"})
+    $main = $sources.ForEach({
+        $folder = if ($_ -in 'local_input','text') { $common } else { $native }
+        "$folder\$_.cpp"
+    })
     $fixtures = @('live','live_research','channel','monitor','job','http','operation_server','session_server','host_config_check','graph_probe','metadata_probe','path_probe','model_probe','game_probe','program_probe','order_probe','environment_probe','environment_server','save_probe','file_probe','process_probe','installer_probe','update_probe','update_service_probe','benign_tool').ForEach({"$src\$_.cpp"})
     cl.exe @flags @includes /MP4 /c @main @fixtures
     if ($LASTEXITCODE) { throw 'Native plugin compilation failed' }

@@ -12,7 +12,7 @@ MO2 ApI Bridge is **free and open source** under the [MIT License](LICENSE). You
 architecture/graph/                       graph, requirements, decisions and evidence
 architecture/verification/                models, proofs and route checks
 development/docs/                         engineering and test documentation
-development/src/main/native/               C++ plugins and Research worker
+development/src/main/mo2/               C++ plugins and Research worker
 development/tools/                         packagers for both archives
 development/src/test/                     offline/live test source and synthetic fixtures
 target/                                   ignored generated output
