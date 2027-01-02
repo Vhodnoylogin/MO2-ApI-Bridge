@@ -2,7 +2,7 @@
 #include "crc32.h"
 #include <QJsonDocument>
 #include <QRegularExpression>
-#include <Windows.h>
+#include "process_clock.h"
 #include <cstring>
 
 namespace bridge {
@@ -75,10 +75,9 @@ struct DownloadChannel::Impl {
 DownloadChannel::DownloadChannel(QString instanceId, QString bootId) {
     if (!QRegularExpression("\\A[0-9a-f]{64}\\z").match(instanceId).hasMatch() ||
         !QRegularExpression("\\A[0-9a-f]{32}\\z").match(bootId).hasMatch()) return;
-    FILETIME start, exit, kernel, user;
-    if (!GetProcessTimes(GetCurrentProcess(), &start, &exit, &kernel, &user)) return;
     auto channel = std::make_unique<Impl>();
-    channel->birth = (qint64(start.dwHighDateTime) << 32) | start.dwLowDateTime;
+    channel->birth = process::currentBirth();
+    if (!channel->birth) return;
     channel->name = QStringLiteral("Local\\MO2Bridge.Downloads.1.%1.%2")
                         .arg(GetCurrentProcessId()).arg(channel->birth);
     channel->instance = std::move(instanceId);

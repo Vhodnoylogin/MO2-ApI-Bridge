@@ -67,6 +67,8 @@ def check_session(port, token, profile):
     session = api(port, token, "/session?include=ping")
     assert session["ping"]["profile"] == api(port, token, "/ping")["profile"]
     assert session["ping"]["profile"] == profile
+    assert session["ping"]["researchActive"] is False
+    assert int(session["mo2CreationTimeText"]) > 0
     assert "ping" not in api(port, token, "/session")
     assert session["mutation"] is None and not session["mo2ClosePending"]
     assert api(port, token, "/events?after=0")["lost"]
@@ -132,8 +134,27 @@ def guarded_close(port, full_token, process, session, read):
               ("expectedServerBootId", "expectedInstance", "expectedProfile", "operationId", "iUnderstandTheRisk")}
     read("/profiles/select", change, 403)
     full("/profiles/select", dict(change, expectedProfile="wrong", operationId=token_hex(16)), 400)
-    refused = full("/profiles/select", dict(change, iUnderstandTheRisk=False, operationId=token_hex(16)))
+    refused = full("/profiles/select", dict(change, iUnderstandTheRisk=False))
     assert not refused["applied"] and refused["reason"] == "danger"
+    assert session["capabilities"]["operationLookup"] == "route-operation/1"
+    lookup = dict(route="/profiles/select", operationId=change["operationId"],
+                  expectedInstance=session["instanceId"], expectedServerBootId=session["serverBootId"])
+    def locate(**fields):
+        return "/operations?" + urlencode({**lookup, **fields})
+    read(locate(), expect=403)
+    snapshot = full(locate())
+    assert snapshot == full("/operations?" + urlencode(dict(id=refused["operation"]["id"])))
+    assert snapshot["state"] == "refused" and snapshot["operationId"] == change["operationId"]
+    for fields in (dict(route="/window"), dict(operationId=token_hex(16))):
+        assert full(locate(**fields), status=404)["code"] == "operationNotObserved"
+    for fields in (dict(expectedInstance="other"), dict(expectedServerBootId="other"),
+                   dict(operationId="x"*201), dict(id=snapshot["id"]), dict(route="/session")):
+        full(locate(**fields), status=400)
+    for field in lookup:
+        full(locate() + "&" + urlencode({field: lookup[field]}), status=400)
+        full(locate() + "&" + field + "=", status=400)
+    full("/profiles/select", change, status=400)  # same ID, different body
+    change["operationId"] = token_hex(16)
     read("/window", body(), 403)
     for bad in (dict(expectedBirth=1), dict(expectedDownloadSeq=True), dict(expectedPid=0),
                 dict(expectedProfile="not-current"), dict(iUnderstandTheRisk=False),

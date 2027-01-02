@@ -116,6 +116,15 @@ BOOL CALLBACK top(HWND hwnd, LPARAM data) {
 }
 }
 
+QJsonValue dialogsActive() {
+    auto* app = qobject_cast<QApplication*>(QCoreApplication::instance());
+    if (!app || app->thread() != QThread::currentThread()) return QJsonValue::Null;
+    if (QApplication::activeModalWidget() || QApplication::activePopupWidget()) return true;
+    for (auto* widget : QApplication::topLevelWidgets())
+        if (widget->isWindow() && widget->isVisible() && widget->isModal()) return true;
+    return false;
+}
+
 QJsonObject dialogs() {
     auto* app = qobject_cast<QApplication*>(QCoreApplication::instance());
     if (!app || app->thread() != QThread::currentThread())

@@ -1,9 +1,16 @@
-param([Parameter(Mandatory)][string]$Sdk, [Parameter(Mandatory)][string]$Mo2, [string]$Python = 'python.exe')
+param(
+    [Parameter(Mandatory)][string]$Sdk,
+    [Parameter(Mandatory)][string]$Mo2,
+    [string]$Python = 'python.exe',
+    [string]$StockOpenVR
+)
 $ErrorActionPreference = 'Stop'
 $qt = Join-Path (Resolve-Path $Sdk) '6.7.1/msvc2019_64'
 $ui = Join-Path (Resolve-Path $Sdk) 'uibase/src'
 $src = (Resolve-Path "$PSScriptRoot/../src/test/native").Path
 $hostDir = (Resolve-Path $Mo2).Path
+$modelArgs = @()
+if ($StockOpenVR) { $modelArgs = @('--stock-openvr', (Resolve-Path -LiteralPath $StockOpenVR).Path) }
 $dll = "$hostDir\uibase.dll"
 if ((Get-FileHash $dll).Hash -ne 'E2B468C7115DCB14A234A469551D8FDD68063D4901B132D7608C1C2A07867503') { throw 'Unexpected UIBase' }
 $out = New-Item -ItemType Directory -Force "$PSScriptRoot/../../target/native"
@@ -138,6 +145,8 @@ try {
     if ($LASTEXITCODE) { throw 'Private screenshot protection failed' }
     & $Python -I -B -X utf8 "$src/compare_combined.py" ./environment_server.exe
     if ($LASTEXITCODE) { throw 'Combined environment lifecycle failed' }
+    & $Python -I -B -X utf8 "$src/compare_model_session.py" ./environment_server.exe @modelArgs
+    if ($LASTEXITCODE) { throw 'Model-driven launch and observer checks failed' }
     .\save_probe.exe
     if ($LASTEXITCODE) { throw 'Save fixture and custody test failed' }
     .\file_probe.exe

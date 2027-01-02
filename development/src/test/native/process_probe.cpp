@@ -12,6 +12,11 @@ int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     const auto dir = QCoreApplication::applicationDirPath();
     const auto exe = dir + "/bridge-probe.exe";
+    if (app.arguments().mid(1) == QStringList{"--fixture-launcher"}) {
+        // Allow the caller to retain a handle before the test loader exits.
+        Sleep(200);
+        return QProcess::startDetached(exe, {"--descendant"}, dir) ? 0 : 1;
+    }
     if (app.arguments().mid(1) == QStringList{"--launcher"})
         return QProcess::startDetached(exe, {"--descendant"}, dir) ? 0 : 1;
     const Table rows{{20, {10, "middle.exe"}}, {30, {20, "test.exe"}}, {35, {30, "test.exe"}},
@@ -90,7 +95,7 @@ int main(int argc, char** argv) {
     if (!loader.waitForFinished(3000) || loader.exitCode() || parent.alive() != false) return 19;
     pair.refresh();
     const auto family = pair.snapshot();
-    if (family.value("gameAlive") != true || pair.confirmedExit(true) != 0 || !pair.watching()) return 20;
+    if (pair.active() != true || family.value("gameAlive") != true || pair.confirmedExit(true) != 0 || !pair.watching()) return 20;
     if (pair.exitedGame().known() || sample.exitedGame().known()) return 22;
     QDeadlineTimer timeout(5000);
     while (!timeout.hasExpired() && pair.confirmedExit() == 0) Sleep(20);
@@ -99,6 +104,8 @@ int main(int argc, char** argv) {
     const auto observed = pair.exitedGame();
     if (!observed.known() || observed.born != game.value("creationTime").toInteger() || observed.exited != end)
         return 23;
+    if (pair.active() != false || game.value("creationTimeText") != QString::number(observed.born) ||
+        family.value("process").toObject().value("creationTimeText") != QString::number(parent.identity.born)) return 24;
     if (end <= parent.observe().exited || game.value("exitTime").toInteger() != end ||
         game.value("evidence") != "parentChain" || game.value("exit") != 28 || pair.watching()) return 21;
     std::cout << "Process links, path, birth, retained child, loader-first exit and sort boundary OK\n";

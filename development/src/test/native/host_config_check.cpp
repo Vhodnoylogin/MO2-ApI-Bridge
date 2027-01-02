@@ -42,6 +42,11 @@ int main(int argc, char** argv) {
         if (read(file) != readOnly || !file.endsWith("research-mo2aibridge-token-8932.txt")) return 7;
         first.clear();
         if (QFile::exists(file) || QDir(temp.path()).entryList(QDir::Files | QDir::Hidden).size() != 1) return 8;
+        const auto observer = "observer-" + bridge::Credential::generate();
+        const auto observerFile = second.publish(temp.path(), 8931, 8930, observer);
+        if (read(observerFile) != observer || !observerFile.endsWith("observer-mo2aibridge-token-8931.txt")) return 24;
+        second.clear();
+        if (QFile::exists(observerFile)) return 25;
         const auto home = bridge::dataDirectory();
         if (QFileInfo::exists(home) || !QDir().mkdir(home)) return 9;
         if (!bridge::nativeLayout(home) || !bridge::moduleVersion().isValid()) return 13;

@@ -26,7 +26,7 @@ bool Identity::same(const Identity& other) const {
     return known() && pid == other.pid && born == other.born && path.compare(other.path, Qt::CaseInsensitive) == 0;
 }
 QJsonObject Identity::json() const {
-    return {{"pid", qint64(pid)}, {"creationTime", born}, {"path", path},
+    return {{"pid", qint64(pid)}, {"creationTime", born}, {"creationTimeText", QString::number(born)}, {"path", path},
             {"exitTime", exited ? QJsonValue(exited) : QJsonValue::Null}};
 }
 Reference Reference::accept(void* raw) {

@@ -138,6 +138,7 @@ QString Credential::publish(const QString& directory, quint16 port, int wanted, 
     clear();
     QString name = "mo2aibridge-token";
     if (token.startsWith("research-")) name.prepend("research-");
+    if (token.startsWith("observer-")) name.prepend("observer-");
     if (port != wanted) name += "-" + QString::number(port);
     name += ".txt";
     publishFile(directory, name, token, true);

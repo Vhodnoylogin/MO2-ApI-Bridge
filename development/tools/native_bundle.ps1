@@ -6,7 +6,8 @@ param(
     [Parameter(Mandatory)][string]$SevenZip,
     [string]$Autotest = "$PSScriptRoot/../../../skyrim-autotest",
     [string]$Python = 'python.exe',
-    [string]$Previous
+    [string]$Previous,
+    [string]$StockOpenVR
 )
 $ErrorActionPreference = 'Stop'
 $pythonExe = (Get-Command $Python -CommandType Application).Source
@@ -23,7 +24,7 @@ try {
     $env:TEMP = $env:TMP = $work.FullName
     $env:Path = "$(Split-Path -Parent $seven);$env:Path"
     & "$PSScriptRoot/native_research.ps1" -Sdk $source -Autotest $readerRepo -Python $pythonExe
-    & "$PSScriptRoot/native_probe.ps1" -Sdk $source -Mo2 $manager -Python $pythonExe
+    & "$PSScriptRoot/native_probe.ps1" -Sdk $source -Mo2 $manager -Python $pythonExe -StockOpenVR $StockOpenVR
     $env:Path = "$manager;$manager\dlls;$env:Path"
     & "$work/native/host_config_check.exe"
     if ($LASTEXITCODE) { throw 'Configuration and module layout check failed' }

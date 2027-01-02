@@ -50,7 +50,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int) {
         return ok ? 27 : 34;
     }
     if (std::wcscmp(args, L"--quick") == 0) { Sleep(300); return 26; }
-    if (std::wcscmp(args, L"--descendant") == 0) { Sleep(1500); return 28; }
+    if (std::wcscmp(args, L"--descendant") == 0) {
+        wchar_t mode[2]{};
+        const bool extended = GetEnvironmentVariableW(L"BRIDGE_PROBE_LONG", mode, 2) == 1 && mode[0] == L'1';
+        Sleep(extended ? 30000 : 1500);
+        return 28;
+    }
     WNDCLASSW cls{};
     cls.hInstance = instance;
     cls.lpfnWndProc = handle;

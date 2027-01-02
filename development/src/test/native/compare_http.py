@@ -120,9 +120,14 @@ def check(exe, lang):
         with connect(native) as a, connect(native) as b:
             for s in (a, b):
                 s.sendall(request(path=b"/slow"))
-            for i in range(23):
-                busy = call(native, request())
-                assert busy == (503, None, {"code": "serverBusy", "error": pkg.i18n.t("http.capacity")}), (i, busy)
+            # A reader which still has its write side open must not cause
+            # the next client's 503 to disappear behind a connection reset.
+            with connect(native) as linger:
+                linger.sendall(request())
+                assert response(linger)[0] == 503
+                for i in range(23):
+                    busy = call(native, request())
+                    assert busy == (503, None, {"code": "serverBusy", "error": pkg.i18n.t("http.capacity")}), (i, busy)
             assert response(a) == response(b) == (200, "full", {"ok": True})
         with connect(native) as fragments:
             for byte in request(body=b"{}"):

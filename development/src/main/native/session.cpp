@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QUrlQuery>
+#include "process_clock.h"
 
 namespace bridge {
 using http::Reply;
@@ -73,6 +74,7 @@ quint16 Session::start(http::Settings settings, quint16 firstPort, int attempts)
     settings.get = {{"/session", Research}, {"/ping", Research}, {"/events", Research}, {"/operations", Full},
                     {"/research/status", Research}};
     settings.post = {{"/research/start", Research}, {"/research/cancel", Research}};
+    if (host.activeLaunch) settings.get.insert("/launch/status", Full);
     if (!options.docs.isEmpty()) settings.get.insert("/help", Research);
     if (host.closeWindow && host.canClose && host.refreshDownloads && host.activity)
         settings.post.insert("/window", Full);
@@ -89,6 +91,7 @@ quint16 Session::start(http::Settings settings, quint16 firstPort, int attempts)
             settings.post.insert(entry.key(), Full);
         }
     }
+    observerEnabled = !settings.observerToken.isEmpty();
     researchEnabled = !settings.researchToken.isEmpty();
     researchRoutes = {};
     for (const auto& path : settings.get.keys()) if (settings.get.value(path) == Research) researchRoutes.append("GET " + path);
@@ -110,6 +113,11 @@ QJsonObject Session::session(const QJsonObject& ping) const {
     const auto current = mutations.current();
     const bool vfs = host.read && options.pathLimit > 0;
     auto caps = options.capabilities;
+    caps.insert("observerAccess", observerEnabled);
+    if (host.activeLaunch) {
+        caps.insert("launchBinding", "lease-process/1");
+        caps.insert("launchStatus", "bound-launch/1");
+    }
     if (!options.docs.isEmpty()) {
         caps.insert("apiHelp", "/help");
         caps.insert("agentHelp", "/help?topic=agents");
@@ -120,7 +128,7 @@ QJsonObject Session::session(const QJsonObject& ping) const {
         caps.insert("mo2CloseDeferral", "mo2-close-deferral/1");
     }
     const QJsonObject builtIn{{"pendingRetryImmediate", true}, {"mutationExclusion", "bridge-host-lifetime"},
-        {"sessionPing", true}, {"research", api.capabilities()}, {"researchAccess", researchEnabled},
+        {"sessionPing", true}, {"operationLookup", "route-operation/1"}, {"research", api.capabilities()}, {"researchAccess", researchEnabled},
         {"researchRoutes", researchRoutes}, {"vfsBatchVerification", vfs}, {"vfsBatchPathLimit", vfs ? options.pathLimit : 0},
         {"expectedTargets", QJsonArray{"expectedServerBootId", "expectedInstance", "expectedProfile"}},
         {"snapshotAtomic", false}, {"externalWritersTracked", false}};
@@ -129,6 +137,8 @@ QJsonObject Session::session(const QJsonObject& ping) const {
         {"mo2Pid", QCoreApplication::applicationPid()}, {"bridgeVersion", options.version},
         {"bridgeBuildSha256", options.build}, {"profilesPath", options.profiles}, {"protocolVersion", 1},
         {"capabilities", caps}, {"mutation", current}, {"mo2ClosePending", current.toObject().value("op") == "mo2Close"}};
+    const auto birth = process::currentBirth();
+    result.insert("mo2CreationTimeText", birth ? QJsonValue(QString::number(birth)) : QJsonValue(QJsonValue::Null));
     if (!ping.isEmpty()) result.insert("ping", ping);
     return result;
 }
@@ -223,20 +233,61 @@ QFuture<QJsonObject> Session::privateRead(const QString& route, const QJsonValue
     throw std::invalid_argument("Unexpected Research read");
 }
 
+// Queue observers may check only their current leased launch. Never expose
+// the general operation result, arguments, paths to resources or history.
+QFuture<Reply> Session::launchStatus(const QJsonObject& args) {
+    const auto profile = one(args, "expectedProfile"), lease = one(args, "leaseId"), key = one(args, "operationId");
+    if (args.size() != 5 || profile.isEmpty() || lease.isEmpty() || key.isEmpty() || key.toUcs4().size() > 200 ||
+        one(args, "expectedInstance") != options.instance || one(args, "expectedServerBootId") != options.boot)
+        throw std::invalid_argument("Expected a bound launch query");
+    for (auto it = args.begin(); it != args.end(); ++it)
+        if (it.value().toArray().size() != 1) throw std::invalid_argument("Repeated launch selector");
+    return jobs.submit([this, key, lease, profile] {
+        const auto row = operations.lookup("/run", key).payload.toObject();
+        const auto source = row.value("launch").toObject();
+        const auto record = row.value("id").toString();
+        if (stopping || record.isEmpty() || row.value("state") != "succeeded" ||
+            row.value("terminal") != true || source.value("operationRecordId") != record ||
+            source.value("leaseId") != lease || source.value("profile") != profile ||
+            source.value("instanceId") != options.instance || source.value("serverBootId") != options.boot ||
+            !host.activeLaunch(lease, profile, record))
+            return Reply{404, QJsonObject{{"code", "launchNotObserved"}}};
+        QJsonObject result, launch;
+        for (const auto* name : {"id","operationId","route","callerRunId","state","terminal","serverBootId"})
+            result.insert(name, row.value(name));
+        for (const auto* name : {"operationRecordId","operationId","callerRunId","key","leaseId","profile",
+                                 "instanceId","serverBootId","process","gameChildren","skseLoaders","gameAlive"})
+            launch.insert(name, source.value(name));
+        result.insert("launch", launch);
+        return Reply{200, result};
+    }, options.pingMs);
+}
+
 QFuture<Reply> Session::dispatch(const http::Request& request) {
     const auto& path = request.path;
     const auto& args = request.args;
     try {
+        if (path == "/launch/status" && host.activeLaunch) return launchStatus(args);
         if (path == "/operations") {
-            const auto job = one(args, "jobId");
-            return ready(job.isEmpty() ? operations.status(one(args, "id")) : jobs.status(job));
+            for (auto it = args.begin(); it != args.end(); ++it)
+                if (it.value().toArray().size() != 1)
+                    throw std::invalid_argument("Expected one value for each operation selector");
+            if (args.size() == 1 && args.contains("jobId")) return ready(jobs.status(one(args, "jobId")));
+            if (args.size() == 1 && args.contains("id")) return ready(operations.status(one(args, "id")));
+            const auto route = one(args, "route"), key = one(args, "operationId");
+            if (args.size() != 4 || one(args, "expectedInstance") != options.instance ||
+                one(args, "expectedServerBootId") != options.boot || key.isEmpty() || key.toUcs4().size() > 200 ||
+                (!host.changes.contains(route) && !(route == "/window" && host.closeWindow)))
+                throw std::invalid_argument("Expected bound route and operationId, or one id or jobId");
+            return ready(operations.lookup(route, key));
         }
         if (path == "/session" || path == "/ping") {
             const auto include = one(args, "include");
             if (path == "/session" && include.isEmpty()) return ready({200, session()});
             if (path == "/session" && include != "ping") throw std::invalid_argument("Supported session include: ping");
             return jobs.submit([this, path] {
-                const auto ping = host.ping();
+                auto ping = host.ping();
+                ping.insert("researchActive", api.running());
                 return Reply{200, path == "/ping" ? ping : session(ping)};
             }, options.pingMs);
         }

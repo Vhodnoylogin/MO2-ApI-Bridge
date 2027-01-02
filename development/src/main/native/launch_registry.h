@@ -29,9 +29,11 @@ public:
     const Reference root;
     Launch(Target expected, Reference pin, const QString& key, const QString& binary,
            const QString& record, const QJsonObject& body, int maximum, int durationMs);
+    bool records(const QString& id) const { return metadata.value("operationRecordId") == id; }
     bool watching() const;
     void refresh();
     QJsonObject snapshot() const;
+    QJsonValue active() const;
     qint64 confirmedExit(bool seal = false);
     Identity exitedGame() const;
     void recordSort(const QJsonObject& receipt);
@@ -50,6 +52,7 @@ public:
     QFuture<QJsonObject> retain(const Change& change, const QJsonObject& request, Target target, Reference root,
                                 const std::function<void(const Entry&)>& retained = {});
     QFuture<QJsonObject> read(const QString& boot, const QStringList& pending, const QJsonValue& busy) const;
+    QJsonValue active() const;
     Reference find(const QString& key) const;
     bool owns(quint32 pid, const QJsonObject& body) const;
 };

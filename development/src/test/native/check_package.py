@@ -52,11 +52,16 @@ def check_manifest(host, addon):
         schema="mo2-bridge/runtime/1", directory="runtime/MO2ApIBridge")
     manual = host[pkg.DATA + "API.md"].decode("utf-8")
     assert len(manual.encode()) <= 1 << 20
-    for route in ("GET /environment", "POST /environment/prepare", "POST /environment/checkpoint",
+    assert manual == pkg.native_api.manual()
+    for route in ("GET /launch/status", "GET /environment", "POST /environment/prepare", "POST /environment/checkpoint",
                   "POST /environment/restore"):
         assert manual.count("| " + route + " |") == 1
     assert "environment-results" not in manual and "lease-save-pairs/1" not in manual
-    for key in ("runtime-layout.json", "runtime/MO2ApIBridge", "environmentRequirements",
+    for key in ("observer-mo2aibridge-token.txt", "route-operation/1", "manager-reservation/1",
+                "lease-process/1", "bound-launch/1", "mo2CreationTimeText", "creationTimeText",
+                "observerAccess", "X-Bridge-Access: observer", "operationNotObserved",
+                "<!-- model:prepare -->", "<!-- model:run -->", "<!-- model:restore -->",
+                "runtime-layout.json", "runtime/MO2ApIBridge", "environmentRequirements",
                 "environmentConfigProtection", "environmentOriginalSaves", "environmentProbeCheck",
                 "environmentSourceDevBench", "client-save-pairs/2", "saveReceipt", "clientReceiptAccepted",
                 "environmentOwnedSaves", "environmentActivationHand", "environmentStagedPlugins",
@@ -67,6 +72,7 @@ def check_manifest(host, addon):
     assert not any(k.startswith(pkg.RESEARCH) for k in host)
     assert all(k == pkg.MENU or k.startswith(pkg.RESEARCH) for k in addon)
     guide = host[pkg.DATA + "AGENTS.md"].decode("utf-8")
+    assert "GET /launch/status" in guide and "operationLookup" in guide
     assert guide.startswith("# MO2 API Bridge guide for AI agents\n\n## Another MO2 instance blocks launch\n")
     assert 'fileWatchdogSort="fw-sort/1"' in guide and "launch.fileWatchdog" in guide
     assert all(term in guide for term in ("standing permission", "regular play instance", "Never force termination",
