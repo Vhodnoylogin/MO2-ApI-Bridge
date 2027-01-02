@@ -120,7 +120,7 @@ QJsonObject Session::session(const QJsonObject& ping) const {
         caps.insert("mo2CloseDeferral", "mo2-close-deferral/1");
     }
     const QJsonObject builtIn{{"pendingRetryImmediate", true}, {"mutationExclusion", "bridge-host-lifetime"},
-        {"sessionPing", true}, {"research", api.capabilities()}, {"researchAccess", researchEnabled},
+        {"sessionPing", true}, {"operationLookup", "route-operation/1"}, {"research", api.capabilities()}, {"researchAccess", researchEnabled},
         {"researchRoutes", researchRoutes}, {"vfsBatchVerification", vfs}, {"vfsBatchPathLimit", vfs ? options.pathLimit : 0},
         {"expectedTargets", QJsonArray{"expectedServerBootId", "expectedInstance", "expectedProfile"}},
         {"snapshotAtomic", false}, {"externalWritersTracked", false}};
@@ -228,8 +228,17 @@ QFuture<Reply> Session::dispatch(const http::Request& request) {
     const auto& args = request.args;
     try {
         if (path == "/operations") {
-            const auto job = one(args, "jobId");
-            return ready(job.isEmpty() ? operations.status(one(args, "id")) : jobs.status(job));
+            for (auto it = args.begin(); it != args.end(); ++it)
+                if (it.value().toArray().size() != 1)
+                    throw std::invalid_argument("Repeated operation selector");
+            if (args.size() == 1 && args.contains("jobId")) return ready(jobs.status(one(args, "jobId")));
+            if (args.size() == 1 && args.contains("id")) return ready(operations.status(one(args, "id")));
+            const auto route = one(args, "route"), key = one(args, "operationId");
+            if (args.size() != 4 || one(args, "expectedInstance") != options.instance ||
+                one(args, "expectedServerBootId") != options.boot || key.isEmpty() || key.toUcs4().size() > 200 ||
+                (!host.changes.contains(route) && !(route == "/window" && host.closeWindow)))
+                throw std::invalid_argument("Expected bound route and operationId, or one id or jobId");
+            return ready(operations.lookup(route, key));
         }
         if (path == "/session" || path == "/ping") {
             const auto include = one(args, "include");

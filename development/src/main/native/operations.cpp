@@ -219,6 +219,18 @@ http::Reply Operations::status(const QString& id) const {
     return {200, record->snapshot()};
 }
 
+// Reconcile a lost initial response using the original admission index.
+// A miss can race an in-flight request and never authorizes a second POST.
+http::Reply Operations::lookup(const QString& route, const QString& operationId) const {
+    QMutexLocker guard(&lock);
+    const auto record = aliases.value({route, "operationId", operationId}).record;
+    guard.unlock();
+    if (!record)
+        return {404, QJsonObject{{"code", "operationNotObserved"}, {"serverBootId", boot},
+                                {"route", route}, {"operationId", operationId}}};
+    return {200, record->snapshot()};
+}
+
 OutcomeTable Operations::retire() {
     QMutexLocker guard(&lock);
     stopped = true;

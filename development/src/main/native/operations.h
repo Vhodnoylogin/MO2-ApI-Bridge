@@ -84,6 +84,7 @@ public:
     Operations(QString boot, Catalog messages, int limit = 4096, int waitMs = 120000, int stageLimit = 16);
     QFuture<http::Reply> invoke(const http::Request& request, const Action& action);
     http::Reply status(const QString& id) const;
+    http::Reply lookup(const QString& route, const QString& operationId) const;
     OutcomeTable retire();
     void retain(const OutcomeTable& earlier);
     bool draining() const;
