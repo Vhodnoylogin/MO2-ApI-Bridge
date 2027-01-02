@@ -90,6 +90,7 @@ Reply Input::incomplete() const {
 
 const char* Input::access() const {
     if (!authorized) return nullptr;
+    if (request.access == Access::Observer) return "observer";
     return request.access == Access::Research ? "research" : "full";
 }
 
@@ -144,10 +145,14 @@ std::optional<Reply> Input::headers(const QByteArray& head) {
     const auto& routes = request.post ? settings.post : settings.get;
     const bool full = equalToken(token, settings.token);
     const bool research = equalToken(token, settings.researchToken);
-    if (credentials != 1 || (!full && !(research && routes.value(request.path) == Access::Research)))
+    // The local queue never needs a mutation, general Research or operation log access.
+    const bool observer = equalToken(token, settings.observerToken) && !request.post &&
+        routes.contains(request.path) && (request.path == "/session" || request.path == "/ping" ||
+                                          request.path == "/launch/status");
+    if (credentials != 1 || (!full && !observer && !(research && routes.value(request.path) == Access::Research)))
         return Reply::error(403, settings.messages("err.token"));
     authorized = true;
-    request.access = full ? Access::Full : Access::Research;
+    request.access = full ? Access::Full : observer ? Access::Observer : Access::Research;
     expected = request.post ? size : 0;
     return std::nullopt;
 }

@@ -39,6 +39,7 @@ struct Host {
     std::function<QJsonObject()> ping, activity;
     std::function<void()> refreshDownloads, closeWindow;
     std::function<bool()> canClose;
+    std::function<bool(const QString& lease, const QString& profile, const QString& record)> activeLaunch;
     std::function<QFuture<QJsonObject>(const QString&, const QJsonObject&)> read;
 };
 
@@ -52,7 +53,7 @@ class Session final : public QObject {
     ResearchApi api;
     http::Server server;
     QJsonArray researchRoutes;
-    bool researchEnabled = false;
+    bool researchEnabled = false, observerEnabled = false;
     bool stopping = false;
     MutationGate::Hold closeLease;
     void expected(const QJsonObject& body, const QString& profile) const;
@@ -60,6 +61,7 @@ class Session final : public QObject {
     http::Reply closeWindow(const QJsonObject& body, const Record& record);
     void releaseClose();
     QJsonObject session(const QJsonObject& ping = {}) const;
+    QFuture<http::Reply> launchStatus(const QJsonObject& args);
     QJsonObject history(const QJsonObject& query) const;
     ResearchBoundary boundary(const QJsonObject& body) const;
     QFuture<QJsonObject> nativeRead(QString path, QJsonObject args);

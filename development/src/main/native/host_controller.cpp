@@ -182,8 +182,21 @@ Host HostController::bind(const HostConfig& config) {
     };
     bindings.profile = [this] { return host.profileName(); };
     bindings.roots = [this](const QString& mode) { return hostRoots(host, mode); };
+    if (environmentService) {
+        bindings.activeLaunch = [this](const QString& lease, const QString& profile, const QString& record) {
+            return environmentService && environmentService->activeLaunch(lease, profile, record);
+        };
+    }
     bindings.ping = [this] {
         auto result = pingHost(host, window, hooks);
+        result.insert("environmentReserved", environmentService && environmentService->reserved());
+        result.insert("dialogsActive", windows::dialogsActive());
+        const auto busy = result.value("busy").toObject();
+        const auto tracked = launches ? launches->active() : QJsonValue(QJsonValue::Null);
+        const bool observed = tracked == true || !busy.value("pids").toArray().isEmpty() ||
+                              !busy.value("mo2Run").toArray().isEmpty();
+        result.insert("programsActive", observed ? QJsonValue(true) :
+            result.value("busyKnown") == true ? tracked : QJsonValue(QJsonValue::Null));
         if (environmentService && environmentService->returning() && result.value("busy").isNull())
             result.insert("busy", QJsonObject{{"environmentReturnPending", true}, {"processScanComplete", true}});
         result.insert("downloadActivity", downloads->snapshot());
@@ -192,8 +205,8 @@ Host HostController::bind(const HostConfig& config) {
     bindings.activity = [this] { return downloads->snapshot(); };
     bindings.refreshDownloads = [this] { downloads->refresh(); };
     bindings.canClose = [this] {
-        return !quitting && (!environmentService || !environmentService->reserved()) && window && window->isEnabled() && !QApplication::activeModalWidget() &&
-               !QApplication::activePopupWidget();
+        return !quitting && (!environmentService || !environmentService->reserved()) &&
+               window && window->isEnabled() && windows::dialogsActive() == false && launches && launches->active() == false;
     };
     bindings.closeWindow = [this] { if (window && !quitting) window->close(); };
     bindings.read = [this, archives, installer, updateChecks, observe=bindings.ping, boot=config.options.boot, budget=config.verifyBytes, timeout=config.verifyMs, values=config.values](const QString& path, const QJsonObject& args) {
@@ -272,6 +285,7 @@ void HostController::start() {
                             {"profiles", profiles::capabilities(messages)}, {"launchOperationEvidence", true},
                             {"qtModalInspection", true}, {"vfsOriginsOnly", options.pathLimit > 0}, {"modPathAnalysis", options.pathLimit > 0},
                             {"vfsArchiveOriginCoverage", true}, {"retiredOperationReadback", true}, {"drainingRestart", true}};
+    options.capabilities.insert("environmentReservation", "manager-reservation/1");
     options.profiles = roots.value("profiles").toString();
     options.instance = profilesIdentity(options.profiles);
     auto wanted = host.pluginSetting(PluginName, "port").toInt();
@@ -280,6 +294,7 @@ void HostController::start() {
     http::Settings settings;
     settings.limits = config.limits;
     settings.token = Credential::generate();
+    settings.observerToken = "observer-" + Credential::generate();
     if (config.researchAccess) settings.researchToken = "research-" + Credential::generate();
     const auto directory = options.runtime;
     try {
@@ -303,6 +318,7 @@ void HostController::start() {
         port = session->start(settings, quint16(wanted), config.attempts);
         if (!port) throw std::runtime_error("No loopback port available");
         full.publish(directory, port, wanted, settings.token);
+        observer.publish(directory, port, wanted, settings.observerToken);
         if (config.researchAccess) research.publish(directory, port, wanted, settings.researchToken);
     } catch (...) {
         stop();
@@ -318,6 +334,7 @@ void HostController::stop() {
     }
     full.clear();
     research.clear();
+    observer.clear();
     launches.reset();
     environmentService.reset();
     reader.reset();

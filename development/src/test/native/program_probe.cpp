@@ -35,10 +35,11 @@ int main(int argc, char** argv) {
     layout.addWidget(&buttons);
     dialog.show();
     app.processEvents();
+    if (windows::dialogsActive() != true) return 3;
     const auto status = windows::dialogs();
     std::cout << QJsonDocument(status).toJson(QJsonDocument::Compact).constData() << '\n';
     dialog.reject();
-    if (!windows::dialogs().value("dialogs").toArray().isEmpty()) return 2;
+    if (windows::dialogsActive() != false || !windows::dialogs().value("dialogs").toArray().isEmpty()) return 2;
     std::string line;
     while (std::getline(std::cin, line)) {
         const auto object = QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();

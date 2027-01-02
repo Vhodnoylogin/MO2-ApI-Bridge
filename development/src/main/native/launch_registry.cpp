@@ -74,6 +74,8 @@ Launch::Launch(Target expected, Reference pin, const QString& key, const QString
                const QString& record, const QJsonObject& body, int maximum, int durationMs)
     : target(std::move(expected)), metadata{{"operationRecordId", record}, {"operationId", optional(body, "operationId")},
           {"callerRunId", optional(body, "callerRunId")}, {"key", key}, {"pid", qint64(pin.identity.pid)},
+          {"serverBootId", key.section(":p", 0, 0)}, {"instanceId", optional(body, "expectedInstance")},
+          {"profile", optional(body, "expectedProfile")}, {"leaseId", optional(body, "leaseId")},
           {"what", QFileInfo(binary).fileName()}}, limit(maximum), deadline(durationMs),
       root(classify(std::move(pin), target)) {}
 
@@ -169,7 +171,6 @@ QJsonObject Launch::reply(const QJsonObject& request, bool waited) const {
     else result.insert("waitedBy", "WaitForSingleObject");
     for (const auto* key : {"binary", "args", "argv"})
         if (request.contains(key)) result.insert(key, request.value(key));
-    result.insert("serverBootId", metadata.value("key").toString().section(":p", 0, 0));
     result.insert("started", bool(root.handle));
     result.insert("processHandleOwned", bool(root.handle));
     if (!root.handle) {
@@ -198,8 +199,11 @@ void Registry::poll() {
 QFuture<QJsonObject> Registry::retain(const Change& change, const QJsonObject& request, Target target, Reference root,
                                      const std::function<void(const Entry&)>& retained) {
     const auto key = change.boot + ":p" + QString::number(entries.size() + 1);
+    auto binding = change.args;
+    binding.insert("expectedInstance", change.instance);
+    binding.insert("expectedProfile", change.profile);
     auto entry = std::make_shared<Launch>(std::move(target), std::move(root), key, request.value("binary").toString(),
-                                          change.record->id, change.args, limit, duration);
+                                          change.record->id, binding, limit, duration);
     entries.insert(key, entry);
     change.record->attachLaunch([entry] { return entry->snapshot(); });
     if (retained) retained(entry);
@@ -233,6 +237,29 @@ QFuture<QJsonObject> Registry::read(const QString& boot, const QStringList& pend
                            {"busy", busy}, {"serverBootId", boot}};
     });
 }
+// A loader can exit while the game is still running. Never reduce a missing
+// handle or a failed wait to "idle", even when a process scan was empty.
+QJsonValue Launch::active() const {
+    QMutexLocker guard(&lock);
+    auto state = root.alive();
+    for (const auto& child : children) {
+        if (state == true) return true;
+        const auto alive = child.alive();
+        if (alive != false) state = alive;
+    }
+    return state;
+}
+
+QJsonValue Registry::active() const {
+    QJsonValue state = false;
+    for (const auto& entry : entries) {
+        const auto alive = entry->active();
+        if (alive == true) return true;
+        if (alive != false) state = QJsonValue::Null;
+    }
+    return state;
+}
+
 bool Registry::owns(quint32 pid, const QJsonObject& body) const {
     if (body.contains("key")) {
         const auto pin = find(body.value("key").toString());

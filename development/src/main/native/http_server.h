@@ -12,7 +12,7 @@ struct Limits {
     static Limits from(const QJsonObject& http);
 };
 
-enum class Access { Full, Research };
+enum class Access { Full, Research, Observer };
 struct Request {
     QString path;
     // Query parameters are arrays of decoded strings, even if supplied once.
@@ -32,7 +32,7 @@ using Dispatch = std::function<QFuture<Reply>(const Request&)>;
 struct Settings {
     Limits limits;
     Catalog messages;
-    QByteArray token, researchToken;
+    QByteArray token, researchToken, observerToken;
     QMap<QString, Access> get, post;
     Dispatch dispatch;
 };

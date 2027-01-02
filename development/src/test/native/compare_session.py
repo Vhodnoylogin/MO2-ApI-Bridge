@@ -67,6 +67,8 @@ def check_session(port, token, profile):
     session = api(port, token, "/session?include=ping")
     assert session["ping"]["profile"] == api(port, token, "/ping")["profile"]
     assert session["ping"]["profile"] == profile
+    assert session["ping"]["researchActive"] is False
+    assert int(session["mo2CreationTimeText"]) > 0
     assert "ping" not in api(port, token, "/session")
     assert session["mutation"] is None and not session["mo2ClosePending"]
     assert api(port, token, "/events?after=0")["lost"]

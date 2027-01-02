@@ -46,6 +46,7 @@ public:
     void sortAfterExit(std::shared_ptr<watchdog::Files> files, const std::shared_ptr<process::Launch>& launch,
                        QMainWindow* main, std::function<bool()> unchanged);
     bool returning() const;
+    bool activeLaunch(const QString& lease, const QString& profile, const QString& record) const;
     bool owned() const { return bool(current); }
     bool reserved() const { return owned() || returning(); }
     QFuture<QJsonObject> read(const QJsonObject& query);

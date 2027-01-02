@@ -66,7 +66,7 @@ struct Service::Assignment {
     QJsonObject order, originalOrder, checks;
     Proof proof;
     std::optional<LaunchedPluginList> pluginList;
-    QString gameListDigest;
+    QString gameListDigest, launchOperation;
     std::shared_ptr<process::Launch> launch;
     std::optional<Deployment> deployment;
     QJsonObject sortReceipt;
@@ -89,6 +89,7 @@ QJsonObject Service::status(const Ticket& ticket, QString state, QJsonObject evi
     if (ticket) {
         row = ticket->request.lease.identity(ticket->before);
         row.insert("originalProfile", ticket->before.profile);
+        if (!ticket->launchOperation.isEmpty()) row.insert("launchOperationId", ticket->launchOperation);
         row.insert("testProfile", ticket->profile.name);
     }
     row.insert("profile", ui.profile());
@@ -524,6 +525,12 @@ Future Service::apply(const Change& change) {
     } catch (...) { return done(blocked({}, reason(), false)); }
 }
 
+bool Service::activeLaunch(const QString& lease, const QString& profile, const QString& record) const {
+    return current && current->confirmed && current->fault.isEmpty() && current->launch &&
+           current->request.lease.id == lease && current->profile.name == profile &&
+           ui.profile() == profile && current->launch->records(record);
+}
+
 bool Service::returning() const { return sorting || (current && current->launch); }
 
 struct Service::Sorting {
@@ -627,9 +634,10 @@ void Service::watch(const std::shared_ptr<Sorting>& job) {
 void Service::noteDispatch(const Change& change, const std::shared_ptr<process::Launch>& launch) noexcept {
     auto ticket = current;
     if (!ticket || !ticket->confirmed || change.args.value("leaseId") != ticket->request.lease.id) return;
+    ticket->launchOperation = change.args.value("operationId").toString();
     ticket->profile.noteDispatch();
     if (ticket->profile.ownedSaves)
-        ticket->profile.ownedSaves->dispatched(change.args.value("operationId").toString());
+        ticket->profile.ownedSaves->dispatched(ticket->launchOperation);
     const bool deployed = !ticket->proof.winners.isEmpty();
     // Also observe passive launches. Skyrim can rewrite the private list
     // even when there are no root files or staged settings to return.
@@ -749,7 +757,8 @@ Future Service::authorize(const Change& change, const QJsonObject& request) {
 QJsonObject Service::waiting(const Ticket& ticket, const QJsonObject& observation) const {
     if (!ticket->fault.isEmpty() || ui.profile() != ticket->profile.name)
         return blocked(ticket, "The save lease needs recovery", true);
-    const bool running = (!sorting || sorting->deadline.isForever()) && !ui.idle();
+    const bool running = ticket->launch ? ticket->launch->active() == true :
+                         (!sorting || sorting->deadline.isForever()) && !ui.idle();
     const bool restoring = !running && returning();
     const auto phase = running ? "running" : restoring ? "restoring" : "awaitingCheckpoint";
     auto saves = observation.isEmpty() ? ticket->profile.ownedSaves->receipt() : observation;
@@ -864,6 +873,7 @@ Future Service::read(const QJsonObject& query) {
     }
     const auto ticket = current;
     if (ticket->profile.ownedSaves && ticket->profile.ownedSaves->pending()) return done(waiting(ticket));
+    if (ticket->launch && ticket->launch->active() == true) return done(status(ticket, "running"));
     if (returning()) {
         auto out = status(ticket, "restoring");
         out.insert("reason", "deploymentReturnPending");

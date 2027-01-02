@@ -208,6 +208,8 @@ quint16 Listener::open(quint16 first, int attempts) {
 quint16 Server::start(Settings settings, quint16 first, int attempts) {
     const auto& limits = settings.limits;
     if (context || !settings.dispatch || settings.token.isEmpty() || settings.token == settings.researchToken ||
+        (!settings.observerToken.isEmpty() && (settings.token == settings.observerToken ||
+                                               settings.researchToken == settings.observerToken)) ||
         limits.maxHandlers <= 0 || limits.maxBodyBytes <= 0 || limits.headerMs <= 0 || limits.bodyMs <= 0) return 0;
     auto* listener = new Listener(std::move(settings));
     context = listener;

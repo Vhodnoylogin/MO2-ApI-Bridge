@@ -22,7 +22,7 @@ class HostController final : public QObject {
     std::unique_ptr<process::Registry> launches;
     std::unique_ptr<Session> session;
     QFuture<QJsonObject> run(const Change& change, int timeout);
-    Credential full, research;
+    Credential full, research, observer;
     int port = 0;
     bool quitting = false;
     Host bind(const HostConfig& config);
