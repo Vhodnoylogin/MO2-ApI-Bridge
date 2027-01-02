@@ -1,6 +1,6 @@
 # MO2 ApI Bridge
 
-[Русский](README.ru.md) · [HTTP API](development/docs/native-api.md) · [Research](development/docs/native/RESEARCH.md) · [SDK](development/src/test/native/README.md)
+[Русский](README.ru.md) · [HTTP API](development/src/main/plugin_mo2aibridge/API.md) · [AI agent guide](development/src/main/plugin_mo2aibridge/AGENTS.md) · [Research](development/docs/native/RESEARCH.md) · [SDK](development/src/test/native/README.md)
 
 A Windows plugin that connects scripts and AI agents to Mod Organizer 2. [Download the latest published release](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest) · [3.0.0 changes](development/docs/releases/3.0.0.md)
 
