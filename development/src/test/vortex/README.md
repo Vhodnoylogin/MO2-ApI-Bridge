@@ -41,7 +41,8 @@ not use a running manager.
 Reserve an idle window with the other users of the computer. Keep Vortex,
 MO2, SteamVR, games and launch automation closed. Do not use an MO2 launch
 ticket to start Vortex. Use a new direct child of `target` for each run.
-The observed game paths are read-only comparison inputs. The actual game
+The observed game paths are read-only comparison inputs. Use
+`--observe-tree` to include an additional personal staging directory. The game
 directory in this fixture is a new synthetic tree with inert identification
 files and a tiny plugin. Never substitute a real game for the fixture.
 
@@ -50,15 +51,18 @@ files and a tiny plugin. Never substitute a real game for the fixture.
 Repeat with `skyrimvr` and a new directory. The test checks the host binary
 versions, sets up fresh Vortex state, verifies the extension payload against
 the ZIP, and uses a separate test-only extension to deploy three fixture mods
-with the real hard-link activator. The third mod stays disabled. A second
-deployment disables the first winner. The test invokes the product's public
+with the real hard-link activator. The third mod stays disabled. The driver
+requests an explicit position for
+`Example.esp` through Vortex's `set-plugin-list` event and checks that Research
+detects its absent master. A second deployment disables the first winner.
+The test invokes the product's public
 inspection event between deployments, compares the report with the staged
 bytes and hard links, and requests normal exit from the private Vortex.
 
 The setup activity suppresses Vortex's application of game settings during
 deployment. Existing personal settings files are held read-only. This test
 does not cover INI baking, game launch, user interface clicks or account login.
-Check both observation records and the final comparison of personal data,
+Check all observation records and the final comparison of personal data,
 game trees and NXM registration. Inspect a failure before removing the
 fixture. Once Vortex has exited and checks pass, remove only the new private
 test directory. The fixture and driver never enter an installable archive.
