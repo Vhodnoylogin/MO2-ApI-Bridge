@@ -1,7 +1,8 @@
 // Exercise Session, Operations and the production environment state machine
-// without a manager. Only explicit --model mode runs two compiled test probes.
+// without a manager. Only explicit model modes start two compiled test probes.
 // Neither the program paths nor arguments can be supplied by an HTTP caller.
 #include "environment_service.h"
+#include "skyrim_executables.h"
 #include "download_channel.h"
 #include "download_state.h"
 #include <QMutex>
@@ -66,7 +67,7 @@ struct Model {
     Layout layout;
     QString temporary;
     QJsonObject selectedOrder;
-    explicit Model(const QString& root, bool vr) {
+    explicit Model(const QString& root, bool vr, bool isolated) {
         auto& h = layout;
         h.instance = identifier();
         h.boot = identifier();
@@ -81,8 +82,10 @@ struct Model {
         for (const auto& folder : {h.game, h.mods, h.profiles, h.plugins, h.overwrite})
             require(QDir().mkpath(folder), "Directory not created");
         put(h.hostExe, "inert");
-        put(join(h.game, vr ? "SkyrimVR.exe" : "SkyrimSE.exe"), "inert");
-        const auto loader = join(h.game, vr ? "sksevr_loader.exe" : "skse64_loader.exe");
+        const auto& images = vr ? skyrim::VR : skyrim::SE;
+        put(join(h.game, images.game), "inert");
+        h.loaderName = isolated ? "bridge-loader-probe.exe" : images.loader;
+        const auto loader = join(h.game, h.loaderName);
         put(loader, "inert");
         if (vr) put(join(h.game, "openvr_api.dll"), "test-hardware");
         h.menu.game = h.game;
@@ -230,15 +233,18 @@ struct Model {
 int run(QCoreApplication& app) {
     const auto args = app.arguments();
     std::string line;
-    const bool proof = args.size() == 4 && args.at(3) == "--model";
+    // Keep --model for explicit queue integration. The ordinary build must
+    // never advertise a probe as a game loader to an unrelated live queue.
+    const bool isolated = args.size() == 4 && args.at(3) == "--probe-model";
+    const bool proof = isolated || (args.size() == 4 && args.at(3) == "--model");
     if ((!proof && args.size() != 3) || !std::getline(std::cin, line)) return 2;
     const auto input = QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();
     QTemporaryDir work(QDir::currentPath() + "/env-session-XXXXXX");
     require(work.isValid(), "Missing staging directory");
-    Model model(research::localPath(work.path()), args.at(2) == "vr");
+    Model model(research::localPath(work.path()), args.at(2) == "vr", isolated);
     if (proof) model.layout.instance = profilesIdentity(model.layout.profiles);
     const auto helpers = research::localPath(app.applicationDirPath());
-    const auto loader = join(model.layout.game, args.at(2) == "vr" ? "sksevr_loader.exe" : "skse64_loader.exe");
+    const auto loader = join(model.layout.game, model.layout.loaderName);
     const auto child = join(model.layout.game, "bridge-probe.exe");
     const auto probe = join(helpers, "process_probe.exe"), descendant = join(helpers, "bridge-probe.exe");
     if (proof) {

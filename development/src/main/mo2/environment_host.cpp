@@ -1,4 +1,5 @@
 #include "environment_host.h"
+#include "skyrim_executables.h"
 #include "host_signals.h"
 #include "host_config.h"
 #include "profile_actions.h"
@@ -84,6 +85,8 @@ Layout capture(MOBase::IOrganizer& host, QMainWindow* window, const QString& ins
     layout.boot = boot;
     layout.profile = host.profileName();
     layout.gameId = game->gameShortName();
+    if (layout.gameId == "SkyrimSE") layout.loaderName = skyrim::SE.loader;
+    if (layout.gameId == "SkyrimVR") layout.loaderName = skyrim::VR.loader;
     layout.version = game->gameVersion();
     layout.profiles = roots.value("profiles").toString();
     layout.mods = roots.value("mods").toString();

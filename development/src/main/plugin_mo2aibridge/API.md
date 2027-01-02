@@ -791,7 +791,10 @@ covers a pending, failed, stale or unbound launch. HTTP 400 covers malformed
 selectors or a mismatched instance or boot. Neither grants control.
 
 * Require `launch.process` to identify the expected loader with
+  `role="loader"`, its exact absolute image path and
   `evidence="startApplicationHandle"`. The loader may already have exited.
+  A tool whose name starts with `skse` or a matching filename in another
+  directory does not qualify. Check the process identity independently.
   Require exactly one matching `launch.gameChildren` entry with
   `role="game"`, `evidence="parentChain"`, `alive=true`, and
   `launch.gameAlive=true`. Match PID, `creationTimeText` and absolute

@@ -1,4 +1,5 @@
 #include "environment_input.h"
+#include "skyrim_executables.h"
 #include "text.h"
 #include <QDir>
 #include <QRegularExpression>
@@ -10,7 +11,7 @@ using namespace research;
 
 constexpr auto Package = "b1c2ae18837b625016a125d7e8897d6f7b73016bef6d64ddd398c7643b898e9f";
 constexpr auto StockOpenVr = "d079238dae5a1cbfbcba014b644ad550a5c8c088007097a463a94b6ad6f7e184";
-const QStringList VrBundle{"sksevr_loader.exe", "sksevr_1_4_15.dll", "sksevr_steam_loader.dll"};
+const QStringList VrBundle{skyrim::VR.loader, "sksevr_1_4_15.dll", "sksevr_steam_loader.dll"};
 
 QString gameCache(QString directory, const QString& game) {
     auto folder = game;
@@ -167,8 +168,9 @@ QJsonObject verifyVr(const Layout& host, const Lease& lease, const Winners& plan
 
 Proof inspect(const Layout& host, const Lease& lease) {
     require(host.gameId == (lease.vr() ? "SkyrimVR" : "SkyrimSE"), "Runtime and game do not match");
-    const auto game = join(host.game, lease.vr() ? "SkyrimVR.exe" : "SkyrimSE.exe");
-    const auto loaderName = lease.vr() ? "sksevr_loader.exe" : "skse64_loader.exe";
+    const auto game = join(host.game, lease.vr() ? skyrim::VR.game : skyrim::SE.game);
+    const auto& loaderName = host.loaderName;
+    require(!loaderName.isEmpty(), "No loader for this game");
     Proof proof;
     proof.loader = join(host.game, loaderName);
     const auto source = orderFiles(host, lease.source), current = orderFiles(host, host.profile);

@@ -1,4 +1,5 @@
 #include "launch_registry.h"
+#include "skyrim_executables.h"
 #include <QDir>
 #include <QCoreApplication>
 #include <QFileInfo>
@@ -6,16 +7,19 @@
 
 namespace bridge::process {
 namespace {
-const QMap<QString, QString> loaders{{"skyrim.exe", "skse_loader.exe"},
-    {"skyrimse.exe", "skse64_loader.exe"}, {"skyrimvr.exe", "sksevr_loader.exe"}};
+QString loaderFor(const QString& game) {
+    for (const auto& entry : {skyrim::LE, skyrim::SE, skyrim::VR})
+        if (!game.compare(entry.game, Qt::CaseInsensitive)) return entry.loader;
+    return {};
+}
 
 QString imageName(const QString& path) { return QFileInfo(path).fileName().toLower(); }
 QJsonValue optional(const QJsonObject& row, const QString& key) {
     return row.contains(key) ? row.value(key) : QJsonValue::Null;
 }
 Reference classify(Reference pin, const Target& target) {
-    const auto name = imageName(pin.identity.path);
-    pin.role = name.startsWith("skse") ? "loader" : name == target.game ? "game" : "tool";
+    pin.role = target.role(pin.identity.path);
+    if (pin.role.isEmpty()) pin.role = "tool";
     return pin;
 }
 
@@ -56,7 +60,7 @@ struct Wait final {
 };
 }
 
-Target::Target(QString binary, const QString& directory) : game(imageName(binary)), loader(loaders.value(game)) {
+Target::Target(QString binary, const QString& directory) : game(imageName(binary)), loader(loaderFor(game)) {
     if (game.isEmpty()) return;
     if (loader.isEmpty()) images.insert(game, {});
     else if (QDir::isAbsolutePath(directory))

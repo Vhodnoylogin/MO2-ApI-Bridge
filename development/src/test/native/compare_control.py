@@ -23,10 +23,12 @@ SELECTION = dict(enabledMods=['Основа', 'Выбрано'], enabledPlugins=
 
 
 @contextmanager
-def running(exe, edition, *, observer=None):
+def running(exe, edition, *, observer=None, probe_loader=False):
     token, limited = token_hex(16), token_hex(16)
     with TemporaryDirectory(dir=exe.parent, prefix='env-http-') as sandbox:
-        args = [exe, LOCALE, edition] + (['--model'] if observer else [])
+        args = [exe, LOCALE, edition]
+        if observer:
+            args.append('--probe-model' if probe_loader else '--model')
         with subprocess.Popen(args, cwd=sandbox, stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE) as proc:
             ok = False

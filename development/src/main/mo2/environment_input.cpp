@@ -11,7 +11,8 @@
 namespace bridge::environment {
 bool Layout::sameHost(const Layout& b) const {
     return instance == b.instance && boot == b.boot && profile == b.profile && profiles == b.profiles &&
-        game == b.game && gameId == b.gameId && version == b.version && plugins == b.plugins &&
+        game == b.game && gameId == b.gameId && loaderName == b.loaderName &&
+        version == b.version && plugins == b.plugins &&
         hostExe == b.hostExe && mods == b.mods && overwrite == b.overwrite && managers == b.managers &&
         enabled == b.enabled && menu.settings == b.menu.settings && menu.menu == b.menu.menu && menu.recent == b.menu.recent;
 }

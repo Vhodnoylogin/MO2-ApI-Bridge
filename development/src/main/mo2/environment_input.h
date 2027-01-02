@@ -14,6 +14,7 @@ inline constexpr auto Watchdog = "FileWatchdog";
 struct Layout {
     QString instance, boot, profile, profiles, game, gameId, version;
     QString plugins, hostExe, mods, overwrite;
+    QString loaderName; // fixed by the adapter before sampling the program menu
     QJsonObject managers;
     QStringList enabled; // preserve the organizer priority order in sameHost()
     programs::Sample menu;

@@ -35,8 +35,19 @@ int main(int argc, char** argv) {
     if (!verify(rows, roots, kids).isEmpty()) return 5;
     kids.remove(20);
     if (!verify(rows, roots, kids).isEmpty()) return 6;
-    for (const auto& image : {"SkyrimVR.exe", "SkyrimSE.exe", "Skyrim.exe"}) {
+    for (const auto& [image, loader] : {qMakePair(QString("SkyrimVR.exe"), QString("sksevr_loader.exe")),
+                                       qMakePair(QString("SkyrimSE.exe"), QString("skse64_loader.exe")),
+                                       qMakePair(QString("Skyrim.exe"), QString("skse_loader.exe"))}) {
         const Target target(image, dir);
+        if (target.loader != loader) return 25;
+        const auto role = [&](const QString& file) {
+            Reference pin;
+            pin.identity.path = QDir::toNativeSeparators(dir + "/" + file);
+            return Launch(target, pin, "probe:p1", file, "probe:r", {}, 1, 5000).root.role;
+        };
+        if (role(loader.toUpper()) != "loader" || role(image) != "game" ||
+            role("skse-tools.exe") != "tool" || role("other/" + loader) != "tool" ||
+            role("other/" + image) != "tool") return 26;
         const auto path = QDir::toNativeSeparators(dir + "/" + target.loader);
         if (target.role(path) != "loader" || !target.role(path + ".old").isEmpty() ||
             !target.role(QDir::toNativeSeparators(dir + "/other/" + target.loader)).isEmpty() ||
@@ -96,6 +107,7 @@ int main(int argc, char** argv) {
     pair.refresh();
     const auto family = pair.snapshot();
     if (pair.active() != true || family.value("gameAlive") != true || pair.confirmedExit(true) != 0 || !pair.watching()) return 20;
+    if (family.value("process").toObject().value("role") != "loader") return 27;
     if (pair.exitedGame().known() || sample.exitedGame().known()) return 22;
     QDeadlineTimer timeout(5000);
     while (!timeout.hasExpired() && pair.confirmedExit() == 0) Sleep(20);
@@ -108,5 +120,5 @@ int main(int argc, char** argv) {
         family.value("process").toObject().value("creationTimeText") != QString::number(parent.identity.born)) return 24;
     if (end <= parent.observe().exited || game.value("exitTime").toInteger() != end ||
         game.value("evidence") != "parentChain" || game.value("exit") != 28 || pair.watching()) return 21;
-    std::cout << "Process links, path, birth, retained child, loader-first exit and sort boundary OK\n";
+    std::cout << "Process roles by image and path, birth, retained child, loader-first exit and sort boundary OK\n";
 }
