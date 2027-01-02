@@ -10,13 +10,15 @@ $previous = $env:TEMP, $env:TMP
 Push-Location $out
 try {
     $env:TEMP = $env:TMP = $out.FullName
+    & $Python -I -B "$PSScriptRoot/../src/test/native/check_modules.py" vortex
+    if ($LASTEXITCODE) { throw 'Module boundary check failed' }
     . "$PSScriptRoot/research_common.ps1"
-    $units = @('main','rules','files','deployment')
+    $units = @('main','rules','files','deployment','viewer')
     $files = $units.ForEach({"$src\$_.cpp"})
     $objects = $units.ForEach({"$_.obj"})
     cl.exe @flags @includes /MP4 /c @files
     if ($LASTEXITCODE) { throw 'Vortex Bridge compilation failed' }
-    link.exe @link /out:vortex-bridge.exe @objects
+    link.exe @link /out:vortex-bridge.exe @objects user32.lib gdi32.lib comdlg32.lib comctl32.lib
     if ($LASTEXITCODE) { throw 'Vortex Bridge link failed' }
     Copy-Item -LiteralPath "$qt/bin/Qt6Core.dll" -Destination .
     & .\vortex-bridge.exe --help

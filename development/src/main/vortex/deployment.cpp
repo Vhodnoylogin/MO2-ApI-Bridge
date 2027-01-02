@@ -150,6 +150,11 @@ void Deployment::resolve(const QString& key, const Row& row) {
     }
     const auto prediction = rules.prediction(active);
     const auto predicted = prediction.value("winner").toString();
+    // Vortex 2.9.1 LinkingDeployment writes the directory walker's
+    // integer seconds times 1000. Also accept exact millisecond manifests.
+    const auto deployedMs = file ? unixNanoseconds(file->stamp.modified) / 1000000 : -1;
+    const bool timeMatches = row.time >= 0 && deployedMs >= 0 &&
+        (row.time == deployedMs || row.time == (deployedMs / 1000) * 1000);
     QString status = row.problem;
     if (status.isEmpty()) {
         if (!row.declared) {
@@ -161,7 +166,7 @@ void Deployment::resolve(const QString& key, const Row& row) {
         else if (!matched) status = "modified";
         else if (input.value("method") != "hardlink_activator") status = "unsupportedMethod";
         else if (!linked) status = "detached";
-        else if (row.time < 0 || qAbs(unixNanoseconds(file->stamp.modified) / 1000000 - row.time) > 1)
+        else if (!timeMatches)
             status = "timestampChanged";
         else if (input.value("pending") != false) status = "pending";
         else if (!predicted.isEmpty() && predicted != row.expected) status = "ruleMismatch";

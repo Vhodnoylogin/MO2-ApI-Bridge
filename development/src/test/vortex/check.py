@@ -147,7 +147,12 @@ def exercise(home, game, exe, worker):
     test('redirected',lambda v:item(v).update(redirected=True))
     test('unknownSource',lambda v:item(v).update(source='other'))
     test('undeclared',lambda v:manifest(v).update(files=[]))
-    test('timestampChanged',lambda v:item(v).update(time=0))
+    stamp = item(msg)['time']
+    item(msg)['time'] = stamp // 1000 * 1000
+    assert selected(run(exe,msg))['winner']=='Higher'
+    test('timestampChanged',lambda v:item(v).update(time=(stamp//1000-1)*1000))
+    test('timestampChanged',lambda v:item(v).update(time=stamp+1))
+    item(msg)['time'] = stamp
     test('ambiguousManifest',lambda v:manifest(v)['files'].append(item(v)))
     for invalid in ('../outside','C:\\outside','NUL','x:ads','a//b','x/..','x.',''):
         changed = copy.deepcopy(msg)
