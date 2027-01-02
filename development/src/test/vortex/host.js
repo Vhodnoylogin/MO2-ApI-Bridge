@@ -26,13 +26,15 @@ const sha=chunk=>createHash('sha256').update(chunk).digest('hex');
 async function exercise(dir) {
     const game=path.join(dir,'game'), data=path.join(game,'Data');
     const user=path.join(dir,'UserData'), staging=path.join(dir,'Mods');
-    const original=path.join(dir,'old-location');
+    const original=path.join(dir,'old-location'), roaming=path.join(dir,'old-user-data');
     const dest=path.join(data,mesh), source=path.join(staging,mod.installationPath,mesh);
     const apiFolder=path.join(dir,'node_modules/vortex-api');
     const ext=path.join(dir,'extension');
     for (const folder of [path.dirname(dest),path.dirname(source),user,apiFolder])
         await fs.mkdir(folder,{recursive:true});
     await fs.symlink(staging,original,'junction');
+    await fs.symlink(user,roaming,'junction');
+    let userPath=roaming;
     await fs.cp(archive,ext,{recursive:true});
     const image=path.join(ext,'bin/vortex-bridge.exe');
     await fs.writeFile(path.join(apiFolder,'index.js'),"module.exports=globalThis.host;");
@@ -55,7 +57,7 @@ async function exercise(dir) {
     const events=new EventEmitter();
     const notifications=[];
     let result,action;
-    const api={events,store:{getState:()=>state},getPath:key=>{assert.equal(key,'userData');return user;},
+    const api={events,store:{getState:()=>state},getPath:key=>{assert.equal(key,'userData');return userPath;},
         showDialog:async(kind,title,body)=>{assert.equal(kind,'info');result=body.text;return {action:'Close'};},
         onAsync:(key,fn)=>events.on(key,fn), sendNotification:m=>notifications.push(m)};
     const ctx={api,once:cb=>cb(),registerAction:(section,id,icon,opts,t,cb)=>{
@@ -69,6 +71,9 @@ async function exercise(dir) {
     await action();
     assert.deepEqual(notifications,[]);
     assert.ok(result.includes(latest));
+    const alias=path.join(roaming,'VortexBridge','latest.json');
+    assert.equal(await fs.realpath(alias),latest);
+    userPath=user; // subsequent inspections use the physical location
     const first=JSON.parse(await fs.readFile(latest));
     assert.equal(first.files[0].winner,'Example');
     assert.equal(first.managerRechecked,true);
@@ -100,16 +105,19 @@ async function exercise(dir) {
     assert.equal(changed.plugins[0].index,7);
     assert.equal(changed.pluginOrder.complete,false);
     assert.deepEqual(await fs.readdir(path.dirname(latest)),['latest.json']);
+    assert.deepEqual(JSON.parse(await fs.readFile(alias)),changed);
     assert.equal((await fs.readFile(dest,'utf8')),'external');
     assert.equal((await fs.readFile(source,'utf8')),'example');
     assert.deepEqual(JSON.parse(await fs.readFile(tag)),manifest);
-    console.log('Real worker, CLI, host action, stale reads, relocated staging, external edit and output ownership OK');
+    console.log('Real worker, CLI, host action, stale reads, relocated user data and staging, external edit and output ownership OK');
 }
 (async()=>{
     const dir=await fs.mkdtemp(path.resolve(__dirname,'../../../../target/host-check-'));
     try {await exercise(dir);}
     finally {
-        await fs.rm(path.join(dir,'old-location'),{force:true});
+        assert.equal(await fs.realpath(dir),dir);
+        for (const name of ['old-location','old-user-data'])
+            await fs.rm(path.join(dir,name),{force:true});
         await fs.rm(dir,{recursive:true,force:true});
     }
 })().catch(e=>{console.error(e);process.exitCode=1;});

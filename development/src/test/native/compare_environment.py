@@ -59,6 +59,23 @@ def fixtures(exe, root):
     ok = inspect(*args)
     assert 'error' not in ok, ok
     assert ok['rootBuilder']['mode'] == 'deployed' and ok['loader']['sha256'] == sha256(b'skse').hexdigest()
+    # Registering the SKSE title cannot make a foreign image a trusted loader.
+    # Only data files are seeded here, never a runnable launcher or game.
+    (game/'SkyrimVR.exe').write_bytes(b'vr')
+    (game/'openvr_api.dll').write_bytes(b'hardware')
+    for runtime, filename in [('se','skse64_loader.exe'), ('vr-hardware','sksevr_loader.exe')]:
+        allowed = game/filename
+        for candidate in (allowed, game/'skse-tools.exe', game/'bridge-loader-probe.exe', base/filename):
+            candidate.write_bytes(b'skse')
+            (base/'ModOrganizer.ini').write_text(menu.replace(loader.as_posix(), candidate.as_posix()), encoding='utf8')
+            result = inspect(*args, runtime)
+            if candidate == allowed:
+                assert 'error' not in result and Path(result['loader']['source']) == allowed
+            else:
+                assert 'Unexpected SKSE registration' in result.get('error',''), result
+                candidate.unlink()
+    print('SE and VR loader image paths checked, same title and same bytes elsewhere refused')
+    (base/'ModOrganizer.ini').write_text(menu, encoding='utf8')
     assert 'error' in inspect(*args, source='../other')
     assert 'error' in inspect(*args, managers={'RootBuilder':True})
     assert 'error' in inspect(*args, managers={'RootDNA':True})

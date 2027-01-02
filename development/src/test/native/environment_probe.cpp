@@ -1,4 +1,5 @@
 #include "environment_input.h"
+#include "skyrim_executables.h"
 #include "host_files.h"
 #include <QCoreApplication>
 #include <QJsonDocument>
@@ -17,6 +18,7 @@ QJsonObject check(const QJsonObject& request) {
     Layout layout;
     layout.game = research::localPath(request.value("game").toString());
     layout.gameId = lease.vr() ? "SkyrimVR" : "SkyrimSE";
+    layout.loaderName = lease.vr() ? bridge::skyrim::VR.loader : bridge::skyrim::SE.loader;
     layout.profiles = join(base, "profiles");
     layout.profile = profile;
     layout.hostExe = join(base, "ModOrganizer.exe");

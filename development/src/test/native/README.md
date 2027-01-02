@@ -408,7 +408,10 @@ client ID. It checks a restart and save receipt, then uses the three JSON
 examples from the [API manual](../../../src/main/plugin_mo2aibridge/API.md) for a separate
 lease without saves. Six launches across SE and hardware-mode VR use
 real Windows processes as stand-ins. No game, manager, headset, real
-download, shared queue or Autotest client is needed.
+download, shared queue or Autotest client is needed. The normal build selects
+`--probe-model`. Its only loader is `bridge-loader-probe.exe`, so the probe
+cannot be mistaken for a running SKSE loader by a separate launch queue.
+The check verifies both the seeded image and the observed process paths.
 
 To include the third mode, pass `-StockOpenVR` with the path to the original
 `openvr_api.dll` to `native_bundle.ps1` or `native_probe.ps1`. The test
@@ -428,7 +431,12 @@ For an isolated C++ queue, copy `environment_server.exe`, `process_probe.exe`,
 `bridge-probe.exe` and the Bridge `locale` folder into a private test directory.
 Only there, a compiled test peer may replace `bridge-probe.exe`. Start the
 server in that directory with the arguments `locale se --model` or
-`locale vr --model`. Use a private stdin pipe to supply one JSON line with
+`locale vr --model`. Use this explicit integration mode only during an
+exclusive test window. The external queue requires the actual loader
+filename and path. An unrelated live queue can see this probe and block.
+The Python helper uses this mode for `running(..., observer=token)`.
+Pass `probe_loader=True` for standalone checks.
+Use a private stdin pipe to supply one JSON line with
 independent random strings for `token`, `read` and `observer`. Keep the pipe
 open. Read the decimal loopback port from the first line of stdout.
 Pass only observer access to the queue. The child needs no Bridge token.

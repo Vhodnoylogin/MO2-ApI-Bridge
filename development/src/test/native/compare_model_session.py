@@ -60,7 +60,11 @@ def wait(sample, timeout=12):
 def exercise(exe, runtime, stock=None):
     edition = 'se' if runtime == 'se' else 'vr'
     observer = 'observer-' + token_hex(16)
-    with running(exe, edition, observer=observer) as (api, port, token, first, profiles):
+    with running(exe, edition, observer=observer, probe_loader=True) as (api, port, token, first, profiles):
+        # Refuse before any /run if an older or misplaced host seeded real loader names.
+        parent = profiles.parent/'game/bridge-loader-probe.exe'
+        assert parent.read_bytes() == (exe.parent/'process_probe.exe').read_bytes()
+        assert not list(parent.parent.glob('skse*_loader.exe'))
         if runtime == 'vr-virtual':
             data = stock.read_bytes()
             assert digest(data) == STOCK
@@ -206,6 +210,7 @@ def exercise(exe, runtime, stock=None):
             loader = evidence['process']
             game, = evidence['gameChildren']
             assert loader['role'] == 'loader' and loader['evidence'] == 'startApplicationHandle'
+            assert Path(loader['path']) == parent
             assert loader['creationTimeText'] == str(loader['creationTime'])
             assert game['role'] == 'game' and game['evidence'] == 'parentChain' and game['alive']
             assert game['parentPid'] == loader['pid'] and game['creationTimeText'] == birth(game['pid'])
@@ -271,6 +276,7 @@ def exercise(exe, runtime, stock=None):
         assert record['launch']['leaseId'] == next_lease and record['launch']['profile'] == next_profile
         selector = dict(base, leaseId=next_lease, expectedProfile=next_profile, operationId=action['operationId'])
         url = 'launch/status?' + urlencode(selector)
+        assert Path(record['launch']['process']['path']) == parent
         child, = wait(lambda: observe(url)['launch']['gameChildren'])
         assert child['alive'] and child['creationTimeText'] == birth(child['pid'])
         assert wait(lambda: api('environment')['state'] == 'running')
