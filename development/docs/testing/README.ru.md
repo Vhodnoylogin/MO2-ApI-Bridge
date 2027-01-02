@@ -4,6 +4,8 @@
 
 ## Нативные продукты 3.x
 
+[Результаты проверки 3.1.0](3.1.0.ru.md)
+
 [MO2 и Research](../../src/test/native/README.md) · [Vortex и сопоставление отчётов](../../src/test/vortex/README.md)
 
 ## Справочные проверки реализации 2.x на Python
