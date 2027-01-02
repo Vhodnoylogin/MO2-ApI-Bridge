@@ -19,5 +19,9 @@ modifications.
 The Research build checks the shared MO2 data conventions and generates
 constants from the [MIT-licensed reference readers](https://github.com/Vhodnoylogin/skyrim-autotest/tree/89cb7f04b64e154d04db3fc82c1ab5cacea35a3f/development/common/src/main/skyrim_autotest).
 Both projects use the same copyright and license text. No external testing
-client is required. The optional [7-Zip](https://www.7-zip.org/) console tool
-for archive operations is installed separately.
+client is required. Preflight dynamically uses the host's
+[MO2 Archive](https://github.com/ModOrganizer2/modorganizer-archive/tree/a13e224c17fb0f2210305cb3dcc442f25f2fd58c)
+and [7-Zip 24.05](https://github.com/ip7z/7zip/tree/fc662341e6f85da78ada0e443f6116b978f79f22)
+libraries. Neither DLL is redistributed. See the respective projects for
+their licenses and the 7-Zip restriction on use of unRAR code. The pinned
+C++ ABI check is in development/src/main/mo2/mo2_archive.cpp.

@@ -4,9 +4,18 @@
 #include <QCoreApplication>
 #include <QJsonDocument>
 #include <iostream>
+#include <Windows.h>
 
 using namespace bridge;
 int main(int argc, char** argv) {
+    // All preflight operations must succeed with no child process available.
+    // The job applies only to this disposable fixture, never to the host plugin.
+    const auto job = CreateJobObjectW(nullptr,nullptr);
+    JOBOBJECT_BASIC_LIMIT_INFORMATION limits{};
+    limits.LimitFlags = JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
+    limits.ActiveProcessLimit = 1;
+    if (!job || !SetInformationJobObject(job,JobObjectBasicLimitInformation,&limits,sizeof limits) ||
+        !AssignProcessToJobObject(job,GetCurrentProcess())) return 2;
     QCoreApplication app(argc, argv);
     if (argc != 2) return 1;
     const Catalog messages(QString::fromLocal8Bit(argv[1]));
@@ -16,12 +25,7 @@ int main(int argc, char** argv) {
         const auto body = QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();
         QJsonObject reply;
         try {
-            if (body.contains("listing")) {
-                const auto index = install::listing(body.value("listing").toString(),messages);
-                QJsonObject members;
-                for (auto i=index.members.cbegin();i!=index.members.cend();++i) members.insert(i.key(),i.value());
-                reply.insert("members",members);
-            } else if (body.contains("archive")) {
+            if (body.contains("archive")) {
                 const auto files = body.contains("files") ? install::mappings(body.value("files")) : QJsonArray{};
                 const auto archive = cache.inspect(body,body.value("discover").toBool(),files);
                 if (files.isEmpty()) reply = fomod::evaluate(archive.configs,archive.members,body.value("states").toObject(),

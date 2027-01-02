@@ -31,8 +31,8 @@ installation. Other MO2 plugins can still require the Python proxy.
 The [AI agent guide](AGENTS.md) explains how to handle an idle MO2 blocking
 a launch and when the owner's standing permission applies.
 See the [local HTTP manual](API.md) for permissions, operation receipts and
-features. The optional worker runs in a separate process. For file selection
-and archive inspection install [7-Zip x64](https://www.7-zip.org/download.html)
-or point `sevenZip` at a trusted installation of its console tool.
+features. The optional worker runs in a separate process. Archive inspection uses the
+archive.dll and 7z.dll shipped with MO2 2.5.2. No separate archiver is needed.
+If these components do not match the tested build, archive inspection stops.
 Interactive prompts, other plugins and programs launched from MO2 may still
 require attention. See [notices](NOTICE.md) and [license](LICENSE).

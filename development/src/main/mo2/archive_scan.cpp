@@ -2,13 +2,11 @@
 #include "runtime_paths.h"
 #include "guarded_file.h"
 #include "install_paths.h"
-#include "quiet_process.h"
+#include "mo2_archive.h"
 #include "request_values.h"
 #include "text.h"
 #include <QDir>
-#include <QFile>
 #include <QMutexLocker>
-#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <algorithm>
 
@@ -28,63 +26,6 @@ QString absoluteFile(QString path) {
     return childPath(localPath(path.left(qMax<qsizetype>(at,3))),path.mid(at + 1));
 }
 
-QString toolPath(const QJsonObject& config, const Catalog& messages) {
-    for (const auto& candidate : config.value("sevenZip").toArray()) {
-        const auto value = candidate.toString();
-        if (value.isEmpty()) continue;
-        const auto path = absoluteFile(value);
-        if (QFileInfo(path).isFile()) return path;
-    }
-    const auto found = QStandardPaths::findExecutable("7z.exe");
-    if (found.isEmpty()) failure(messages("err.no7z"));
-    return absoluteFile(found);
-}
-
-struct Tool {
-    QString path;
-    disk::ReadLock executable, library;
-    QString key;
-    Tool(const QJsonObject& config, const Catalog& messages, const QDeadlineTimer& deadline)
-        : path(toolPath(config,messages)), executable(path), library(dll()) {
-        if (executable.missing()) failure(messages("err.no7z"));
-        key = path + "\n" + verifiedDigest(path,files::stamp(path),deadline);
-        if (!library.missing()) key += verifiedDigest(dll(),files::stamp(dll()),deadline);
-    }
-    QString dll() const { return path.left(path.lastIndexOf('\\') + 1) + "7z.dll"; }
-};
-
-QString run(const Tool& tool, const QStringList& args, const QDeadlineTimer& timer, const Catalog& messages, int tail) {
-    QProcess process;
-    noConsole(process);
-    process.setWorkingDirectory(QFileInfo(tool.path).absolutePath());
-    process.setStandardInputFile(QProcess::nullDevice());
-    process.start(tool.path,args,QIODevice::ReadOnly);
-    if (!process.waitForStarted(int(timer.remainingTime()))) failure(messages("err.no7z"));
-    QByteArray output, errors;
-    const auto drain = [&] {
-        output.append(process.readAllStandardOutput());
-        errors.append(process.readAllStandardError());
-        if (output.size() > (64 << 20) || errors.size() > (1 << 20) || timer.hasExpired()) {
-            process.kill();
-            process.waitForFinished(5000);
-            failure("Archive tool timeout or output limit");
-        }
-    };
-    while (process.state() != QProcess::NotRunning) {
-        process.waitForReadyRead(int(qMin<qint64>(timer.remainingTime(),200)));
-        drain();
-    }
-    drain();
-    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
-        if (args.first() == "l") failure(messages("err.nativeInstall",{{"reason","archive-listing-failed"}}));
-        const auto detail = QString::fromUtf8(errors.isEmpty() ? output : errors).right(tail);
-        failure(messages("err.unpack",{{"detail",detail}}));
-    }
-    const auto text = research::utf8(output);
-    if (!text) invalid(messages("err.installFiles"));
-    return *text;
-}
-
 struct Payload {
     QString digest;
     qint64 bytes;
@@ -92,12 +33,10 @@ struct Payload {
 };
 
 struct Extraction {
-    const Tool& tool;
+    archives::Reader& reader;
     const Catalog& messages;
     const QDeadlineTimer& timer;
     const QJsonObject& settings;
-    const QString& archive;
-    int tail;
 
     QMap<QString,Payload> read(const Index& index, const QStringList& paths) const {
         const auto prefix = settings.value("unpackDirName").toString("mo2aibridge-unpack");
@@ -106,30 +45,25 @@ struct Extraction {
         QTemporaryDir scratch(QDir(root.path()).filePath(prefix + "-XXXXXX"));
         if (!scratch.isValid() || !QDir(scratch.path()).mkdir("files")) failure("Cannot create archive scratch directory");
         const auto dest = localPath(scratch.filePath("files"));
-        QFile list(scratch.filePath("paths.txt"));
-        if (!list.open(QIODevice::WriteOnly | QIODevice::NewOnly)) failure("Cannot write archive selection");
-        QSet<QString> wanted;
+        archives::Selection selected;
+        QMap<QString,QString> wanted;
         for (const auto& path : paths) {
-            const auto line = '"' + path.toUtf8() + "\"\n";
-            if (list.write(line) != line.size()) failure("Cannot write archive selection");
-            wanted.insert(path.toLower());
+            const auto leaf = QString::number(selected.size()) + ".bin";
+            selected.insert(path,leaf);
+            wanted.insert(leaf,path.toLower());
         }
-        if (!list.flush()) failure("Cannot write archive selection");
-        list.close();
         {
-            const disk::ReadLock lockedList(list.fileName());
             const research::LocalFolder lockedTarget(dest);
-            if (lockedList.missing() || !lockedTarget.exists()) failure("Archive selection changed");
-            run(tool,{"x","-spd","-scsUTF-8","-sccUTF-8","-o" + dest,"-y","-i@" + list.fileName(),"--",archive},
-                timer,messages,tail);
+            if (!lockedTarget.exists()) failure("Archive extraction target changed");
+            reader.extract(selected,dest);
         }
         const auto filesFound = disk::inventory(dest,{},1,true);
         if (filesFound.failures || filesFound.files.size() != wanted.size())
             failure(messages("err.nativeInstall",{{"reason","selected-extraction-inventory"}}));
         QMap<QString,Payload> hashes;
         for (const auto& entry : filesFound.files) {
-            const auto key = entry.toLower();
-            if (!wanted.remove(key)) failure(messages("err.nativeInstall",{{"reason","selected-extraction-inventory"}}));
+            const auto key = wanted.take(entry);
+            if (key.isEmpty()) failure(messages("err.nativeInstall",{{"reason","selected-extraction-inventory"}}));
             const auto path = absoluteFile(dest + "\\" + entry);
             disk::ReadLock lock(path);
             const auto stamp = files::stamp(path);
@@ -147,7 +81,7 @@ struct Extraction {
 }
 
 struct ArchiveCache::Entry {
-    QString archive, digest, tool;
+    QString archive, digest;
     research::FileStamp stamp;
     Index index;
     QMap<QString,Payload> hashes;
@@ -181,22 +115,20 @@ Archive ArchiveCache::inspect(const QJsonObject& body, bool discover, const QJso
     result.digest = verifiedDigest(result.path,result.stamp,timer);
     if (requireHash && expected != result.digest) invalid(messages("err.archiveHash"));
 
-    const Tool tool(settings,messages,timer);
-    const auto tail = std::clamp(settings.value("unpackErrorTail").toInt(300),1,65536);
-    const Extraction extract{tool,messages,timer,settings,result.path,tail};
     // Run on a worker. Serialize cache misses only for this session. Neither
     // a GUI callback nor a MO2 handle is held while waiting for the extractor.
     QMutexLocker guard(&mutex);
     if (timer.hasExpired()) failure("Archive wait timeout");
+    std::unique_ptr<archives::Reader> reader;
     auto cached = last;
     if (!cached || cached->archive != result.path || cached->digest != result.digest ||
-        cached->stamp != result.stamp || cached->tool != tool.key) {
+        cached->stamp != result.stamp) {
         cached = std::make_shared<Entry>();
         cached->archive = result.path;
         cached->digest = result.digest;
-        cached->tool = tool.key;
         cached->stamp = result.stamp;
-        cached->index = listing(run(tool,{"l","-slt","-sccUTF-8","--",result.path},timer,messages,tail),messages);
+        reader = openArchive(result.path,timer);
+        cached->index = listing(reader->entries());
     }
     const auto& index = cached->index;
     const auto selection = body.value("selection").toObject();
@@ -217,6 +149,8 @@ Archive ArchiveCache::inspect(const QJsonObject& body, bool discover, const QJso
         if (!cached->hashes.contains(key)) missing.append(index.members.value(key));
     if (!missing.isEmpty()) {
         std::sort(missing.begin(),missing.end());
+        if (!reader) reader = openArchive(result.path,timer);
+        const Extraction extract{*reader,messages,timer,settings};
         cached->hashes.insert(extract.read(index,missing));
         result.extracted = missing.size();
     }

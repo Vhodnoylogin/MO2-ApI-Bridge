@@ -3,8 +3,7 @@
 #include <Windows.h>
 
 namespace bridge {
-// Only for the private analysis worker and the noninteractive 7z console
-// process. MO2 launches and the user's configured programs are unaffected.
+// Only for the private analysis worker. User-requested programs keep their own UI.
 inline void noConsole(QProcess& process) {
     process.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args) {
         args->flags &= ~CREATE_NEW_CONSOLE;

@@ -22,7 +22,8 @@ def setting(node):
 
 
 values = setting(constants['DEFAULTS'])
-del values['researchPython']
+for legacy in ('researchPython', 'sevenZip', 'unpackErrorTail'):
+    values.pop(legacy, None)
 payload = json.dumps(values, indent=2, sort_keys=True, allow_nan=False)
 if ')bridge"' in payload:
     raise ValueError('Reserved raw string delimiter')

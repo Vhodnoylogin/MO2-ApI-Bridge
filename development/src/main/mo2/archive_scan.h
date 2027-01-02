@@ -1,5 +1,6 @@
 #pragma once
 #include "fomod.h"
+#include "archives/archive_reader.h"
 #include "host_files.h"
 #include <QMutex>
 
@@ -9,7 +10,7 @@ struct Index {
     QMap<QString,qint64> sizes;
     QStringList configs;
 };
-Index listing(QString text, const Catalog& messages);
+Index listing(const archives::Inventory& entries);
 QString localArchive(QString path, const Catalog& messages);
 
 struct Archive {

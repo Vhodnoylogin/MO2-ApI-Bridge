@@ -18,14 +18,6 @@ QJsonObject defaults() {
     auto config = QJsonDocument::fromJson(
 #include "native_defaults.inc"
     ).object();
-    QJsonArray paths;
-    for (const auto* name : {"ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"}) {
-        const auto dir = qEnvironmentVariable(name);
-        if (dir.isEmpty()) continue;
-        const auto path = QDir::toNativeSeparators(QDir(dir).filePath("7-Zip/7z.exe"));
-        if (!paths.contains(path)) paths.append(path);
-    }
-    config.insert("sevenZip", paths);
     return config;
 }
 

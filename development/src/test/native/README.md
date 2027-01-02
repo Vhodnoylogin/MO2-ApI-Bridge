@@ -31,6 +31,20 @@ Omit `--base` if the instance itself contains `profiles`, `mods` and
 finding order, completeness and the full set of saved profiles. It prints
 aggregate counts. Equal incomplete reports still need separate investigation.
 
+## Archive SDK headers
+
+Alongside uibase in the SDK root, check out the two public repositories below.
+The build reads headers only. Never copy these source trees to the user's MO2.
+
+    git clone https://github.com/ModOrganizer2/modorganizer-archive.git mo-archive-sdk
+    git -C mo-archive-sdk checkout --detach a13e224c17fb0f2210305cb3dcc442f25f2fd58c
+    git clone --depth 1 --branch 24.05 https://github.com/ip7z/7zip.git 7zip-sdk
+
+The latter revision is fc662341e6f85da78ada0e443f6116b978f79f22. MO2 Archive
+supplies the C++ extraction API. IInArchive supplies link, volume and encryption
+properties before extraction. The fixture uses copies of the two MO2 2.5.2 DLLs
+under target/native/dlls. Packaging still uses the build machine's console tool.
+
 ## Build both archives
 
 Run the following command in an x64 Visual Studio Developer PowerShell after

@@ -6,6 +6,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $qt = Join-Path (Resolve-Path $Sdk) '6.7.1/msvc2019_64'
+$archiveSdk = (Resolve-Path $Sdk).Path
 $ui = Join-Path (Resolve-Path $Sdk) 'uibase/src'
 $src = (Resolve-Path "$PSScriptRoot/../src/test/native").Path
 $hostDir = (Resolve-Path $Mo2).Path
@@ -36,14 +37,14 @@ try {
     $libs = @('/link',"/LIBPATH:$qt\lib",'Qt6Widgets.lib','Qt6Gui.lib','Qt6Core.lib','Qt6Concurrent.lib','uibase.lib')
     $native = "$src/../../main/mo2"
     $common = "$src/../../main/common"
-    $includes += @("-I$native","-I$common")
+    $includes += @("-I$native","-I$common","-I$archiveSdk","-I$archiveSdk\7zip-sdk\CPP")
     $sources = @('download_state','download_channel','download_monitor','research_job','local_input','organizer_read','vfs_export',
                  'catalog','http_input','http_server','operations','json_wire','main_jobs',
                  'research_api','research_selection','session','guarded_close','text',
                  'host_signals','host_controller','host_config','runtime_paths','module_context','research_window','research_details','organizer_lists','plugin_graph','host_files',
                  'mod_observation','mod_analysis','path_analysis','provenance','image_info','programs','program_settings','program_editor','request_values','window_info',
                  'profile_actions','change','order_evidence','plugin_markers','plugin_transitions','order_documents','plugin_actions','order_writer',
-                 'native_refresh','mod_actions','install_paths','mod_removal','remove_ui','fomod','fomod_files','fomod_xml','archive_listing','archive_scan','fomod_live',
+                 'native_refresh','mod_actions','install_paths','mod_removal','remove_ui','fomod','fomod_files','fomod_xml','archive_listing','archive_properties','mo2_archive','archive_scan','fomod_live',
                  'install_context','install_payload','install_audit','install_apply','update_policy',
                  'update_inputs','update_response','update_service','nexus_transport',
                  'environment_input','environment_resources','environment_stage','environment_links','manager_bindings','environment_plan','profile_saves','owned_saves','profile_screenshots','profile_preferences','saved_document','profile_selection','managed_profile',
@@ -175,6 +176,10 @@ try {
     if ($LASTEXITCODE) { throw 'Python metadata comparison failed' }
     & $Python -I -B -X utf8 "$src/compare_installer.py" ./installer_probe.exe
     if ($LASTEXITCODE) { throw 'Installer comparison failed' }
+    $codecs = New-Item -ItemType Directory -Force "$out/dlls"
+    foreach ($name in 'archive.dll','7z.dll') {
+        Copy-Item -LiteralPath "$hostDir/dlls/$name" -Destination $codecs.FullName -Force
+    }
     & $Python -I -B -X utf8 "$src/check_archives.py" ./installer_probe.exe
     if ($LASTEXITCODE) { throw 'Archive extraction check failed' }
     & $Python -I -B -X utf8 "$src/compare_program.py" ./program_probe.exe "$qt/plugins/platforms"
