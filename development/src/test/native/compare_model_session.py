@@ -18,7 +18,7 @@ from compare_resources import STOCK, digest
 
 def documented_calls(session, profile, lease):
     """Submit the JSON from the shipped instructions, including the risk acknowledgement."""
-    manual = (Path(__file__).resolve().parents[3] / 'docs/native-api.md').read_text(encoding='utf-8')
+    manual = (Path(__file__).resolve().parents[3] / 'src/main/plugin_mo2aibridge/API.md').read_text(encoding='utf-8')
     fields = dict(instance=session['instanceId'], boot=session['serverBootId'], original='Original',
                   source='Original', run=profile.removeprefix('Autotest-'), lease=lease,
                   prepareId=token_hex(16), launchId=token_hex(16), restoreId=token_hex(16))

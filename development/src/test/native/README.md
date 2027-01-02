@@ -374,7 +374,7 @@ installed mod payloads, actual game roots, VFS or physical devices.
 The normal build also runs `compare_model_session.py`. It discards every
 successful POST response and queries the admitted operation by route and
 client ID. It checks a restart and save receipt, then uses the three JSON
-examples from the [API manual](../../../docs/native-api.md) for a separate
+examples from the [API manual](../../../src/main/plugin_mo2aibridge/API.md) for a separate
 lease without saves. Six launches across SE and hardware-mode VR use
 real Windows processes as stand-ins. No game, manager, headset, real
 download, shared queue or Autotest client is needed.

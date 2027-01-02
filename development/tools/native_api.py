@@ -1,4 +1,4 @@
-"""Build the native edition's HTTP manual and its pinned UIBase member list."""
+"""Validate the HTTP manual and generate the pinned UIBase member list."""
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -31,54 +31,13 @@ def declarations(folder):
 
 
 def manual():
-    """Keep shared route semantics in one place while both editions are built."""
+    """Publish the tracked manual verbatim, checking its version against the host."""
     config = (SRC / "native" / "host_config.h").read_text(encoding="utf-8")
     version = re.search(r'NativeVersion = "([^"]+)"', config)[1]
     doc = (SRC / "plugin_mo2aibridge" / "API.md").read_text(encoding="utf-8")
-    doc = "# MO2 API Bridge " + version + "\n" + doc.partition("\n")[2]
-    doc = doc.replace("each server start issues a second,\nindependent token", "each server start also issues an\nindependent token")
-    doc = doc.replace("as `research` or `full`. Normal shutdown removes both files.",
-                      "as `research`, `observer` or `full`. Normal shutdown removes the issued files.")
-    doc = doc.replace("Both credentials keep their existing scopes.", "Credential scopes apply to the combined result.")
-    doc = doc.replace("If the Qt check times out, the combined response retains the instance\nidentity and sets `ping.ok=false`.",
-                      "A timeout or missing health response leaves readiness unknown.")
-    doc = doc.replace("| GET /operations |",
-                      "| GET /launch/status | R | operationId, expectedInstance, expectedServerBootId, "
-                      "expectedProfile, leaseId | [active leased launch](#read-only-queue-observation) |\n"
-                      "| GET /operations |")
-    doc = doc.replace("id or jobId | tracked operation",
-                      "id, jobId or [bound client lookup](#a-post-reply-was-lost) | tracked operation")
-    start = doc.index("For `pythonUnavailable`")
-    end = doc.index("extension. Check ", start)
-    doc = doc[:start] + (
-        "The native Research worker runs as a separate Windows x64 process. "
-        "Install the matching native files with MO2 closed. Keep one edition of each "
-        "plugin. A missing or incompatible add-on leaves the base API available.\n"
-        "`version` and `manifestSha256` identify the installed\n"
-    ) + doc[end:]
-    old = next(line for line in doc.splitlines() if line.startswith("The profile file and its backup"))
-    doc = doc.replace(old, "The native writer keeps one verified copy in "
-                      "`runtime/MO2ApIBridge/order-recovery`. `file.backup` points to that copy. "
-                      "Keep it until you have checked the resulting profile. "
-                      "Bridge does not replace MO2's own .bak file.")
-    location = """The immutable `plugins/mo2aibridge/runtime-layout.json` describes this layout.
-For `mo2-bridge/runtime/1`, use `<MO2>/runtime/MO2ApIBridge/` beside `plugins`.
-This directory contains `mo2aibridge-config.json`, private connection files
-and the optional resource registry. The token suffix is `-<port>` only
-when the bound port differs from the requested one. Use the MO2 setting
-if it is nonzero, otherwise the JSON port. Never copy or log tokens.
-Scratch extraction uses `scratch`. The default export destination is
-`vfs-export`. Keep explicit exports outside game and manager content.
-Game-test results belong to the requesting client in its own run directory.
-
-"""
-    doc = doc.replace("Connect to `127.0.0.1`", location + "Connect to `127.0.0.1`", 1)
-    previous = "live mobase interface members, not HTTP commands"
-    if doc.count(previous) != 1:
-        raise ValueError("Check the interface discovery route")
-    doc = doc.replace(previous, "C++ virtual method names from the pinned SDK for currently available interfaces")
-    appendix = (BASE / "docs" / "native-api.md").read_text(encoding="utf-8")
-    return doc.rstrip() + "\n\n" + appendix.strip() + "\n"
+    if doc.partition("\n")[0] != f"# MO2 API Bridge {version}":
+        raise ValueError(f"Update API.md for native Bridge {version} before packaging")
+    return doc
 
 
 if __name__ == "__main__":

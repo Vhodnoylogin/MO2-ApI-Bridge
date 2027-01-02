@@ -52,6 +52,9 @@ def check_manifest(host, addon):
         schema="mo2-bridge/runtime/1", directory="runtime/MO2ApIBridge")
     manual = host[pkg.DATA + "API.md"].decode("utf-8")
     assert len(manual.encode()) <= 1 << 20
+    for name in ("API.md", "AGENTS.md"):
+        source = pkg.MAIN / "plugin_mo2aibridge" / name
+        assert host[pkg.DATA + name] == source.read_bytes().replace(b"\r\n", b"\n"), name
     assert manual == pkg.native_api.manual()
     for route in ("GET /launch/status", "GET /environment", "POST /environment/prepare", "POST /environment/checkpoint",
                   "POST /environment/restore"):

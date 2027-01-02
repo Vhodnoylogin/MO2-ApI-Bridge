@@ -1,8 +1,8 @@
 # MO2 ApI Bridge
 
-[English](README.md) · [HTTP API](development/docs/native-api.md) · [Research](development/docs/native/RESEARCH.md) · [SDK](development/src/test/native/README.md)
+[English](README.md) · [HTTP API](development/src/main/plugin_mo2aibridge/API.md) · [Для ИИ-агентов](development/src/main/plugin_mo2aibridge/AGENTS.md) · [Research](development/docs/native/RESEARCH.md) · [SDK](development/src/test/native/README.md)
 
-Плагин для связи скриптов и ИИ-агентов с Mod Organizer 2 на Windows. [Скачать последнюю опубликованную версию](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest) · [Изменения в 3.0.0](development/docs/releases/3.0.0.ru.md)
+Плагин для связи скриптов и ИИ-агентов с Mod Organizer 2 на Windows. [Скачать последнюю опубликованную версию](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest) · [Изменения в 3.0.1](development/docs/releases/3.0.1.ru.md)
 
 MO2 ApI Bridge — **бесплатный плагин с открытым исходным кодом** под [лицензией MIT](LICENSE). Его можно использовать, изменять и распространять, в том числе в составе сборок. При распространении сохраняйте уведомление об авторских правах и текст лицензии.
 
@@ -30,9 +30,9 @@ target/                                   игнорируемые резуль�
 Инструкции сборки, тестовые примеры и инструменты разработки остаются в репозитории.
 Исходная история `Skyrim-Mods/mo2aibridge` сохранена.
 
-## Установка 3.0.0
+## Установка 3.0.1
 
-Закройте MO2 2.5.2 (Windows x64). При обновлении сохраните настройки и вынесите прежнюю папку `mo2aibridge` за пределы `plugins`. Распакуйте `mo2aibridge-3.0.0-windows-x64.7z` в `plugins`. Для анализа профилей распакуйте туда же `mo2aibridge-research-3.0.0-windows-x64.7z`. Оба компонента работают без Python. Оставьте поддержку Python для других плагинов.
+Закройте MO2 2.5.2 (Windows x64). При обновлении сохраните настройки и вынесите прежнюю папку `mo2aibridge` за пределы `plugins`. Распакуйте `mo2aibridge-3.0.1-windows-x64.7z` в `plugins`. Для анализа профилей распакуйте туда же `mo2aibridge-research-3.0.1-windows-x64.7z`. Оба компонента работают без Python. Оставьте поддержку Python для других плагинов.
 
 Настройки и файлы подключения хранятся в `<MO2>/runtime/MO2ApIBridge/`. Каталогом прогона и его сохранениями управляет клиент, который запросил тест.
 
