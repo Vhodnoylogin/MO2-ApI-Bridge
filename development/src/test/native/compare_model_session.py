@@ -3,6 +3,7 @@ import ctypes
 from http.client import HTTPConnection
 import json
 from pathlib import Path
+import re
 from secrets import token_hex
 import sys
 from time import monotonic, sleep
@@ -11,6 +12,23 @@ from urllib.parse import urlencode
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compare_control import running, contents, body, SOURCE
 from compare_saves import prepare, provider, attempt, pair, owned, query, handoff
+
+
+def documented_calls(session, profile, lease):
+    """Submit the JSON from the shipped instructions, including the risk acknowledgement."""
+    manual = (Path(__file__).resolve().parents[3] / 'docs/native-api.md').read_text(encoding='utf-8')
+    fields = dict(instance=session['instanceId'], boot=session['serverBootId'], original='Original',
+                  source='Original', run=profile.removeprefix('Autotest-'), lease=lease,
+                  prepareId=token_hex(16), launchId=token_hex(16), restoreId=token_hex(16))
+
+    def example(step):
+        marker = f'<!-- model:{step} -->\n```json\n'
+        assert manual.count(marker) == 1
+        payload = json.loads(manual.split(marker)[1].split('\n```', 1)[0])
+        return {k: re.sub(r'<(\w+)>', lambda m: fields[m[1]], v) if isinstance(v, str) else v
+                for k, v in payload.items()}
+
+    return example('prepare'), example('run'), example('restore')
 
 
 def birth(pid):
@@ -102,6 +120,9 @@ def exercise(exe, edition):
 
             row = wait(locate)
             assert row['state'] == 'succeeded' and row['result']['applied'], row.get('result')
+            assert 200 <= row['httpStatus'] < 300 and row['id']
+            if 'callerRunId' in payload:
+                assert row['callerRunId'] == payload['callerRunId']
             return row
 
         for path in ('operations?id=x', 'procs', 'research/status', 'environment', 'events'):
@@ -200,24 +221,36 @@ def exercise(exe, edition):
         # still exists for its owner, but can never authorize this lease.
         next_profile = 'Autotest-20270102-100000-' + token_hex(3)
         next_lease = token_hex(16)
-        agent = dict(body(first, lease=next_lease), sourceProfile='Original', testProfile=next_profile,
-                     runtime=request['runtime'], protectConfigs=True, originalSaves=True)
+        agent, action, restore = documented_calls(first, next_profile, next_lease)
+        assert agent['runtime'] == 'se'
+        if edition == 'vr':
+            agent['runtime'] = request['runtime']
+        assert api('environment')['state'] == 'restored'
         assert lost('environment/prepare', agent)['result']['state'] == 'prepared'
+        prepared = api('environment')
+        assert prepared['state'] == 'prepared' and prepared['ready'] and prepared['leaseId'] == next_lease
+        assert prepared['evidence']['profileReady'] and prepared['evidence']['vfsReady']
         observe(previous, 404)
         check(True, False)
-        action = dict(body(first, next_profile, next_lease), binary='SKSE',
-                      callerRunId=next_profile[9:], wait=False)
         wrong = dict(action, leaseId=lease, operationId=token_hex(16))
         assert api('run', wrong)['applied'] is False
         assert len(api('procs')['procs']) == 2
         record = lost('run', action)
-        assert record['launch']['leaseId'] == next_lease
+        assert record['result']['started'] and record['result']['processHandleOwned']
+        assert record['launch']['leaseId'] == next_lease and record['launch']['profile'] == next_profile
+        selector = dict(base, leaseId=next_lease, expectedProfile=next_profile, operationId=action['operationId'])
+        url = 'launch/status?' + urlencode(selector)
+        child, = wait(lambda: observe(url)['launch']['gameChildren'])
+        assert child['alive'] and child['creationTimeText'] == birth(child['pid'])
         assert wait(lambda: api('environment')['state'] == 'running')
         assert wait(lambda: api('environment')['state'] == 'prepared')
         final = api('environment')
         assert final['ready'] and final['launchOperationId'] == action['operationId']
         assert final['leaseId'] == next_lease and final['profile'] == next_profile
-        assert lost('environment/restore', body(first, next_profile, next_lease))['result']['ready']
+        assert lost('environment/restore', restore)['result']['ready']
+        restored = api('environment')
+        assert restored['state'] == 'restored' and restored['leaseId'] == next_lease
+        assert restored['profile'] == 'Original' and restored['evidence']['profileRestored']
         check(False, False)
         assert contents(profiles) == before and len(seen) == 9 and len(api('procs')['procs']) == 3
         print(edition, 'agent: three lost replies, foreign lease refused, no save checkpoint, restore OK')

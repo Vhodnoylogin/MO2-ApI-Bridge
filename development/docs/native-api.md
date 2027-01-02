@@ -5,6 +5,191 @@ used for this build. A missing live interface has an empty list. This identifies
 the native surface of the loaded adapter. Use the routes and capabilities in
 `/session` to decide which HTTP calls the current server accepts.
 
+### Direct orchestration and reconnection
+
+A model can use the local API without an Autotest runner. Keep one exclusive
+queue ticket for the entire operation. The queue owns the ticket and the
+binding to a game process. The model requests preparation, launches, checks
+and restoration. Bridge performs and verifies the manager work. A game
+adapter reports observations inside its own process.
+
+**Before sending any change**, keep a private record outside the installation
+of the manager PID and creation time, instance, boot, original and temporary
+profile names, lease, route and fresh operation ID. Keep the request inputs
+needed to verify the result. Never store tokens in that record or send them
+to the game. An operation ID identifies one request on one route in one boot.
+Use a new random ID for each change, including a deliberate restart.
+
+#### Check the manager
+
+Use `GET /session?include=ping`. Match `mo2Pid` and `mo2CreationTimeText` to
+the intended Windows process. The time is a decimal FILETIME string in
+100 ns ticks. Compare strings or exact 64-bit integers. Never use a float.
+Check `instanceId`, `serverBootId`, the profiles root, `ping.game`
+(`SkyrimSE` or `SkyrimVR`) and `ping.profile`.
+
+With `environmentReservation="manager-reservation/1"`, a fresh idle handoff
+requires all of the following. These checks provide no permission on their own.
+
+| Observation | Required before handoff |
+| --- | --- |
+| Session | `mutation=null`, `mo2ClosePending=false` |
+| Ping | `ok=true`, `busyKnown=true`, `busy=null` |
+| Ping flags | `environmentReserved=false`, `programsActive=false`, `dialogsActive=false`, `researchActive=false` |
+| `ping.downloadActivity` | Same process, boot and instance, fresh `idle`, `closeBlocked=false` |
+
+A prepared lease reserves the manager even between launches. Reservation
+also covers deployment return and File Watchdog sorting. Missing, stale,
+mixed or unknown observations block handoff. Recheck at the point of use.
+Only the owner can release the reservation through a verified restore.
+
+#### Minimal session without saves
+
+This example uses an already configured SE test profile and an authorized
+game launch. It exercises the manager lifecycle only. Add the scenario's
+required mods, order, providers and save options before preparation.
+For VR use the verified VR source and the appropriate VR runtime.
+The sample bodies below use field placeholders. Substitute values as JSON
+strings, including a fresh 32-character lowercase hex lease and a run ID
+of the form `YYYYMMDD-HHMMSS-xxxxxx` with six lowercase hex digits.
+Generate each operation ID independently. Do not send placeholder values.
+
+1. Require a free manager and `GET /environment` in `idle` or a confirmed
+   prior `restored` state. Send `POST /environment/prepare` once.
+
+<!-- model:prepare -->
+```json
+{
+  "expectedInstance": "<instance>",
+  "expectedServerBootId": "<boot>",
+  "expectedProfile": "<original>",
+  "sourceProfile": "<source>",
+  "testProfile": "Autotest-<run>",
+  "runtime": "se",
+  "leaseId": "<lease>",
+  "operationId": "<prepareId>",
+  "protectConfigs": true,
+  "originalSaves": true,
+  "iUnderstandTheRisk": "yes-I-read-the-docs-and-accept-irreversible-changes"
+}
+```
+
+2. Check the terminal result and reread `GET /environment`. Verify the
+   prepared bindings, profile, VFS and protections as described below.
+   After the queue has recorded the intended launch, send `POST /run` once.
+
+<!-- model:run -->
+```json
+{
+  "expectedInstance": "<instance>",
+  "expectedServerBootId": "<boot>",
+  "expectedProfile": "Autotest-<run>",
+  "leaseId": "<lease>",
+  "callerRunId": "<run>",
+  "operationId": "<launchId>",
+  "binary": "SKSE",
+  "wait": false,
+  "iUnderstandTheRisk": "yes-I-read-the-docs-and-accept-irreversible-changes"
+}
+```
+
+3. Require `started=true`, `processHandleOwned=true` and a matching live game
+   as described below. A successful loader start does not establish game
+   readiness. Wait for the owned processes and any sorting to finish.
+   During `running` or `restoring`, do not restart or release the lease.
+   Check `launchOperationId` against the most recent dispatched launch.
+   If using owned saves, complete the checkpoint procedure first.
+4. Only after a fresh `prepared` check, a restart can use the same lease,
+   run ID and profile with a **new** launch ID. Repeat the process checks
+   and bind the new process independently. When finished, return the
+   profile with `POST /environment/restore`. For a nonempty owned-save
+   checkpoint add the verified client receipt specified below.
+
+<!-- model:restore -->
+```json
+{
+  "expectedInstance": "<instance>",
+  "expectedServerBootId": "<boot>",
+  "expectedProfile": "Autotest-<run>",
+  "leaseId": "<lease>",
+  "operationId": "<restoreId>",
+  "iUnderstandTheRisk": "yes-I-read-the-docs-and-accept-irreversible-changes"
+}
+```
+
+5. Read `GET /environment`. Match the lease, original profile, restored
+   state and verified return evidence. Then verify the queue's release
+   conditions. The active profile after restore is the original profile.
+
+#### A POST reply was lost
+
+With `operationLookup="route-operation/1"`, a full client can recover the
+server record without knowing its internal ID. Use exactly four URL-encoded
+parameters. For example, after losing the first reply to the launch above use
+
+```http
+GET /operations?route=%2Frun&operationId=<launchId>&expectedInstance=<instance>&expectedServerBootId=<boot>
+```
+
+* On reconnect, first verify the same manager, creation time, instance and
+  boot. For a profile switch compare the observed profile with the possible
+  states of that one operation. The lookup itself is independent of the
+  selected profile.
+* HTTP 200 returns the same record as `GET /operations?id=<serverRecordId>`.
+  Verify `serverBootId`, `route`, `operationId`, `id` and any `callerRunId`.
+  A POST with HTTP 202 is pending. Poll GET until terminal with a deadline.
+  Require `state="succeeded"`, successful `httpStatus` and `result.applied=true`.
+  Confirm the current environment and, for a launch, live `launch` evidence.
+  The original `result` never becomes a live process observation.
+* HTTP 404 `operationNotObserved` can race admission. Retry **only the GET**
+  within the deadline. Absence does not prove the POST failed. Never resubmit
+  a launch on an ambiguous result. A changed boot, unresolved operation,
+  unexpected bindings or timeout calls for recovery. Retain the ticket,
+  journal and files. No process or lease is adopted across boots.
+* After a lost checkpoint or restore reply, verify the matching checkpoint
+  ID, pairs and receipt as applicable. A failed or refused operation is
+  diagnostic evidence. Never treat it as successful cleanup.
+
+#### Read-only queue observation
+
+With `observerAccess=true`, the queue can read
+`observer-mo2aibridge-token.txt` from the instance runtime. The same
+`-<port>` suffix rule applies. Use only the local header `X-Token` and
+check `X-Bridge-Access: observer`. This token permits only `GET /session`,
+`GET /ping` and, when advertised, `GET /launch/status`. It grants neither
+access to the operation log nor any write. Research access is independent.
+Do not pass credentials via command lines, environment variables, logs or
+the game adapter.
+
+Require `launchBinding="lease-process/1"` and `launchStatus="bound-launch/1"`.
+Use the identity from the exclusive ticket, never values supplied solely by
+a game process. Send these five URL-encoded parameters.
+
+```http
+GET /launch/status?operationId=<launchId>&expectedInstance=<instance>&expectedServerBootId=<boot>&expectedProfile=Autotest-<run>&leaseId=<lease>
+```
+
+The reply projects a successful current `/run` record. Verify the operation
+fields described above and `launch.operationRecordId == id`, `launch.key`,
+`launch.operationId`, `launch.callerRunId`, `launch.profile`, `launch.leaseId`,
+`launch.instanceId` and `launch.serverBootId`. HTTP 404 `launchNotObserved`
+covers a pending, failed, stale or unbound launch. HTTP 400 covers malformed
+selectors or a mismatched instance or boot. Neither grants control.
+
+* Require `launch.process` to identify the expected loader with
+  `evidence="startApplicationHandle"`. The loader may already have exited.
+  Require exactly one matching `launch.gameChildren` entry with
+  `role="game"`, `evidence="parentChain"`, `alive=true`, and
+  `launch.gameAlive=true`. Match PID, `creationTimeText` and absolute
+  `path` against the actual local peer and expected game. Check `parentPid`
+  against the loader or verified related loaders in `launch.skseLoaders`.
+  Missing or ambiguous evidence means wait within a deadline or recover.
+* The response is an observation. It is reusable for checks and is **not**
+  a one-time authorization. The queue must bind its local pipe peer, Windows
+  identity and process nonce to this launch, consume authorization only once
+  and recheck ownership before actions. Never grant a second session solely
+  because the same PID, file name or nonce reappears.
+
 ### Reading paths in one mod
 
 `POST /analyze/paths` compares two organizer observations around a physical

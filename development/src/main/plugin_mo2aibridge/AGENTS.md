@@ -26,6 +26,9 @@ does not grant permission.
    `ok=true`, `busyKnown=true` and `busy=null`. If advertised, require
    `mo2ClosePending=false`. Inspect `GET /procs` for pending or running
    tools, loaders and game children. A loader can exit before the game.
+   With `environmentReservation="manager-reservation/1"`, require
+   `ping.environmentReserved`, `ping.programsActive`, `ping.dialogsActive`
+   and `ping.researchActive` all explicitly false in the combined session.
    Leave an active or unresolved environment lease to its owner.
 4. Require `GET /windows/modals` to return `status="ok"` and `dialogs=[]`,
    and `GET /research/status?select=summary` to return `terminal=true`.
@@ -68,6 +71,32 @@ does not grant permission.
   and gaps through `GET /research/status`. The agent API leaves the report
   window closed. Saved data, predicted archive order and actual VFS
   observations are distinct kinds of evidence.
+
+## Direct launches and lost replies
+
+The model can control a managed session through HTTP. Use the
+[direct example](API.md#direct-orchestration-and-reconnection) for the
+three request bodies. Verify capabilities and owner authorization first.
+Keep one exclusive queue ticket. Persist the instance, boot, manager PID
+and creation time, profile names, lease, run, route and a new operation ID
+**before** each change. Do not persist credentials with that record.
+
+- If the POST response is lost, recheck the manager and boot. With
+  `operationLookup="route-operation/1"`, query `GET /operations` using
+  `route`, `operationId`, `expectedInstance` and `expectedServerBootId`.
+  Encode the route, for example `%2Frun`. Poll GET within a deadline.
+  A missing record cannot establish that no launch occurred. Never
+  repeat an uncertain POST. Preserve recovery on a new boot or ambiguity.
+- Verify the successful terminal record and live environment. For SKSE,
+  identify the game child by parent chain, expected image, PID and exact
+  decimal `creationTimeText`. A loader exit does not imply a game exit.
+  The queue uses its own observer credential for `GET /launch/status`.
+  No Bridge credential belongs in the game, CLI arguments or logs.
+- Do not start another process until the current launch has exited,
+  any return and checkpoint have finished and the same lease is prepared
+  again. A deliberate restart requires a new launch operation and new
+  process binding. Request restore explicitly and verify the original
+  profile before a handoff.
 
 ## File Watchdog after a launch
 

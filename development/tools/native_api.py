@@ -36,6 +36,18 @@ def manual():
     version = re.search(r'NativeVersion = "([^"]+)"', config)[1]
     doc = (SRC / "plugin_mo2aibridge" / "API.md").read_text(encoding="utf-8")
     doc = "# MO2 API Bridge " + version + "\n" + doc.partition("\n")[2]
+    doc = doc.replace("each server start issues a second,\nindependent token", "each server start also issues an\nindependent token")
+    doc = doc.replace("as `research` or `full`. Normal shutdown removes both files.",
+                      "as `research`, `observer` or `full`. Normal shutdown removes the issued files.")
+    doc = doc.replace("Both credentials keep their existing scopes.", "Credential scopes apply to the combined result.")
+    doc = doc.replace("If the Qt check times out, the combined response retains the instance\nidentity and sets `ping.ok=false`.",
+                      "A timeout or missing health response leaves readiness unknown.")
+    doc = doc.replace("| GET /operations |",
+                      "| GET /launch/status | R | operationId, expectedInstance, expectedServerBootId, "
+                      "expectedProfile, leaseId | [active leased launch](#read-only-queue-observation) |\n"
+                      "| GET /operations |")
+    doc = doc.replace("id or jobId | tracked operation",
+                      "id, jobId or [bound client lookup](#a-post-reply-was-lost) | tracked operation")
     start = doc.index("For `pythonUnavailable`")
     end = doc.index("extension. Check ", start)
     doc = doc[:start] + (
