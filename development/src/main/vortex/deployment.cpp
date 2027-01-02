@@ -85,7 +85,9 @@ void Deployment::destination(const QJsonObject& target) {
         const auto& physical = evidence.read(folder,gameRoot);
         check(physical.exists, "Deployment directory missing");
         for (auto it=physical.files.cbegin(); it!=physical.files.cend(); ++it) {
-            if (it.key().startsWith("vortex.deployment.") && !it.key().contains('/')) continue;
+            if (it.key().section('/',-1) == "__folder_managed_by_vortex") continue;
+            if (it.key().startsWith("vortex.deployment.") && !it.key().contains('/') &&
+                it.key().endsWith(".json")) continue;
             auto& row = rows[prefix + it.key()];
             row.target = &physical;
             row.path = it->relative;
@@ -212,10 +214,30 @@ QJsonObject pluginRecord(const QJsonObject& input, const QMap<QString,Row>& file
         const auto key = folded(name);
         check(validPart(name) && pluginFile(key) && !names.contains(key), "Invalid or duplicate plugin");
         names.insert(key);
-        if (primary.contains(key) || !flag(item,"enabled")) continue;
+        if (primary.contains(key)) continue;
+        const auto it = files.constFind("Data/"+key);
+        const bool present = it!=files.cend() && it->deployed;
+        const bool deployed = flag(item,"deployed");
+        const auto enabled = item.value("enabled");
+        if (deployed != present || (present && !enabled.isBool())) {
+            out.gap("unknownPluginState",name);
+            known = false;
+        }
+        if (!enabled.toBool()) continue;
         const auto n = item.value("index").toInteger(-1);
-        if (n<0 || order.contains(n) || !flag(item,"deployed")) { known = false; continue; }
+        if (n<0 || order.contains(n) || !deployed || !present) {
+            known = false;
+            out.gap("unverifiedPluginPosition",name);
+            continue;
+        }
         order.insert(n,name);
+    }
+    for (auto it=files.cbegin(); it!=files.cend(); ++it) {
+        if (!it.key().startsWith("Data/") || !it->deployed || it.key().count('/')!=1) continue;
+        const auto key = it.key().mid(5);
+        if (!pluginFile(key) || primary.contains(key) || names.contains(key)) continue;
+        out.gap("unlistedPlugin",it->path);
+        known = false;
     }
     for (const auto& name : order) push(name,"implicit");
     if (!known) out.gap("incompletePluginOrder",profile);
@@ -253,6 +275,7 @@ QJsonObject Deployment::report() {
     pins.recheck();
     return {{"schema","vortex-bridge/report/1"},{"instance",instance},{"game",game},
         {"profile",out.projection.name},{"profileName",input.value("profileName")},{"method",input.value("method")},
+        {"hostVersion",input.value("hostVersion")},{"pluginOrder",record},
         {"pending",input.value("pending")},{"managerRechecked",false},{"deploymentComplete",out.complete},
         {"issues",out.issues},{"counts",out.counts},{"files",out.files},{"mods",input.value("mods")},
         {"plugins",input.value("plugins")},{"research",analysis},{"recommendations",advice},

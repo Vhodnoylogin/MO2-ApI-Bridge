@@ -47,13 +47,14 @@ QJsonObject query(const QJsonObject& report, const QString& path) {
     return {{"schema","vortex-bridge/file/1"},{"source","saved-report"},
             {"instance",report.value("instance")},{"game",report.value("game")},{"profile",report.value("profile")},
             {"capturedAt",report.value("capturedAt")},{"deploymentComplete",report.value("deploymentComplete")},
+            {"managerRechecked",report.value("managerRechecked")},{"pending",report.value("pending")},
             {"found",!found.isNull()},{"file",found}};
 }
 }
 
 int wmain(int argc, wchar_t** argv) {
-    _setmode(_fileno(stdin), _O_BINARY);
-    _setmode(_fileno(stdout), _O_BINARY);
+    if (_fileno(stdin)>=0) _setmode(_fileno(stdin), _O_BINARY);
+    if (_fileno(stdout)>=0) _setmode(_fileno(stdout), _O_BINARY);
     try {
         const auto mode = argc > 1 ? QString::fromWCharArray(argv[1]) : QString{};
         QFile input;

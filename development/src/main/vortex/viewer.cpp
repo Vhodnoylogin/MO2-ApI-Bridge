@@ -15,7 +15,7 @@
 namespace vortex {
 namespace {
 constexpr wchar_t viewer[] = L"VortexBridge.Report";
-constexpr int searchId=10, groupId=11, resultsId=12;
+constexpr int searchId=10, groupId=11, resultsId=12, detailId=13;
 const bool ru = QLocale::system().language() == QLocale::Russian;
 QString tr(const char* en,const char* other) { return QString::fromUtf8(ru ? other : en); }
 const wchar_t* ptr(const QString& s) { return reinterpret_cast<const wchar_t*>(s.utf16()); }
@@ -24,6 +24,35 @@ struct Item {
     std::array<QString,3> columns;
     QJsonObject detail;
     bool problem;
+    QString describe() const {
+        QStringList lines{columns[1],columns[0]};
+        if (detail.contains("sources")) {
+            const auto observed=detail.value("winner").toString();
+            lines << (observed.isEmpty() ? tr("No verified provider","Поставщик не подтверждён") :
+                tr("Verified provider — ","Подтверждённый поставщик — ")+observed);
+            const auto evidence = detail.value("prediction").toObject();
+            const auto predicted = evidence.value("winner").toString();
+            if (!predicted.isEmpty()) lines << tr("Expected by rules — ","По правилам — ")+predicted;
+            const auto manifest=detail.value("manifestSource").toString();
+            if (!manifest.isEmpty()) lines << tr("Manifest — ","Манифест — ")+manifest;
+            lines << QString();
+            for (const auto& value : detail.value("sources").toArray()) {
+                const auto src=value.toObject();
+                const auto state = !src.value("enabled").toBool() ? tr("disabled","отключён")
+                    : src.value("overridden").toBool() ? tr("excluded by override","исключён правилом")
+                    : tr("enabled","включён");
+                QString fact;
+                if (src.value("sameFile").toBool()) fact = tr(", same NTFS file",", тот же файл NTFS");
+                else if (src.value("sameContent").toBool()) fact = tr(", same bytes",", те же байты");
+                lines << src.value("id").toString()+" — "+state+fact;
+            }
+        } else if (detail.contains("advice")) {
+            lines << columns[2] << QString() << detail.value("advice").toString();
+        }
+        lines << QString() << tr("Evidence","Данные проверки") << QString::fromUtf8(
+            QJsonDocument(detail).toJson(QJsonDocument::Indented));
+        return lines.join('\n').replace("\n","\r\n");
+    }
     bool matches(const QString& needle) const {
         if (needle.isEmpty()) return true;
         for (const auto& field : columns) if (field.contains(needle,Qt::CaseInsensitive)) return true;
@@ -72,7 +101,7 @@ class Window {
         }
         for (const auto& item : report.value("plugins").toArray()) {
             const auto row=item.toObject();
-            append(3,row,row.value("enabled").toBool()?"enabled":"disabled",row.value("name").toString(),
+            append(3,row,!row.value("enabled").isBool()?"unknown":row.value("enabled").toBool()?"enabled":"disabled",row.value("name").toString(),
                 row.value("index").toVariant().toString(),false);
         }
         std::stable_partition(groups[0].begin(),groups[0].end(),[](const auto& v){return v.problem;});
@@ -92,6 +121,7 @@ class Window {
         if (!visible.empty()) {
             ListView_SetItemState(list,0,LVIS_SELECTED|LVIS_FOCUSED,LVIS_SELECTED|LVIS_FOCUSED);
             ListView_EnsureVisible(list,0,FALSE);
+            SetWindowTextW(detail,ptr(visible.front()->describe()));
         }
     }
     void initialize() {
@@ -101,7 +131,10 @@ class Window {
         normal=font(15,FW_NORMAL);
         title=font(19,FW_SEMIBOLD);
         const auto text=report.value("game").toString().toUpper()+"    /    "+report.value("profileName").toString()+
-            "     "+report.value("capturedAt").toString();
+            "     "+report.value("capturedAt").toString()+"     "+
+            (report.value("deploymentComplete").toBool() && report.value("managerRechecked").toBool()
+                ? tr("Checked deployment","Развёртывание проверено")
+                : tr("Partial evidence","Неполные данные"));
         heading=child(L"STATIC",text,SS_ENDELLIPSIS|SS_NOPREFIX);
         SendMessageW(heading,WM_SETFONT,reinterpret_cast<WPARAM>(title),FALSE);
         group=child(L"COMBOBOX",{},WS_TABSTOP|CBS_DROPDOWNLIST|WS_VSCROLL,groupId);
@@ -123,7 +156,7 @@ class Window {
             ListView_InsertColumn(list,i,&col);
             ++i;
         }
-        detail=child(L"EDIT",{},WS_TABSTOP|WS_BORDER|WS_VSCROLL|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL);
+        detail=child(L"EDIT",{},WS_TABSTOP|WS_BORDER|WS_VSCROLL|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL,detailId);
         entries();
         filter();
     }
@@ -149,8 +182,7 @@ class Window {
         } else if (header->code==LVN_ITEMCHANGED) {
             int index=ListView_GetNextItem(list,-1,LVNI_SELECTED);
             if (size_t(index)<visible.size()) {
-                auto text=QString::fromUtf8(QJsonDocument(visible[index]->detail).toJson(QJsonDocument::Indented));
-                SetWindowTextW(detail,ptr(text.replace("\n","\r\n")));
+                SetWindowTextW(detail,ptr(visible[index]->describe()));
             }
         }
     }
@@ -178,7 +210,7 @@ class Window {
 public:
     explicit Window(const QJsonObject& data) : report(data) {}
     ~Window() { DeleteObject(normal);DeleteObject(title); }
-    int show() {
+    HWND create() {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
         dpi=int(GetDpiForSystem());
         INITCOMMONCONTROLSEX controls{sizeof(controls),ICC_LISTVIEW_CLASSES|ICC_STANDARD_CLASSES};
@@ -194,6 +226,10 @@ public:
         check(CreateWindowExW(0,viewer,ptr(caption),WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,
             qMin(px(1260),GetSystemMetrics(SM_CXSCREEN)-px(40)),qMin(px(780),GetSystemMetrics(SM_CYSCREEN)-px(60)),
             nullptr,nullptr,cls.hInstance,this)!=nullptr,"Cannot create report window");
+        return frame;
+    }
+    int show() {
+        create();
         ShowWindow(frame,SW_SHOW);
         if (!IsWindowVisible(frame)) ShowWindow(frame,SW_SHOW);
         MSG m{};

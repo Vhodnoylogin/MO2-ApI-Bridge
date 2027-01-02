@@ -18,11 +18,18 @@ try {
     $objects = $units.ForEach({"$_.obj"})
     cl.exe @flags @includes /MP4 /c @files
     if ($LASTEXITCODE) { throw 'Vortex Bridge compilation failed' }
-    link.exe @link /out:vortex-bridge.exe @objects user32.lib gdi32.lib comdlg32.lib comctl32.lib
+    link.exe @link /subsystem:windows /entry:wmainCRTStartup /out:vortex-bridge.exe @objects user32.lib gdi32.lib comdlg32.lib comctl32.lib
     if ($LASTEXITCODE) { throw 'Vortex Bridge link failed' }
     Copy-Item -LiteralPath "$qt/bin/Qt6Core.dll" -Destination .
-    & .\vortex-bridge.exe --help
+    & .\vortex-bridge.exe --help | Write-Output
     if ($LASTEXITCODE) { throw 'Vortex Bridge startup failed' }
+    $test = (Resolve-Path "$PSScriptRoot/../src/test/vortex/viewer_check.cpp").Path
+    cl.exe @flags @includes "-I$src" /c $test
+    if ($LASTEXITCODE) { throw 'Viewer check compilation failed' }
+    link.exe @link /out:viewer-check.exe viewer_check.obj rules.obj user32.lib gdi32.lib comdlg32.lib comctl32.lib
+    if ($LASTEXITCODE) { throw 'Viewer check link failed' }
+    & .\viewer-check.exe
+    if ($LASTEXITCODE) { throw 'Viewer check failed' }
 } finally {
     $env:TEMP, $env:TMP = $previous
     Pop-Location

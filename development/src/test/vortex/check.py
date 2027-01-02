@@ -158,6 +158,21 @@ def exercise(home, game, exe, worker):
         changed = copy.deepcopy(msg)
         item(changed)['path'] = invalid
         run(exe,changed,True)
+    for reason,mutate in [
+        ('unknownPluginState',lambda m:m['plugins'][0].update(enabled=None)),
+        ('unverifiedPluginPosition',lambda m:m['plugins'][0].update(index=None)),
+        ('unverifiedPluginPosition',lambda m:m['plugins'][0].update(deployed=False)),
+        ('unlistedPlugin',lambda m:m.update(plugins=[])),
+        ('incompletePluginOrder',lambda m:m.update(orderKnown=False))
+    ]:
+        other=copy.deepcopy(msg)
+        mutate(other)
+        partial=run(exe,other)
+        assert not partial['deploymentComplete'] and not partial['pluginOrder']['complete']
+        assert reason in {i['reason'] for i in partial['issues']}
+    # A large snapshot must survive multiple OS pipe reads without truncation.
+    big=run(exe,dict(msg,testPadding='z'*1050000))
+    assert big==report
     path.unlink()
     test('missing',lambda v:None)
     shutil.copy2(stage/'Higher'/MESH,path)

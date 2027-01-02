@@ -11,7 +11,7 @@ let profile, manifest, staging, pending = false;
 const vortex = {
     selectors:{activeGameId:()=>profile.gameId,activeProfile:()=>profile,
         installPathForGame:()=>staging,needToDeploy:()=>pending},
-    util:{getGame:()=>({getModPaths:r=>({'':path.join(r,'Data')})}),
+    util:{getApplication:()=>({version:'2.9.1'}),getGame:()=>({getModPaths:r=>({'':path.join(r,'Data')})}),
         getManifest:async()=>manifest,findModByRef:(r,m)=>m[r.id]}
 };
 async function exercise(root,gameId) {
@@ -25,8 +25,11 @@ async function exercise(root,gameId) {
         fileOverrides:[path.join(data,'file.ini')]},b:mod('b')};
     state.settings.gameMode.discovered[gameId]={path:game};
     state.settings.mods.activator[gameId]='hardlink_activator';
-    manifest={gameId,instance:'instance',files:[],stagingPath:staging,targetPath:data,
+    manifest={version:1,gameId,instance:'instance',files:[],stagingPath:staging,targetPath:data,
         deploymentMethod:'hardlink_activator',deploymentTime:10};
+    const file=path.join(data,'vortex.deployment.json');
+    const store=()=>fs.writeFile(file,JSON.stringify(manifest));
+    await store();
     let revision=0;
     const read=fn=>inspect(api,vortex,async snapshot=>{
         assert.equal(snapshot.mods.length,2);
@@ -39,7 +42,15 @@ async function exercise(root,gameId) {
     },()=>revision);
     assert.equal((await read()).managerRechecked,true);
     await assert.rejects(read(()=>revision++),/changed/);
-    await assert.rejects(read(()=>manifest.deploymentTime++),/changed/);
+    await assert.rejects(read(()=>manifest.deploymentTime++),/inconsistent/);
+    await store();
+    await fs.writeFile(file,'{');
+    await assert.rejects(read(),SyntaxError);
+    await fs.writeFile(file,JSON.stringify({...manifest,version:2}));
+    await assert.rejects(read(),/Unsupported/);
+    await fs.writeFile(file,JSON.stringify({...manifest,files:[null]}));
+    await assert.rejects(read(),/inconsistent/);
+    await store();
     await assert.rejects(read(()=>profile.id='new'),/changed/);
     profile.id='p';
     await assert.rejects(read(()=>pending=true),/changed/);

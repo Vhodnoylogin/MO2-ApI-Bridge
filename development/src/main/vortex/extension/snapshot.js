@@ -2,6 +2,7 @@
 // Read only the fields accepted by the native adapter. Never serialize the Redux store.
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const {isDeepStrictEqual} = require('node:util');
 
 function requireValue(value, detail) {
     if (!value) throw new Error(detail);
@@ -17,6 +18,48 @@ function relative(root, file) {
     requireValue(name && !path.isAbsolute(name) && !name.includes(':') &&
         !name.split(/[\\/]/).some(s => !s || s === '.' || s === '..'), 'Invalid override path');
     return name.replace(/\\/g, '/');
+}
+
+// The host reader can repair rows or offer a backup of a corrupted manifest.
+// An inspection must never prompt for recovery or silently use an old copy.
+async function readManifest(api, vortex, game, type, target) {
+    requireValue(!type || /^[a-z0-9_ -][a-z0-9_ .-]*$/i.test(type), 'Invalid deployment type');
+    const file = path.join(target, 'vortex.deployment.' + (type ? type+'.' : '') + 'json');
+    let raw;
+    try {
+        const meta = await fs.lstat(file);
+        requireValue(meta.isFile() && !meta.isSymbolicLink() && meta.size > 0 &&
+            meta.size <= 128*1024*1024, 'Invalid deployment manifest');
+        raw = JSON.parse((await fs.readFile(file,'utf8')).replace(/^\uFEFF/,''));
+        requireValue(raw?.version === 1 && Array.isArray(raw.files), 'Unsupported deployment manifest');
+    } catch (e) {
+        if (e.code !== 'ENOENT') throw e;
+    }
+    const observed = await vortex.util.getManifest({
+        store:api.store,
+        showDialog:async () => ({action:'Cancel'})
+    }, type, game);
+    requireValue(observed?.version === 1 && Array.isArray(observed.files) &&
+        (raw ? isDeepStrictEqual(observed,raw) :
+            observed.files.length === 0 && !observed.targetPath && !observed.stagingPath),
+        'Vortex returned an inconsistent manifest');
+    return observed;
+}
+
+function pluginState(state) {
+    const list = state.session.plugins?.pluginList;
+    const order = state.loadOrder;
+    const names = new Set([...Object.keys(list || {}), ...Object.keys(order || {})]);
+    const plugins = [...names].map(name => {
+        const item = list?.[name];
+        const row = order?.[name];
+        const native = item?.isNative === true;
+        const enabled = native || (typeof row?.enabled === 'boolean' ? row.enabled :
+            row?.enabled === 'ghost' ? false : null);
+        return {name,enabled,native,index:row?.loadOrder ?? null, deployed:item?.deployed === true};
+    });
+    plugins.sort((a,b) => (a.index ?? Infinity) - (b.index ?? Infinity) || a.name.localeCompare(b.name));
+    return {plugins,orderKnown:!!(list && order)};
 }
 
 function current(api, {selectors, util}) {
@@ -37,6 +80,7 @@ function current(api, {selectors, util}) {
     const method = state.settings.mods.activator[game] || null;
     const installed = state.persistent.mods[game];
     const types = new Set(['']);
+    const hostVersion = util.getApplication().version;
     const mods = [];
     for (const [id, item] of Object.entries(profile.modState)) {
         requireValue(!item.enabled || installed[id]?.state === 'installed', 'Missing enabled mod: ' + id);
@@ -54,14 +98,9 @@ function current(api, {selectors, util}) {
         mods.push({id, type, enabled:profile.modState[id]?.enabled === true,
             name:mod.attributes?.name || id, source:mod.installationPath, rules, overrides});
     }
-    const pluginList = state.session.plugins?.pluginList;
-    const plugins = Object.entries(state.loadOrder || {}).map(([name,row]) => ({
-        name, enabled:row.enabled === true, index:row.loadOrder ?? null,
-        native:pluginList?.[name]?.isNative === true, deployed:pluginList?.[name]?.deployed === true,
-    })).sort((a,b) => a.name.localeCompare(b.name));
-    return {schema:'vortex-bridge/input/1', instance:state.app.instanceId, game, profile:profile.id,
+    return {schema:'vortex-bridge/input/1',instance:state.app.instanceId,hostVersion,game,profile:profile.id,
         profileName:profile.name, root, staging, method, pending:typeof pending === 'boolean' ? pending : null,
-        mods, plugins, orderKnown:!!(pluginList && state.loadOrder),
+        mods, ...pluginState(state),
         targets:[...types].sort().map(type => ({type, path:targets[type] ? local(targets[type]) : null}))};
 }
 
@@ -81,11 +120,12 @@ async function capture(api, vortex) {
         const physical = await fs.realpath(target);
         requireValue([root, path.join(root, 'Data')].some(p => path.relative(p, physical) === ''),
             'Destination outside game root or Data');
-        const manifest = await vortex.util.getManifest(api, type, snapshot.game);
+        const manifest = await readManifest(api,vortex,snapshot.game,type,physical);
         const {instance, gameId, deploymentMethod, deploymentTime, stagingPath, targetPath, files} = manifest;
         requireValue(Array.isArray(files), 'Invalid activation manifest');
         const sameTarget = !!(targetPath && stagingPath &&
-            path.relative(local(targetPath), target) === '' && path.relative(local(stagingPath), snapshot.staging) === '');
+            [target,physical].some(p=>path.relative(local(targetPath),p)==='') &&
+            [snapshot.staging,staging].some(p=>path.relative(local(stagingPath),p)===''));
         targets.push({type,path:physical,manifest:{instance,gameId,deploymentMethod,deploymentTime,sameTarget,
             files:files.map(item => ({path:item.relPath, source:item.source, time:item.time,
                 redirected:!!item.target, merged:!!item.merged?.length}))}});

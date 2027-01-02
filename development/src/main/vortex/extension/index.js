@@ -73,7 +73,7 @@ function init(context) {
             if (typeof callback === 'function') scan().then(r => callback(null,r), err => callback(err));
         });
     });
-    context.registerAction('global-icons',213,'about',{},'Vortex Bridge — Research', async () => {
+    context.registerAction('mod-icons',121,'search',{pinned:true},'Vortex Bridge — Research', async () => {
         try {
             const {file,report} = await scan();
             const {counts,profileName,game,research} = report;
