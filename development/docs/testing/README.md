@@ -2,6 +2,12 @@
 
 [Русский](README.ru.md) · [HTTP API reference](../../src/main/plugin_mo2aibridge/API.md)
 
+## Native products in 3.x
+
+[MO2 and Research](../../src/test/native/README.md) · [Vortex and report comparison](../../src/test/vortex/README.md)
+
+## Reference checks for the 2.x Python implementation
+
 Run from the repository root against an isolated MO2. Add `--offline` for local checks.
 
 ```

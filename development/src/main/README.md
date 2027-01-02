@@ -1,51 +1,47 @@
-# MO2 ApI Bridge and MO2 Bridge Research
+# Bridge modules
 
-Choose the component by the question you want to answer.
-
-| Question | Component | What it reads |
+| Module | Owns | Reads |
 |---|---|---|
-| Which file does the running manager see? | [MO2 ApI Bridge](plugin_mo2aibridge/) | The active MO2 instance through its local HTTP API |
-| Which mods and plugins are saved in each profile? | [MO2 Bridge Research](mo2aibridge_research/) · `saved` | The instance configuration and profile order files |
-| Which mod would supply a path in another profile? | Research · `project` | Physical Data files, mod folders and Overwrite, in priority order |
-| Does the active profile agree with the saved one? | Research · `observe` | A saved export and native observations through Bridge |
-| What did the generators leave on disk? | Research · `generators` | BodySlide projects and targets, Pandora behavior files, ParallaxGen checksums and plugin bindings |
-| Which downloaded files are linked to this installation? | Research · `downloads` | Shared download flags, archive hashes, local installation evidence and enabled profiles |
-| Which compatibility issues need attention across profiles? | Research · `compatibility` | [Research](mo2aibridge_research/compatibility/) checks plugin dependencies and records, assets, scripts, archives, configurations and generator outputs |
+| [common](common/) | Shared C++ Research library, content readers, inventory, findings and supporting evidence | Paths and layers supplied by the host, plugins, BSA, PEX, meshes and configuration data |
+| [mo2](mo2/) | MO2 plugins, local HTTP service, virtual file observations, environment management and Research worker | MO2 state, saved profile order, virtual and physical sources, Overwrite and downloads |
+| [vortex](vortex/) | Vortex extension, standalone scanner and report viewer | The active profile, explicit rules, staged sources, deployment manifests and physical files |
 
-The [Bridge plugin](../../docs/plugin/README.md) runs inside MO2. Its optional
-[Research extension](../../docs/research/README.md) installs under `mo2aibridge/research`.
-An agent reads `GET /session` and `GET /help`, submits a job through the local API
-and can fetch selected results or cancel it. The worker runs separately and receives no
-Bridge token. All six modes use the running Bridge API. They never start the game.
+The adapters decide which files are visible. The analysis library consumes that
+decision. An MO2 projection, a Vortex rule prediction and a verified hard link
+describe different evidence. Only the host that observed a provider can attest
+to it. Neither product loads code from the other manager.
 
-For developers, see the [HTTP contract](plugin_mo2aibridge/API.md) and
-[Python data contracts](../../docs/research.md). The source package contains the
-private worker (`worker.py`), saved file reader (`saved_profiles.py`),
-provider index (`profile_layers.py`), live comparison (`observe.py`) and generator readers
-(`generator_inputs.py`, `generator_builds.py`, `generator_behaviors.py`).
-The host controls jobs in `plugin_mo2aibridge/research_jobs.py`. The optional MO2 tool
-in `plugin_mo2aibridge/research_ui.py` uses the same jobs to check the active profile.
-The worker passes a
-verified saved profile set to its own [compatibility analyzer](mo2aibridge_research/compatibility/).
-Skyrim Autotest consumes reports over HTTP. The two products share three low-level readers
-for MO2 profiles, VFS evidence and PEX declarations.
+## Mod Organizer 2
 
-## Два компонента
+[API](plugin_mo2aibridge/API.md) · [Agent guide](plugin_mo2aibridge/AGENTS.md) · [Build](../test/native/README.md)
 
-[Плагин Bridge](../../docs/plugin/README.ru.md) открывает локальный API внутри MO2.
-[Дополнение Research](../../docs/research/README.ru.md) устанавливается в подпапку
-`mo2aibridge/research`. Агент получает доступные режимы и справку через Bridge,
-запускает задание, читает результаты по частям и может отменить обработку.
-В меню MO2 команда **Research — анализ профиля** запускает ту же проверку
-совместимости для активного профиля и показывает результат в отдельном окне.
+Query `GET /session` and `GET /help` for the feature set. The optional worker
+receives no HTTP access token. Research reads saved profiles (`saved`), projects
+file providers (`project`), compares them with live evidence (`observe`),
+examines generated outputs (`generators`), links downloads to installations
+(`downloads`) and reports compatibility findings (`compatibility`).
+The menu action and API use the same job system.
 
-`saved` читает сохранённые профили, `project` рассчитывает поставщиков файлов,
-`observe` сравнивает снимок с активным профилем. `generators` исследует данные
-BodySlide, Pandora и ParallaxGen. В режиме `compatibility` анализатор Research
-проверяет сборку во всех сохранённых профилях или в одном выбранном. `downloads`
-сопоставляет загрузки с локальными установками и состоянием модов по профилям. Все шесть
-режимов доступны через API работающего Bridge. Игра остаётся закрытой.
+## Vortex
 
-В [описании форматов](../../docs/research.md) приведены схемы JSON, значения
-статусов и ограничения. При анализе отличайте прогноз `inferred` от наблюдения
-`observed`. В `compatibility` поле `readComplete` показывает полноту чтения.
+[Extension](vortex/extension/) · [Report format](../../docs/vortex/API.md) · [Agent guide](../../docs/vortex/AGENTS.md) · [Build and comparison](../test/vortex/README.md)
+
+The extension captures active manager state, launches the local inspector and
+checks for changes before publishing the result. The standalone viewer opens
+existing reports without Vortex running. There are no game-launch or profile
+mutation routes in this adapter.
+
+## Reference sources
+
+The Python implementation in `plugin_mo2aibridge` and `mo2aibridge_research`
+is retained for the historical API and comparison tests. The MO2 packager
+takes its current API and agent manuals from `plugin_mo2aibridge`. Both
+products build the native analyzers from `common`. Neither ships Python.
+
+## По-русски
+
+Модули `mo2` и `vortex` получают сведения о файлах разными способами и
+отвечают за достоверность этих сведений. Общее ядро `common` разбирает форматы
+и выявляет проблемы. Так одна и та же проверка отсутствующей зависимости
+работает в обоих менеджерах, даже если они по-разному разрешают конфликт.
+[Инструкция MO2](../../docs/native/README.ru.md) · [Инструкция Vortex](../../docs/vortex/README.ru.md).
