@@ -23,7 +23,7 @@ struct Mod {
 class Rules {
     QHash<QString, QSet<QString>> successors;
     QHash<QString, QSet<QString>> reachable;
-    QSet<QString> unresolved;
+    QSet<QString> unresolved, cycleCandidates;
     const QSet<QString>& after(const QString& id);
 public:
     QMap<QString,Mod> mods;

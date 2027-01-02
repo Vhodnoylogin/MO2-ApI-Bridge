@@ -143,6 +143,51 @@ def exercise(home, game, exe, worker):
     test('unboundManifest',lambda v:manifest(v).update(gameId='another'))
     test('ruleMismatch',lambda v:v['mods'][1]['rules'][0].update(type='before'))
     test('ruleCycle',lambda v:v['mods'][0].update(rules=[dict(other='Higher',type='after')]))
+    def one_source_cycle(m):
+        m['mods'][0]['overrides'] = [MESH]
+        m['mods'][0]['rules'] = [dict(other='Higher',type='after')]
+    test('ruleCycle',one_source_cycle)
+    def unsupported(m):
+        manifest(m)['deploymentMethod'] = m['method'] = 'copy'
+    test('unsupportedMethod',unsupported)
+    def absent(m):
+        m['mods'][1]['source'] = item(m)['source'] = 'Absent'
+    test('missingSource',absent)
+    for other, expected in [([], 'ambiguous'), ([dict(type='after', other=None)], 'unresolved')]:
+        sample=copy.deepcopy(msg)
+        sample['mods'][1]['rules']=other
+        seen=selected(run(exe,sample))
+        assert seen['prediction']['state']==expected and seen['prediction']['winner'] is None
+        assert seen['winner']=='Higher' and seen['status']=='verified'
+    # A precedence path can include a mod with no file at the disputed path.
+    (stage/'Middle').mkdir()
+    chain=copy.deepcopy(msg)
+    chain['mods'].append(dict(id='Middle',source='Middle',name='Middle',type='',enabled=True,
+                              overrides=[],rules=[dict(type='before',other='Higher')]))
+    chain['mods'][1]['rules']=[]
+    chain['mods'][0]['rules']=[dict(type='before',other='Middle')]
+    assert selected(run(exe,chain))['prediction']['winner']=='Higher'
+    # Root deployments must stay separate from Data even for identical relative paths.
+    root=home/'game'
+    source=stage/'RootMod'/MESH
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b'Root file')
+    (root/MESH).parent.mkdir(parents=True)
+    os.link(source,root/MESH)
+    extra=copy.deepcopy(msg)
+    extra['mods'].append(dict(id='RootMod',name='RootMod',source='RootMod',type='root',
+                             enabled=True,overrides=[],rules=[]))
+    root_manifest=copy.deepcopy(manifest(extra))
+    root_manifest['files'][0].update(source='RootMod',time=source.stat().st_mtime_ns//1000000)
+    extra['targets'].append(dict(type='root',path=str(root),manifest=root_manifest))
+    deployed=run(exe,extra)
+    rootrow,=[row for row in deployed['files'] if row['path']=='Root/'+MESH]
+    assert rootrow['winner']=='RootMod' and selected(deployed)['winner']=='Higher'
+    assert rootrow['sha256']==sha256(b'Root file').hexdigest() and len(rootrow['sources'])==1
+    extra['targets'][1]['path']=None
+    partial=run(exe,extra)
+    assert not partial['deploymentComplete'] and not any(f['path'].startswith('Root/') for f in partial['files'])
+    assert {'unsupportedTarget','unknownModType'} <= {i['reason'] for i in partial['issues']}
     test('merged',lambda v:item(v).update(merged=True))
     test('redirected',lambda v:item(v).update(redirected=True))
     test('unknownSource',lambda v:item(v).update(source='other'))

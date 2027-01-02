@@ -57,6 +57,22 @@ Rules::Rules(const QJsonArray& items) {
             successors[first ? id : other].insert(first ? other : id);
         }
     }
+
+    // A file override can hide all but one member of a cycle. Prune the
+    // acyclic part once instead of walking the graph for every unique file.
+    QHash<QString, qsizetype> incoming;
+    for (const auto& edges : std::as_const(successors))
+        for (const auto& to : edges) ++incoming[to];
+    QStringList ready;
+    for (auto it = successors.cbegin(); it != successors.cend(); ++it)
+        if (!incoming.contains(it.key())) ready.append(it.key());
+    while (!ready.isEmpty()) {
+        const auto edges = successors.value(ready.takeLast());
+        for (const auto& to : edges) if (--incoming[to] == 0) ready.append(to);
+    }
+    // Descendants of a cycle can remain too. Only flag a path back to self.
+    for (auto it = incoming.cbegin(); it != incoming.cend(); ++it)
+        if (it.value() && successors.contains(it.key())) cycleCandidates.insert(it.key());
 }
 
 const QSet<QString>& Rules::after(const QString& id) {
@@ -82,16 +98,20 @@ QJsonObject Rules::prediction(const QStringList& active) {
     QJsonObject value{{"basis","explicit-rules"},{"winner",QJsonValue::Null}};
     if (active.isEmpty()) { value.insert("state","none"); return value; }
     QSet<QString> last(active.cbegin(), active.cend());
-    if (last.size() > 1) {
-        for (const auto& id : active) {
-            if (unresolved.contains(id)) { value.insert("state","unresolved"); return value; }
-            const auto& later = after(id);
-            if (later.contains(id)) { value.insert("state","cycle"); return value; }
-            for (const auto& other : active) {
-                if (later.contains(other)) { last.remove(id); break; }
-            }
+    bool unknown = false;
+    for (const auto& id : active) {
+        if (cycleCandidates.contains(id) && after(id).contains(id)) {
+            value.insert("state","cycle");
+            return value;
+        }
+        if (active.size() == 1) continue;
+        unknown |= unresolved.contains(id);
+        const auto& later = after(id);
+        for (const auto& other : active) {
+            if (later.contains(other)) { last.remove(id); break; }
         }
     }
+    if (unknown) { value.insert("state","unresolved"); return value; }
     if (last.size() == 1) {
         value.insert("state", active.size() == 1 ? "single" : "ordered");
         value.insert("winner", *last.cbegin());
