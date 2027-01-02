@@ -116,10 +116,10 @@ void alternatives(const GeneratorEvidence& ev, Findings& out, const QJsonObject&
 }
 }
 
-QJsonObject generators(Assets& assets, const QJsonObject& saved, const QJsonObject& record,
+QJsonObject generators(MoAssets& assets, const PhysicalIndex& index, const QJsonObject& saved, const QJsonObject& record,
                        PinnedInputs& pins, const QJsonObject& providers) {
     auto& out = assets.findings;
-    GeneratorEvidence ev(assets.index, assets.profile, saved, record, pins);
+    GeneratorEvidence ev(index, assets.profile, saved, record, pins);
     const auto evidence = ev.inspect(assets.archiveReader());
     const auto& name = assets.profile.name;
     const auto issues = evidence.value("issues").toArray();

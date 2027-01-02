@@ -1,6 +1,6 @@
 #pragma once
 #include "archives.h"
-#include "generator_inputs.h"
+#include "inventory.h"
 #include "records.h"
 #include <any>
 #include <memory>
@@ -21,7 +21,7 @@ struct Findings {
     QJsonArray ordered(QJsonObject& counts);
 };
 
-// One cache belongs to one immutable PhysicalIndex, so the indexed file
+// One cache belongs to one immutable Inventory, so the indexed file
 // identity also fixes the path, size and modification stamp across profiles.
 // Cache only owned parsed values, never pointers into transient mappings.
 struct AssetKey {
@@ -47,17 +47,19 @@ struct Location {
     Member member;
 };
 
+struct ArchivePlan {
+    QStringList primary;
+    QSet<QString> hints;
+    QString error;
+};
+
 class Assets {
     Cache& cache;
     std::optional<LocalFolder> parent;
     QHash<QString, std::shared_ptr<LocalMapping>> opened;
-    QHash<QString, QJsonObject> queries;
     void indexAsset(const QString& path);
     QByteArray payload(const Location& item);
-    std::optional<ArchiveInput> lookup(const QString& path);
-    void enrich(QJsonObject& pg, GeneratorEvidence& evidence);
-    void mountedMatches(QJsonObject& row, qint64 priority, GeneratorEvidence& evidence);
-
+protected:
     template<class Parser>
     const Parsed& decode(const QString& kind, Provider source, Parser parse, const QString& name = {},
                          qsizetype limit = -1, const Location* location = nullptr) {
@@ -84,7 +86,7 @@ class Assets {
         return *cache.insert(key, std::move(parsed));
     }
 public:
-    const PhysicalIndex& index;
+    const Inventory& index;
     const Projection& profile;
     Findings& findings;
     ProviderMap files;
@@ -93,8 +95,8 @@ public:
     QJsonObject mounts, coverage, multiple;
     QMap<std::pair<QString, QString>, QSet<QString>> limits;
     qsizetype roots = 0;
-    Assets(const PhysicalIndex&, const Projection&, Cache&, Findings&);
-    void mount(const QJsonObject& saved, const QStringList& active, PinnedInputs&);
+    Assets(const Inventory&, const Projection&, Cache&, Findings&);
+    void mount(const ArchivePlan&, const QStringList& active, bool vr);
     void verify() const;
     QString path(Provider p) const { return index.sources.at(p.layer).filePath(*p.file); }
     const QString& source(Provider p) const { return index.sources.at(p.layer).name; }
@@ -102,7 +104,6 @@ public:
     bool contains(const QString& name) const { return files.chains.contains(name) || locations.contains(name); }
     std::pair<QString, QString> modSource(const QString& key) const;
     QJsonObject report();
-    MeshArchives archiveReader();
 
     template<class Parser>
     const auto* read(const QString& kind, Provider sourceFile, Parser parse) {

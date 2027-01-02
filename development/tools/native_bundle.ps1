@@ -23,6 +23,8 @@ $previousEnv = $env:Path, $env:TEMP, $env:TMP
 try {
     $env:TEMP = $env:TMP = $work.FullName
     $env:Path = "$(Split-Path -Parent $seven);$env:Path"
+    & $pythonExe -I -B "$tests/check_modules.py"
+    if ($LASTEXITCODE) { throw 'Module boundary check failed' }
     & "$PSScriptRoot/native_research.ps1" -Sdk $source -Autotest $readerRepo -Python $pythonExe
     & "$PSScriptRoot/native_probe.ps1" -Sdk $source -Mo2 $manager -Python $pythonExe -StockOpenVR $StockOpenVR
     $env:Path = "$manager;$manager\dlls;$env:Path"

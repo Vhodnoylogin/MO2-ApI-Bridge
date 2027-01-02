@@ -36,7 +36,7 @@ QJsonArray Findings::ordered(QJsonObject& counts) {
     return result;
 }
 
-Assets::Assets(const PhysicalIndex& input, const Projection& row, Cache& shared, Findings& output)
+Assets::Assets(const Inventory& input, const Projection& row, Cache& shared, Findings& output)
     : cache(shared), index(input), profile(row), findings(output) {
     QSet<QString> rootFiles;
     for (const auto layer : profile.layers) {
@@ -77,20 +77,12 @@ std::pair<QString, QString> Assets::modSource(const QString& key) const {
     return {mounts.value(archive) == "plugin_stem" ? source(winner(archive)) : QString(), archive};
 }
 
-void Assets::mount(const QJsonObject& saved, const QStringList& active, PinnedInputs& pins) {
-    const auto paths = saved.value("paths").toObject();
-    const auto vr = saved.value("game") == "Skyrim VR";
-    const auto folder = childPath(paths.value("profiles").toString(), profile.name);
-    QStringList primary;
-    QSet<QString> hints, available, mounted;
-    try {
-        primary = primaryOrder(paths.value("game").toString(), folder, vr, pins);
-        for (const auto& line : archiveLines(childPath(folder, "archives.txt"), pins)) hints.insert(line.trimmed());
-    } catch (const std::runtime_error& e) {
-        findings.add("gap", "archive_config", profile.name, {{"reason", QString::fromUtf8(e.what())}});
-        primary.clear();
-        hints.clear();
-    }
+void Assets::mount(const ArchivePlan& plan, const QStringList& active, bool vr) {
+    const auto& primary = plan.primary;
+    const auto& hints = plan.hints;
+    QSet<QString> available, mounted;
+    if (!plan.error.isEmpty())
+        findings.add("gap", "archive_config", profile.name, {{"reason", plan.error}});
     for (const auto& key : std::as_const(files.keys))
         if (key.endsWith(".bsa")) available.insert(key);
     if (primary.isEmpty()) findings.add("gap", "base_archives_unconfirmed", profile.name);

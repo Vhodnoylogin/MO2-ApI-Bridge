@@ -1,4 +1,4 @@
-# MO2 API Bridge 3.0.1
+# MO2 API Bridge 3.1.0
 
 `GET /help` returns this file as `markdown` together with the loaded Bridge version.
 AI agents can read the [agent guide](AGENTS.md) locally or request

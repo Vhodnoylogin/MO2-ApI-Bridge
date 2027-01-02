@@ -6,7 +6,7 @@
 
 The [native packages](native/README.md) contain the Bridge and installer DLLs,
 with the Research DLL and a worker executable as a separate option. All four
-images build from [C++ source](../src/main/native/). Use the host's UIBase
+images build from [C++ source](../src/main/mo2/). Use the host's UIBase
 2.5.2 and Qt 6.7.1 DLLs on Windows x64. [Build instructions and checks](../src/test/native/README.md)
 list the SDK sources, pinned inputs, compiler and tests. [Notices](native/NOTICE.md)
 cover the libraries and shared reader data. Python remains a build and test

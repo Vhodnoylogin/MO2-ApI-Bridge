@@ -32,7 +32,7 @@ def declarations(folder):
 
 def manual():
     """Publish the tracked manual verbatim, checking its version against the host."""
-    config = (SRC / "native" / "host_config.h").read_text(encoding="utf-8")
+    config = (SRC / "mo2" / "host_config.h").read_text(encoding="utf-8")
     version = re.search(r'NativeVersion = "([^"]+)"', config)[1]
     doc = (SRC / "plugin_mo2aibridge" / "API.md").read_text(encoding="utf-8")
     if doc.partition("\n")[0] != f"# MO2 API Bridge {version}":

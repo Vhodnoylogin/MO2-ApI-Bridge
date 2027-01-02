@@ -9,9 +9,6 @@ namespace {
 bool excluded(const QString& key) {
     return key.endsWith("_separator") || key.endsWith(".mohidden");
 }
-QString extended(const QString& path) {
-    return path.size() < 248 ? path : QStringLiteral("\\\\?\\") + path;
-}
 bool contains(const QString& root, const QString& path) {
     return path == root || path.startsWith(root.endsWith('\\') ? root : root + '\\');
 }
@@ -27,15 +24,6 @@ struct Frame {
     QList<QString> subdirs;
     bool visited = false;
 };
-}
-
-QString Layer::filePath(const PhysicalFile& file) const {
-    return extended(path + '\\' + QString(file.relative).replace('/', '\\'));
-}
-
-QJsonObject Layer::provider(const PhysicalFile& file, qsizetype priority) const {
-    return {{"name", name}, {"kind", kind}, {"priority", qint64(priority)},
-            {"path", filePath(file)}, {"size", file.size}, {"modifiedNs", file.modified}};
 }
 
 InstalledMods::InstalledMods(const LocalFolder& folder) : root(folder.id()) {
@@ -94,11 +82,7 @@ QList<PhysicalFile> PhysicalIndex::scan(const Layer& layer, const LocalFolder& r
                     auto key = folded(relative);
                     if (!vfs && layer.kind != "data" && key.startsWith("root/")) key[0] = 'R';
                     else key.prepend(QStringLiteral("Data/"));
-                    // Reject unrepresentable dates rather than silently wrapping a 64-bit nanosecond value.
-                    constexpr qint64 epoch = 116444736000000000LL;
-                    if (item.modified < epoch + INT64_MIN / 100 || item.modified > epoch + INT64_MAX / 100)
-                        throw std::runtime_error("File time outside supported range");
-                    files.append({std::move(key), std::move(relative), item.size, (item.modified - epoch) * 100});
+                    files.append({std::move(key), std::move(relative), item.size, unixNanoseconds(item.modified)});
                 }
             }
         }
