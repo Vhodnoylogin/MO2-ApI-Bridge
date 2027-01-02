@@ -149,6 +149,10 @@ try {
     if ($LASTEXITCODE) { throw 'Private screenshot protection failed' }
     & $Python -I -B -X utf8 "$src/compare_combined.py" ./environment_server.exe
     if ($LASTEXITCODE) { throw 'Combined environment lifecycle failed' }
+    if ($StockOpenVR) {
+        & $Python -I -B -X utf8 "$src/compare_virtual.py" ./environment_server.exe @modelArgs
+        if ($LASTEXITCODE) { throw 'Virtual VR environment checks failed' }
+    }
     & $Python -I -B -X utf8 "$src/compare_model_session.py" ./environment_server.exe @modelArgs
     if ($LASTEXITCODE) { throw 'Model-driven launch and observer checks failed' }
     .\save_probe.exe

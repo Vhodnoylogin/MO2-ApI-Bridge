@@ -222,7 +222,7 @@ def wands(api, first, profiles, edition, stock):
     print(edition, 'virtual-only activation fixture, combined INIs, source and retry OK')
 
 
-def calibration(api, first, profiles, edition, stock, port, token):
+def calibration(api, first, profiles, edition, stock, port, token, *, with_client=False):
     enabled = first['capabilities'].get('environmentVrCalibration')
     assert enabled == ('registered-preferences/1' if edition == 'vr' else None)
     config = profiles.parent/'runtime/MO2ApIBridge/environment-resources.json'
@@ -307,7 +307,7 @@ def calibration(api, first, profiles, edition, stock, port, token):
         original_source.replace(source)
         assert api('environment/restore', body(first, target, lease))['evidence']['profile']['vrCalibration'] == expected
         assert not folder.exists() and contents(profiles) == prior
-    if len(sys.argv) > 2:
+    if with_client:
         client(api, first, profiles, token, port, edition, vr_calibration=spec)
     game.write_bytes(b'test-hardware')
     print('vr virtual calibration, stock OpenVR, missing and existing prefs, stale copy and registry OK')
@@ -580,7 +580,7 @@ if __name__ == '__main__':
     for edition in ('se', 'vr'):
         with running(executable, edition) as (api, port, token, first, profiles):
             registry(api, first, profiles, edition)
-            calibration(api, first, profiles, edition, stock, port, token)
+            calibration(api, first, profiles, edition, stock, port, token, with_client=len(sys.argv) > 2)
             staging(api, first, profiles, edition, stock, port, token)
         with running(executable, edition) as (api, _, _, first, profiles):
             devbench(api, first, profiles, edition)

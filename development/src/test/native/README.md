@@ -398,10 +398,14 @@ download, shared queue or Autotest client is needed.
 To include the third mode, pass `-StockOpenVR` with the path to the original
 `openvr_api.dll` to `native_bundle.ps1` or `native_probe.ps1`. The test
 checks the pinned SHA-256 before copying the bytes into its private root.
-The test never loads this DLL. To rerun just these HTTP cases, use the
+The test never loads this DLL. The optional fixture covers calibration, virtual
+controllers, screenshot protection, a synthetic save pair and receipt, the
+combined lifecycle and the launch observer. No installed testing client is
+needed for these cases. To rerun just the virtual environment and model tests, use the
 same DLL search path as for the control test above.
 
 ```powershell
+python -I -B -X utf8 development/src/test/native/compare_virtual.py target/native/environment_server.exe --stock-openvr $stock
 python -I -B -X utf8 development/src/test/native/compare_model_session.py target/native/environment_server.exe --stock-openvr $stock
 ```
 

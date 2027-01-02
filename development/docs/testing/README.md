@@ -4,6 +4,8 @@
 
 ## Native products in 3.x
 
+[3.1.0 verification results in Russian](3.1.0.ru.md)
+
 [MO2 and Research](../../src/test/native/README.md) · [Vortex and report comparison](../../src/test/vortex/README.md)
 
 ## Reference checks for the 2.x Python implementation
