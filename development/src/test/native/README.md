@@ -2,6 +2,21 @@
 
 [Vortex build and cross-manager comparison](../vortex/README.md)
 
+## Verify a clean rebuild
+
+Use two checkouts of the same commit in different physical directories with
+the same SDK, MSVC toolset, reader revision, Python and archiver. Supply the
+same external paths explicitly when the sibling repository is elsewhere.
+Build the requested products in both trees and compare the SHA-256 hashes of
+the corresponding files in `target/native-packages` and `target/vortex-packages`.
+
+The shared [compiler flags](../../../tools/native_compiler.ps1) map the checkout
+root to the same compiler-only name for all C++ translation units. This keeps
+MSVC anonymous namespace identities stable across checkout paths. The linker
+uses `/Brepro`. The mapping does not access a drive or change runtime paths.
+Check for ignored-option warnings when changing MSVC versions. Repeating just
+the archive step in the same directory would miss compiler path differences.
+
 ## Compare saved reports across releases
 
 Use two trusted, extracted Research workers, the actual MO2 installation

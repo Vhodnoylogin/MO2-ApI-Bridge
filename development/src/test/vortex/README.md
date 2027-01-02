@@ -22,6 +22,10 @@ the ZIP. The application must run with the system and its own files alone.
 Output goes under `target/vortex-packages`. Distribute the matching Qt source
 archive alongside the installable ZIP. Only the ZIP goes into Vortex.
 
+[Verify a clean rebuild](../native/README.md#verify-a-clean-rebuild) in a
+second checkout using the same toolset and SDK. This also applies to a
+Vortex-only build.
+
 ## Same input, different managers
 
 After [building the MO2 packages](../native/README.md), put the MO2 Qt
