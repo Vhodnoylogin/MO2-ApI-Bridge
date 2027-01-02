@@ -5,7 +5,7 @@ $common = (Resolve-Path "$PSScriptRoot/../src/main/common").Path
 if ($LASTEXITCODE) { throw 'Reader contract generation failed' }
 & $Python -I -B "$PSScriptRoot/native_casefold.py" casefold.inc
 if ($LASTEXITCODE) { throw 'Case folding table generation failed' }
-$flags = @('/nologo','/MD','/std:c++20','/EHsc','/utf-8','/O2','/W4','/Zc:__cplusplus','/permissive-','/DNOMINMAX','/DQT_NO_DEBUG')
+. "$PSScriptRoot/native_compiler.ps1"
 $includes = @("-I$qt\include","-I$qt\include\QtCore","-I$common","-I.")
 $units = @('local_input','text','inventory','compression','archives','records','vmad','pex',
            'assets','plugin_order','forms','content','history','bindings','interfaces',

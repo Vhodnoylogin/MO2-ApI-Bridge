@@ -32,7 +32,7 @@ try {
     lib.exe /nologo /machine:x64 /def:uibase.def /out:uibase.lib
     if ($LASTEXITCODE) { throw 'Import library failed' }
     $includes = @("-I$ui","-I$ui/game_features","-I$qt\include","-I.") + @('QtCore','QtGui','QtWidgets','QtConcurrent').ForEach({"-I$qt\include\$_"})
-    $flags = @('/nologo','/MD','/O2','/std:c++20','/EHsc','/utf-8','/Zc:__cplusplus','/permissive-','/DNOMINMAX','/DQT_NO_DEBUG')
+    . "$PSScriptRoot/native_compiler.ps1"
     $libs = @('/link',"/LIBPATH:$qt\lib",'Qt6Widgets.lib','Qt6Gui.lib','Qt6Core.lib','Qt6Concurrent.lib','uibase.lib')
     $native = "$src/../../main/mo2"
     $common = "$src/../../main/common"
