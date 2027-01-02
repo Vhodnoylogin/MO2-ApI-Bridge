@@ -23,14 +23,15 @@ SELECTION = dict(enabledMods=['Основа', 'Выбрано'], enabledPlugins=
 
 
 @contextmanager
-def running(exe, edition):
+def running(exe, edition, *, observer=None):
     token, limited = token_hex(16), token_hex(16)
     with TemporaryDirectory(dir=exe.parent, prefix='env-http-') as sandbox:
-        with subprocess.Popen([exe, LOCALE, edition], cwd=sandbox, stdin=subprocess.PIPE,
+        args = [exe, LOCALE, edition] + (['--model'] if observer else [])
+        with subprocess.Popen(args, cwd=sandbox, stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE) as proc:
             ok = False
             try:
-                proc.stdin.write(json.dumps(dict(token=token, read=limited)).encode() + b'\n')
+                proc.stdin.write(json.dumps(dict(token=token, read=limited, observer=observer)).encode() + b'\n')
                 proc.stdin.flush()
                 port = int(proc.stdout.readline())
 

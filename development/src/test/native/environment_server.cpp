@@ -1,7 +1,11 @@
 // Exercise Session, Operations and the production environment state machine
-// without a manager. No service here can start a program. The only filesystem
-// roots are created by this executable and never supplied by an HTTP caller.
+// without a manager. Only explicit --model mode runs two compiled test probes.
+// Neither the program paths nor arguments can be supplied by an HTTP caller.
 #include "environment_service.h"
+#include "launch_registry.h"
+#include "request_values.h"
+#include <QProcess>
+#include <windows.h>
 #include "session.h"
 #include "host_config.h"
 #include "mod_observation.h"
@@ -9,6 +13,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QTemporaryDir>
 #include <QThread>
@@ -190,11 +195,21 @@ struct Model {
 int run(QCoreApplication& app) {
     const auto args = app.arguments();
     std::string line;
-    if (args.size() != 3 || !std::getline(std::cin, line)) return 2;
+    const bool proof = args.size() == 4 && args.at(3) == "--model";
+    if ((!proof && args.size() != 3) || !std::getline(std::cin, line)) return 2;
     const auto input = QJsonDocument::fromJson(QByteArray::fromStdString(line)).object();
     QTemporaryDir work(QDir::currentPath() + "/env-session-XXXXXX");
     require(work.isValid(), "Missing staging directory");
-    Model model(research::localPath(work.path()), args.last() == "vr");
+    Model model(research::localPath(work.path()), args.at(2) == "vr");
+    if (proof) model.layout.instance = profilesIdentity(model.layout.profiles);
+    const auto helpers = research::localPath(app.applicationDirPath());
+    const auto loader = join(model.layout.game, args.at(2) == "vr" ? "sksevr_loader.exe" : "skse64_loader.exe");
+    const auto child = join(model.layout.game, "bridge-probe.exe");
+    const auto probe = join(helpers, "process_probe.exe"), descendant = join(helpers, "bridge-probe.exe");
+    if (proof) {
+        require(QFile::remove(loader) && QFile::copy(probe, loader) && QFile::copy(descendant, child),
+                "Cannot seed private process probes");
+    }
     SessionOptions options;
     options.version = bridge::NativeVersion;
     options.runtime = join(research::localPath(work.path()), "runtime/MO2ApIBridge");
@@ -212,19 +227,62 @@ int run(QCoreApplication& app) {
     Service manager(model.connect(mutations), options, &app);
     Host host;
     environment::routes(host);
+    process::Registry registry({}, &app);
+    if (proof) {
+        host.changes.insert("/run", "run");
+        host.queries.insert("/procs", http::Access::Full);
+        options.capabilities.insert("environmentReservation", "manager-reservation/1");
+        options.capabilities.insert("launchOperationEvidence", true);
+        host.activeLaunch = [&](const QString& lease, const QString& profile, const QString& record) {
+            return manager.activeLaunch(lease, profile, record);
+        };
+    }
     host.changes.insert("/test/authorize", "testAuthorize");
     host.changes.insert("/test/dispatch", "testDispatch");
     host.profile = [&] { return model.layout.profile; };
     host.roots = [&](const QString&) { return QJsonObject{{"profiles", options.profiles}}; };
     host.ping = [&] {
         return QJsonObject{{"profile", model.layout.profile}, {"game", model.layout.gameId},
-                           {"ok", true}, {"busyKnown", true}, {"busy", QJsonValue::Null}};
+                           {"environmentReserved", manager.reserved()}, {"programsActive", registry.active()},
+                           {"dialogsActive", false}, {"ok", true}, {"busyKnown", true},
+                           {"busy", registry.active() == true ? QJsonValue(QJsonObject{{"app","bridge-probe.exe"},
+                                   {"processScanComplete",true}}) : QJsonValue(QJsonValue::Null)}};
     };
     host.read = [&](const QString& path, const QJsonObject& args) {
+        if (proof && path == "/procs") return registry.read(options.boot, {}, host.ping().value("busy"));
         require(path == "/environment", "Unimplemented read");
         return manager.read(args);
     };
     host.write = [&](const Change& change) {
+        if (proof && change.route == "/run") {
+            const auto request = input::runRequest(change.args, options.messages, 1);
+            require(change.danger().isEmpty() && request.value("wait") == false, "Expected explicit asynchronous test");
+            return manager.authorize(change, request).then(&manager, [&, change, request](const QJsonObject& row) {
+                if (row.value("ready") != true) return QtFuture::makeReadyValueFuture(row);
+                change.requireProfile(model.layout.profile);
+                const auto verify = [](const QString& file, const QString& expected) {
+                    try { return readFile(file) == readFile(expected); }
+                    catch (const std::exception& e) { throw std::invalid_argument(e.what()); }
+                };
+                if (!verify(loader, probe) || !verify(child, descendant))
+                    throw std::invalid_argument("Test probes changed");
+                auto* parent = new QProcess(&app);
+                parent->setWorkingDirectory(model.layout.game);
+                parent->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args) {
+                    args->flags |= CREATE_NO_WINDOW;
+                });
+                parent->start(loader, {"--fixture-launcher"});
+                if (!parent->waitForStarted(3000)) throw std::invalid_argument(parent->errorString().toStdString());
+                auto pin = process::Reference::accept(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE,
+                                                                  FALSE, DWORD(parent->processId())));
+                process::Target target("bridge-probe.exe", model.layout.game);
+                target.images[target.game] = child;
+                target.loader = QFileInfo(loader).fileName().toLower();
+                target.images.insert(target.loader, loader);
+                return registry.retain(change, request, std::move(target), std::move(pin),
+                    [&](const auto& entry) { manager.noteDispatch(change, entry); });
+            }).unwrap();
+        }
         if (change.route == "/test/authorize")
             return manager.authorize(change, {{"binary", "SKSE"}});
         // Simulate an accepted launch without invoking a program, loading
@@ -239,6 +297,7 @@ int run(QCoreApplication& app) {
     http::Settings settings;
     settings.token = input.value("token").toString().toLatin1();
     settings.researchToken = input.value("read").toString().toLatin1();
+    if (proof) settings.observerToken = input.value("observer").toString().toLatin1();
     Session service(options, host, mutations, events, &app);
     const auto port = service.start(settings, 0);
     require(port != 0, "Listener unavailable");

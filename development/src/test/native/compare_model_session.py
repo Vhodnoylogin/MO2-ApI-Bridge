@@ -1,0 +1,201 @@
+"""Replay direct model calls against a private native server, never an installed manager."""
+import ctypes
+from http.client import HTTPConnection
+import json
+from pathlib import Path
+from secrets import token_hex
+import sys
+from time import monotonic, sleep
+from urllib.parse import urlencode
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from compare_control import running, contents, body, SOURCE
+from compare_saves import prepare, provider, attempt, pair, owned, query, handoff
+
+
+def birth(pid):
+    """Independent Windows FILETIME. No float conversion."""
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    handle = ctypes.c_void_p(kernel.OpenProcess(0x1000, False, pid))
+    assert handle
+    try:
+        times = [ctypes.c_uint64() for _ in range(4)]
+        assert kernel.GetProcessTimes(handle, *map(ctypes.byref, times))
+        return str(times[0].value)
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def wait(sample, timeout=12):
+    deadline = monotonic() + timeout
+    while monotonic() < deadline:
+        value = sample()
+        if value:
+            return value
+        sleep(.03)
+    raise TimeoutError('No matching bound observation')
+
+
+def exercise(exe, edition):
+    observer = 'observer-' + token_hex(16)
+    with running(exe, edition, observer=observer) as (api, port, token, first, profiles):
+        assert first['mo2CreationTimeText'] == birth(first['mo2Pid'])
+        assert len(first['instanceId']) == 64 and len(first['serverBootId']) == 32
+        assert first['ping']['game'] == ('SkyrimVR' if edition == 'vr' else 'SkyrimSE')
+        for key, value in dict(observerAccess=True, launchBinding='lease-process/1',
+                              launchStatus='bound-launch/1', operationLookup='route-operation/1',
+                              environmentReservation='manager-reservation/1').items():
+            assert first['capabilities'][key] == value
+        before = contents(profiles)
+        base = dict(expectedInstance=first['instanceId'], expectedServerBootId=first['serverBootId'])
+        seen = set()
+
+        def observe(route, expected=200):
+            conn = HTTPConnection('127.0.0.1', port, timeout=5)
+            try:
+                conn.request('GET', '/' + route, headers={'X-Token':observer})
+                reply = conn.getresponse()
+                assert reply.status == expected and reply.getheader('X-Bridge-Access') == 'observer'
+                return json.loads(reply.read())
+            finally:
+                conn.close()
+
+        def check(reserved, active):
+            session = observe('session?include=ping')
+            ping = session['ping']
+            assert session['mo2CreationTimeText'] == first['mo2CreationTimeText']
+            assert session['instanceId'] == base['expectedInstance'] and session['serverBootId'] == base['expectedServerBootId']
+            assert ping['environmentReserved'] is reserved and ping['programsActive'] is active, ping
+            assert ping['researchActive'] is False and ping['dialogsActive'] is False
+            assert ping['busyKnown'] and (ping['busy'] is None) == (not active)
+            assert session['mutation'] is None and session['mo2ClosePending'] is False
+
+        def lost(route, payload):
+            # Discard the *entire* response, including the server ID, on each write.
+            record = payload['operationId']
+            assert record not in seen
+            seen.add(record)
+            conn = HTTPConnection('127.0.0.1', port, timeout=5)
+            try:
+                conn.request('POST', '/' + route, json.dumps(payload).encode(),
+                             headers={'X-Token':token, 'Content-Type':'application/json'})
+            finally:
+                conn.close()
+
+            def locate():
+                path = 'operations?' + urlencode(dict(base, route='/' + route, operationId=record))
+                request = HTTPConnection('127.0.0.1', port, timeout=5)
+                try:
+                    request.request('GET', '/' + path, headers={'X-Token':token})
+                    reply = request.getresponse()
+                    row = json.loads(reply.read())
+                    if reply.status == 404:
+                        assert row['code'] == 'operationNotObserved'
+                        return None
+                    assert reply.status == 200 and reply.getheader('X-Bridge-Access') == 'full'
+                    assert row['serverBootId'] == first['serverBootId'] and row['route'] == '/' + route
+                    assert row['operationId'] == record
+                    return row if row['terminal'] else None
+                finally:
+                    request.close()
+
+            row = wait(locate)
+            assert row['state'] == 'succeeded' and row['result']['applied'], row.get('result')
+            return row
+
+        for path in ('operations?id=x', 'procs', 'research/status', 'environment', 'events'):
+            api(path, None, 403, observer)
+        for path in ('environment/prepare', 'run', 'research/start', 'window', 'session'):
+            api(path, {}, 403, observer)
+        check(False, False)
+        assert observe('ping')['profile'] == 'Original'
+        provider(profiles)
+        request = prepare(first, 'se' if edition == 'se' else 'vr-hardware')
+        target, lease = request['testProfile'], request['leaseId']
+        run = target.removeprefix('Autotest-')
+        order = api('environment?' + urlencode(dict(base, sourceProfile=SOURCE)))
+        request.update(orderSha256=order['sourceOrder']['orderSha256'], originalSaves=True, protectConfigs=True)
+        row = lost('environment/prepare', request)['result']
+        assert row['ready'] and row['state'] == 'prepared' and row['profile'] == target
+        assert row['evidence']['profileReady'] and row['evidence']['vfsReady']
+        assert api('environment')['leaseId'] == lease
+        check(True, False)
+        saves = profiles / target / 'saves'
+        assert Path(owned(row)['localDirectory']) == saves
+        previous, pairs, keys = None, [], set()
+        for iteration in range(2):
+            launch = dict(body(first, target, lease), callerRunId=run, binary='SKSE', wait=False)
+            op = launch['operationId']
+            args = dict(base, leaseId=lease, expectedProfile=target, operationId=op)
+            url = 'launch/status?' + urlencode(args)
+            assert observe(url, 404)['code'] == 'launchNotObserved'
+            started = lost('run', launch)
+            assert started['result']['started'] and started['result']['processHandleOwned']
+            key = started['launch']['key']
+            assert key not in keys
+            keys.add(key)
+            if previous:
+                observe(previous, 404)
+            previous = url
+
+            def running_child():
+                current = observe(url)
+                return current if current['launch']['gameAlive'] is True else None
+
+            current = wait(running_child)
+            assert set(current) == {'serverBootId','state','route','id','operationId','callerRunId','terminal','launch'}
+            assert all(started[k] == v for k, v in current.items() if k != 'launch')
+            evidence = current['launch']
+            assert evidence['profile'] == target and evidence['leaseId'] == lease and evidence['key'] == key
+            assert evidence['instanceId'] == first['instanceId'] and evidence['serverBootId'] == first['serverBootId']
+            assert evidence['operationRecordId'] == started['id'] and evidence['operationId'] == op
+            assert evidence['callerRunId'] == run and 'fileWatchdog' not in evidence
+            loader = evidence['process']
+            game, = evidence['gameChildren']
+            assert loader['role'] == 'loader' and loader['evidence'] == 'startApplicationHandle'
+            assert loader['creationTimeText'] == str(loader['creationTime'])
+            assert game['role'] == 'game' and game['evidence'] == 'parentChain' and game['alive']
+            assert game['parentPid'] == loader['pid'] and game['creationTimeText'] == birth(game['pid'])
+            assert Path(game['path']) == profiles.parent/'game/bridge-probe.exe'
+            assert loader['creationTime'] <= game['creationTime']
+            assert wait(lambda: observe(url)['launch']['process']['alive'] is False)
+            assert observe(url)['launch']['gameAlive'] is True  # loader exited first
+            assert len(api('procs')['procs']) == iteration + 1
+            check(True, True)
+            assert api('environment')['state'] == 'running'
+            for name in args:
+                wrong = dict(args, **{name:'other'})
+                observe('launch/status?' + urlencode(wrong), 400 if name in base else 404)
+                observe(url + '&' + urlencode({name: args[name]}), 400)
+            observe(url + '&route=%2Frun', 400)
+            if not iteration:
+                pairs.append(pair(saves, attempt(run)))
+            wait(lambda: api('environment')['state'] == 'awaitingCheckpoint')
+            check(True, False)
+            observe(url, 404)
+            status = api('operations?' + urlencode(dict(base, route='/run', operationId=op)))
+            assert status['launch']['gameAlive'] is False and status['launch']['gameExit'] == 28
+            snapshot = owned(api(query(lease, op)))
+            assert snapshot['complete'] and snapshot['probeVerified'] and snapshot['candidates'] == pairs
+            ack = dict(body(first, target, lease), launchOperationId=op, pairs=pairs)
+            lost('environment/checkpoint', ack)
+            done = api('environment')
+            assert done['state'] == 'prepared' and done['launchOperationId'] == op
+            assert owned(done)['checkpointLaunchOperationId'] == op and owned(done)['pairs'] == pairs
+
+        receipt = handoff(profiles.parent.parent/'client'/run/'saves', saves, op, pairs)
+        lost('environment/restore', dict(body(first, target, lease), **receipt))
+        done = api('environment')
+        assert done['state'] == 'restored' and done['leaseId'] == lease and done['profile'] == 'Original'
+        assert owned(done)['clientReceiptAccepted'] and done['evidence']['profileRestored']
+        assert contents(profiles) == before and not (profiles/target).exists()
+        check(False, False)
+        observe(previous, 404)
+        assert len(seen) == 6 and len(keys) == 2
+        print(edition, 'direct model HTTP: six lost replies, two retained children, observer scope, checkpoints and restore OK')
+
+
+if __name__ == '__main__':
+    for variant in ('se', 'vr'):
+        exercise(Path(sys.argv[1]).resolve(strict=True), variant)
