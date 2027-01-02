@@ -2,6 +2,10 @@
 // without a manager. Only explicit --model mode runs two compiled test probes.
 // Neither the program paths nor arguments can be supplied by an HTTP caller.
 #include "environment_service.h"
+#include "download_channel.h"
+#include "download_state.h"
+#include <QMutex>
+#include <QTimer>
 #include "launch_registry.h"
 #include "request_values.h"
 #include <QProcess>
@@ -18,6 +22,7 @@
 #include <QTemporaryDir>
 #include <QThread>
 #include <iostream>
+#include <optional>
 
 using namespace bridge;
 using namespace bridge::environment;
@@ -26,6 +31,36 @@ void put(const QString& path, const QByteArray& data) {
     QFile file(path);
     require(file.open(QIODevice::WriteOnly | QIODevice::NewOnly) && file.write(data) == data.size(), "Seed failed");
 }
+
+// Only the source of the counts is synthetic. Bind the real download
+// channel to the fixture PID and lifetime, never to a manager installation.
+class ModelDownloads {
+    DownloadChannel channel;
+    DownloadState state;
+    QMutex lock;
+    QTimer timer;
+
+    void refresh(bool active) {
+        QMutexLocker guard(&lock);
+        const auto now = channel.now();
+        state.update({.active = active ? 1 : 0}, now);
+        channel.publish(state.snapshot(now));
+    }
+public:
+    ModelDownloads(const SessionOptions& options, const QString& marker)
+        : channel(options.instance, options.boot) {
+        const auto tick = [this, marker] { refresh(QFile::exists(marker)); };
+        QObject::connect(&timer, &QTimer::timeout, &timer, tick);
+        tick();
+        timer.start(250);
+    }
+
+    QJsonObject snapshot() {
+        QMutexLocker guard(&lock);
+        if (!channel.birth()) return DownloadState().snapshot(channel.now());
+        return channel.identify(state.snapshot(channel.now()));
+    }
+};
 
 struct Model {
     Layout layout;
@@ -228,7 +263,10 @@ int run(QCoreApplication& app) {
     Host host;
     environment::routes(host);
     process::Registry registry({}, &app);
+    std::optional<ModelDownloads> downloads;
     if (proof) {
+        downloads.emplace(options, work.filePath("simulated-download"));
+        host.activity = [&] { return downloads->snapshot(); };
         host.changes.insert("/run", "run");
         host.queries.insert("/procs", http::Access::Full);
         options.capabilities.insert("environmentReservation", "manager-reservation/1");
@@ -242,11 +280,14 @@ int run(QCoreApplication& app) {
     host.profile = [&] { return model.layout.profile; };
     host.roots = [&](const QString&) { return QJsonObject{{"profiles", options.profiles}}; };
     host.ping = [&] {
-        return QJsonObject{{"profile", model.layout.profile}, {"game", model.layout.gameId},
-                           {"environmentReserved", manager.reserved()}, {"programsActive", registry.active()},
-                           {"dialogsActive", false}, {"ok", true}, {"busyKnown", true},
-                           {"busy", registry.active() == true ? QJsonValue(QJsonObject{{"app","bridge-probe.exe"},
-                                   {"processScanComplete",true}}) : QJsonValue(QJsonValue::Null)}};
+        const auto active = registry.active();
+        QJsonObject row{{"profile", model.layout.profile}, {"game", model.layout.gameId},
+                        {"environmentReserved", manager.reserved()}, {"programsActive", active},
+                        {"dialogsActive", false}, {"ok", true}, {"busyKnown", true},
+                        {"busy", active == true ? QJsonValue(QJsonObject{{"app","bridge-probe.exe"},
+                                {"processScanComplete",true}}) : QJsonValue(QJsonValue::Null)}};
+        if (host.activity) row.insert("downloadActivity", host.activity());
+        return row;
     };
     host.read = [&](const QString& path, const QJsonObject& args) {
         if (proof && path == "/procs") return registry.read(options.boot, {}, host.ping().value("busy"));

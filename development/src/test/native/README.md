@@ -369,6 +369,51 @@ matched all 30 virtual lists against the Autotest projection at `7104935`
 and retained the complete hardware lists. The test does not exercise the
 installed mod payloads, actual game roots, VFS or physical devices.
 
+## Direct HTTP orchestration with a native queue
+
+The normal build also runs `compare_model_session.py`. It discards every
+successful POST response and queries the admitted operation by route and
+client ID. It checks a restart and save receipt, then uses the three JSON
+examples from the [API manual](../../../docs/native-api.md) for a separate
+lease without saves. Six launches across SE and hardware-mode VR use
+real Windows processes as stand-ins. No game, manager, headset, real
+download, shared queue or Autotest client is needed.
+
+To include the third mode, pass `-StockOpenVR` with the path to the original
+`openvr_api.dll` to `native_bundle.ps1` or `native_probe.ps1`. The test
+checks the pinned SHA-256 before copying the bytes into its private root.
+The test never loads this DLL. To rerun just these HTTP cases, use the
+same DLL search path as for the control test above.
+
+```powershell
+python -I -B -X utf8 development/src/test/native/compare_model_session.py target/native/environment_server.exe --stock-openvr $stock
+```
+
+For an isolated C++ queue, copy `environment_server.exe`, `process_probe.exe`,
+`bridge-probe.exe` and the Bridge `locale` folder into a private test directory.
+Only there, a compiled test peer may replace `bridge-probe.exe`. Start the
+server in that directory with the arguments `locale se --model` or
+`locale vr --model`. Use a private stdin pipe to supply one JSON line with
+independent random strings for `token`, `read` and `observer`. Keep the pipe
+open. Read the decimal loopback port from the first line of stdout.
+Pass only observer access to the queue. The child needs no Bridge token.
+
+* Wait for `ping.downloadActivity.state="idle"`. To simulate one active
+  transfer, create an empty file named `simulated-download` immediately
+  **beside** the fixture's `profilesPath` directory. The model polls this
+  marker every 250 ms. Remove it to exercise `settling` and `idle`.
+  Production download state, sequence numbers and process identity use
+  the test host's own channel. The installed plugin never reads this marker.
+* In this mode only, a leased asynchronous SKSE request starts a private
+  copy of `process_probe.exe` under the loader name. Its child is
+  `bridge-probe.exe --descendant`. The supplied child is silent, waits
+  1.5 seconds and returns the test value 28. To observe it for 30 seconds
+  set `BRIDGE_PROBE_LONG=1` for the independent host only. The short
+  automated check uses its own deadline and expects the default.
+* Exercise the real operation and process checks. After the final restore,
+  send `quit` over stdin and require exit code zero. The fixture removes
+  its own root. Never substitute an actual loader or game.
+
 ## Live ABI test
 
 Use a new private base directory with a name starting with `native-test-`

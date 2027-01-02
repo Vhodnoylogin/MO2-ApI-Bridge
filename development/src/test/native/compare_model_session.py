@@ -1,4 +1,5 @@
 """Replay direct model calls against a private native server, never an installed manager."""
+import argparse
 import ctypes
 from http.client import HTTPConnection
 import json
@@ -12,6 +13,7 @@ from urllib.parse import urlencode
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compare_control import running, contents, body, SOURCE
 from compare_saves import prepare, provider, attempt, pair, owned, query, handoff
+from compare_resources import STOCK, digest
 
 
 def documented_calls(session, profile, lease):
@@ -55,12 +57,18 @@ def wait(sample, timeout=12):
     raise TimeoutError('No matching bound observation')
 
 
-def exercise(exe, edition):
+def exercise(exe, runtime, stock=None):
+    edition = 'se' if runtime == 'se' else 'vr'
     observer = 'observer-' + token_hex(16)
     with running(exe, edition, observer=observer) as (api, port, token, first, profiles):
+        if runtime == 'vr-virtual':
+            data = stock.read_bytes()
+            assert digest(data) == STOCK
+            (profiles.parent/'game/openvr_api.dll').write_bytes(data)
         assert first['mo2CreationTimeText'] == birth(first['mo2Pid'])
         assert len(first['instanceId']) == 64 and len(first['serverBootId']) == 32
         assert first['ping']['game'] == ('SkyrimVR' if edition == 'vr' else 'SkyrimSE')
+        assert first['capabilities']['downloadActivity'] == 'mo2-download-state/1'
         for key, value in dict(observerAccess=True, launchBinding='lease-process/1',
                               launchStatus='bound-launch/1', operationLookup='route-operation/1',
                               environmentReservation='manager-reservation/1').items():
@@ -79,6 +87,16 @@ def exercise(exe, edition):
             finally:
                 conn.close()
 
+        def downloads(expected):
+            def sample():
+                row = observe('ping')['downloadActivity']
+                assert row['schema'] == 'mo2-download-state/1'
+                assert row['serverBootId'] == first['serverBootId'] and row['instanceId'] == first['instanceId']
+                assert row['pid'] == first['mo2Pid'] and str(row['birth']) == first['mo2CreationTimeText']
+                assert row['closeBlocked'] is (row['state'] != 'idle') and row['updatedTickMs'] > 0
+                return row if row['state'] == expected else None
+            return wait(sample)
+
         def check(reserved, active):
             session = observe('session?include=ping')
             ping = session['ping']
@@ -88,6 +106,9 @@ def exercise(exe, edition):
             assert ping['researchActive'] is False and ping['dialogsActive'] is False
             assert ping['busyKnown'] and (ping['busy'] is None) == (not active)
             assert session['mutation'] is None and session['mo2ClosePending'] is False
+            state = ping['downloadActivity']
+            assert state['state'] == 'idle' and state['closeBlocked'] is False
+            assert state['seq'] == idle['seq'] and state['updatedTickMs'] >= idle['updatedTickMs']
 
         def lost(route, payload):
             # Discard the *entire* response, including the server ID, on each write.
@@ -129,10 +150,20 @@ def exercise(exe, edition):
             api(path, None, 403, observer)
         for path in ('environment/prepare', 'run', 'research/start', 'window', 'session'):
             api(path, {}, 403, observer)
+        initial = downloads('idle')
+        marker = profiles.parent/'simulated-download'
+        marker.touch(exist_ok=False)
+        busy = downloads('busy')
+        assert busy['active'] == 1 and observe('session?include=ping')['ping']['downloadActivity']['closeBlocked']
+        marker.unlink()
+        quiet = downloads('settling')
+        idle = downloads('idle')
+        assert idle['active'] == 0 and initial['seq'] < busy['seq'] < quiet['seq'] < idle['seq']
+        assert api('events')['downloadActivity']['seq'] == idle['seq']
         check(False, False)
         assert observe('ping')['profile'] == 'Original'
         provider(profiles)
-        request = prepare(first, 'se' if edition == 'se' else 'vr-hardware')
+        request = prepare(first, runtime)
         target, lease = request['testProfile'], request['leaseId']
         run = target.removeprefix('Autotest-')
         order = api('environment?' + urlencode(dict(base, sourceProfile=SOURCE)))
@@ -215,7 +246,7 @@ def exercise(exe, edition):
         check(False, False)
         observe(previous, 404)
         assert len(seen) == 6 and len(keys) == 2
-        print(edition, 'direct model HTTP: six lost replies, two retained children, observer scope, checkpoints and restore OK')
+        print(runtime, 'direct model HTTP: downloads, six lost replies, two retained children, observer scope, checkpoints and restore OK')
 
         # Independent agent session with no save protocol. A prior receipt
         # still exists for its owner, but can never authorize this lease.
@@ -253,9 +284,16 @@ def exercise(exe, edition):
         assert restored['profile'] == 'Original' and restored['evidence']['profileRestored']
         check(False, False)
         assert contents(profiles) == before and len(seen) == 9 and len(api('procs')['procs']) == 3
-        print(edition, 'agent: three lost replies, foreign lease refused, no save checkpoint, restore OK')
+        print(runtime, 'agent: three lost replies, foreign lease refused, no save checkpoint, restore OK')
 
 
 if __name__ == '__main__':
-    for variant in ('se', 'vr'):
-        exercise(Path(sys.argv[1]).resolve(strict=True), variant)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('server', type=Path)
+    parser.add_argument('--stock-openvr', type=Path, help='Also test vr-virtual with an unmodified OpenVR fixture')
+    params = parser.parse_args()
+    executable = params.server.resolve(strict=True)
+    for variant in ('se', 'vr-hardware'):
+        exercise(executable, variant)
+    if params.stock_openvr:
+        exercise(executable, 'vr-virtual', params.stock_openvr)
