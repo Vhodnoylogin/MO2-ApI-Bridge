@@ -2,7 +2,21 @@
 
 [Build and test](testing/README.md) · [Reader lock](../tools/readers.lock.json) · [Host API](../src/main/plugin_mo2aibridge/API.md)
 
-## Native development build
+## Vortex Bridge
+
+[Build and verification](../src/test/vortex/README.md) · [Notices and Qt source](vortex/NOTICE.md)
+
+The [extension](../src/main/vortex/extension/) uses the host-provided
+`vortex-api` from Vortex 2.9.1. Its native [inspector and viewer](../src/main/vortex/)
+link with [common](../src/main/common/) and the Windows APIs. The ZIP includes
+the unmodified Microsoft x64 build of Qt6Core 6.7.1. The
+[packager](../tools/pack_vortex.py) verifies the Qt DLL and corresponding
+source archive, extracts applicable licence notices and stages the complete
+source archive as a separate download. Node.js is used only for development
+tests. See [the integration assessment](../../architecture/vortex-assessment.md)
+for the choice of host interfaces and deployment checks.
+
+## Native MO2 development build
 
 The [native packages](native/README.md) contain the Bridge and installer DLLs,
 with the Research DLL and a worker executable as a separate option. All four

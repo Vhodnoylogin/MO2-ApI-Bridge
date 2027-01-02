@@ -96,8 +96,11 @@ QStringList primaryOrder(const QString& game, const QString& profile, bool vr, P
     static const QRegularExpression key("^sresourcearchivelist[0-9]*$");
     QStringList order;
     QHash<QString, QStringList> named;
-    for (const auto& file : {childPath(game, vr ? "Skyrim.ini" : "Skyrim_Default.ini"),
-                            childPath(profile, vr ? "SkyrimVR.ini" : "Skyrim.ini"), childPath(profile, "SkyrimCustom.ini")}) {
+    QStringList inputs{childPath(game, vr ? "Skyrim.ini" : "Skyrim_Default.ini")};
+    if (!profile.isEmpty()) {
+        inputs << childPath(profile, vr ? "SkyrimVR.ini" : "Skyrim.ini") << childPath(profile, "SkyrimCustom.ini");
+    }
+    for (const auto& file : std::as_const(inputs)) {
         const auto lines = archiveLines(file, pins);
         QString section;
         for (const auto& rawLine : lines) {

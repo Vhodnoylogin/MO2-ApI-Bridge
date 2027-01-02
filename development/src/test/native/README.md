@@ -1,5 +1,21 @@
 # Native Bridge development and compatibility tests
 
+[Vortex build and cross-manager comparison](../vortex/README.md)
+
+## Compare saved reports across releases
+
+Use two trusted, extracted Research workers, the actual MO2 installation
+directory for Qt and the base directory for the saved profiles. Run while
+the files are stable. This command reads the instance and invokes only
+the two workers. It never opens MO2, its API or a game.
+
+    python -I -B -X utf8 development/src/test/native/compare_saved_reports.py "D:\old\research_worker.exe" "D:\new\research_worker.exe" "D:\MO2" --base "D:\MO2\instance"
+
+Omit `--base` if the instance itself contains `profiles`, `mods` and
+`overwrite`. The check compares every parsed frame, including file attribution,
+finding order, completeness and the full set of saved profiles. It prints
+aggregate counts. Equal incomplete reports still need separate investigation.
+
 ## Build both archives
 
 Run the following command in an x64 Visual Studio Developer PowerShell after

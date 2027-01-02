@@ -1,10 +1,15 @@
-# MO2 ApI Bridge
+# MO2 API Bridge and Vortex Bridge
 
-[Русский](README.ru.md) · [HTTP API](development/src/main/plugin_mo2aibridge/API.md) · [AI agent guide](development/src/main/plugin_mo2aibridge/AGENTS.md) · [Research](development/docs/native/RESEARCH.md) · [SDK](development/src/test/native/README.md)
+[Русский](README.ru.md) · [3.1.0 changes](development/docs/releases/3.1.0.md) · [Latest published release](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest)
 
-A Windows plugin that connects scripts and AI agents to Mod Organizer 2. [Download the latest published release](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/releases/latest) · [3.0.1 changes](development/docs/releases/3.0.1.md)
+Choose the package for your manager. Both products use the same C++ Research library and install independently.
 
-MO2 ApI Bridge is **free and open source** under the [MIT License](LICENSE). You can use, modify and redistribute it, including in modlists. Keep the copyright and license notices with copies.
+| Manager | Purpose | Documentation |
+|---|---|---|
+| Mod Organizer 2 | Control the manager through its local HTTP API and inspect virtual files and saved profiles | [API](development/src/main/plugin_mo2aibridge/API.md) · [Agent guide](development/src/main/plugin_mo2aibridge/AGENTS.md) · [Research](development/docs/native/RESEARCH.md) |
+| Vortex | Check the active profile's deployed files, conflicts and plugin dependencies. Open saved reports in the standalone viewer | [Setup](development/docs/vortex/README.md) · [Report format](development/docs/vortex/API.md) · [Agent guide](development/docs/vortex/AGENTS.md) |
+
+The project source is available under the [MIT License](LICENSE). Retain the copyright and licence notices with copies. [Qt and other libraries](development/docs/vortex/NOTICE.md) have their own terms.
 
 ## Source and release layout
 
@@ -12,9 +17,10 @@ MO2 ApI Bridge is **free and open source** under the [MIT License](LICENSE). You
 architecture/graph/                       graph, requirements, decisions and evidence
 architecture/verification/                models, proofs and route checks
 development/docs/                         engineering and test documentation
-development/src/main/common/               Shared C++ inventory and Research analysis
-development/src/main/mo2/                  C++ plugins and Research worker
-development/tools/                         packagers for both archives
+development/src/main/common/              shared C++ Research library
+development/src/main/mo2/                 MO2 plugins and Research worker
+development/src/main/vortex/              Vortex extension and Windows application
+development/tools/                        build and package scripts for both products
 development/src/test/                     offline/live test source and synthetic fixtures
 target/                                   ignored generated output
 ```
@@ -31,17 +37,23 @@ Release archives contain only the runtime package, required user instructions an
 licence. Build instructions, test fixtures and developer tools stay in this repository.
 The original `Skyrim-Mods/mo2aibridge` history remains preserved.
 
-## Install 3.0.1
+## Install 3.1.0 on Windows x64
 
-Close MO2 2.5.2 on Windows x64. When upgrading, back up settings and move the previous `mo2aibridge` directory outside `plugins`. Extract `mo2aibridge-3.0.1-windows-x64.7z` into `plugins`. For profile analysis, extract `mo2aibridge-research-3.0.1-windows-x64.7z` there too. Both components run without Python. Keep Python support for other plugins.
+### Mod Organizer 2
 
-Keep settings and connection files in `<MO2>/runtime/MO2ApIBridge/`. The client that requests a test owns the run directory and its save files.
+Exit MO2 2.5.2. Keep `<MO2>/runtime/MO2ApIBridge/`. On upgrade move the previous `mo2aibridge` directory and all prior Bridge DLLs outside `plugins`. Extract `mo2aibridge-3.1.0-windows-x64.7z` into `plugins`. For profile analysis, extract `mo2aibridge-research-3.1.0-windows-x64.7z` there too. [Configuration and rollback](development/docs/native/README.md).
 
-[Configuration and rollback](development/docs/native/README.md) · [2.7.0 instructions](https://github.com/Vhodnoylogin/MO2-ApI-Bridge/blob/v2.7.0/README.md)
+### Vortex
+
+Install `vortex-bridge-3.1.0-windows-x64.zip` under **Extensions** in Vortex 2.9.1. Restart Vortex, select a Skyrim SE or VR profile and choose **Vortex Bridge — Research** on the **Mods** toolbar. The ZIP includes Research. The separate Qt source archive is for developers. [Setup and limitations](development/docs/vortex/README.md).
+
+Vortex Bridge 3.1.0 provides read-only inspection. Check for remaining deployed files before using another manager on the same game. [Manager coordination plan in Russian](architecture/manager-coordination.ru.md).
 
 ## Build and verify
 
-[Prepare the SDK and run native_bundle.ps1](development/src/test/native/README.md). Build tools and comparisons with the previous implementation require Python. The script checks both archives and their installation. Run live MO2 tests separately.
+[Build MO2 packages](development/src/test/native/README.md) · [Build Vortex and compare reports](development/src/test/vortex/README.md) · [Product concepts in Russian](concepts.md)
+
+Python is used in development and testing. Both installed products work without it.
 
 Repository: [Vhodnoylogin/MO2-ApI-Bridge](https://github.com/Vhodnoylogin/MO2-ApI-Bridge).
 Developed with assistance from [Codex (OpenAI)](https://github.com/codex).

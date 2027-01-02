@@ -1,4 +1,5 @@
 """Ensure each native product can be built without its sibling's headers."""
+import argparse
 import re
 from pathlib import Path
 
@@ -17,11 +18,15 @@ def check(module):
                 raise ValueError(f'Non-local include in {path}: {include}')
             if module != 'mo2' and re.search('uibase|usvfs|imoinfo|iorganizer|iplugin|QWidget', include, re.I):
                 raise ValueError(f'Host-specific include in {path}: {include}')
-            if opener == '"' and module == 'common' and not (folder / include).is_file() and include not in generated:
-                raise ValueError(f'Unexpected dependency in {path}: {include}')
+            if opener == '"' and module in {'common','vortex'}:
+                local = (path.parent / include).is_file() or (root / 'common' / include).is_file()
+                if not local and include not in generated:
+                    raise ValueError(f'Unexpected dependency in {path}: {include}')
     print(module, len(files), 'native sources checked')
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('product', choices=['mo2', 'vortex'], default='mo2', nargs='?')
     check('common')
-    check('mo2')
+    check(parser.parse_args().product)

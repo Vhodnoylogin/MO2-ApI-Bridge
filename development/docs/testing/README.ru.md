@@ -2,6 +2,12 @@
 
 [English](README.md) · [Маршруты HTTP API](../../src/main/plugin_mo2aibridge/API.md)
 
+## Нативные продукты 3.x
+
+[MO2 и Research](../../src/test/native/README.md) · [Vortex и сопоставление отчётов](../../src/test/vortex/README.md)
+
+## Справочные проверки реализации 2.x на Python
+
 Из корня репозитория для изолированной MO2. Для автономного прогона добавьте `--offline`.
 
 ```
